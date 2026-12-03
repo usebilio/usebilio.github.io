@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 56 56" fill="none">
+  <!-- Bilio Spark (Editorial) — Full-Bleed Maskable PWA Icon (Extra Yellow Bleed Safe Zone) -->
+  <rect x="0" y="0" width="56" height="56" fill="#F1D27A"/>
+  <g transform="translate(28 28) scale(0.84) translate(-27.75 -28)" stroke="#4E3626" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14.5 12.2H29.5C35.2 12.2 39.0 15.2 39.0 20.0C39.0 23.4 36.8 26.0 33.5 27.0C37.8 28.0 41.0 31.0 41.0 35.5C41.0 40.6 36.8 43.8 30.6 43.8H14.5V12.2Z" fill="#FCF8F0" stroke-width="2.5"/>
+    <path d="M26.8 15.6L28.1 18.8L31.3 20.1L28.1 21.4L26.8 24.6L25.5 21.4L22.3 20.1L25.5 18.8Z" fill="#D7653A" stroke-width="1.7"/>
+    <rect x="22.4" y="31.5" width="11.4" height="6.2" rx="3.1" fill="#E2A64B" stroke-width="2.0"/>
+  </g>
+</svg>

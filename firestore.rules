@@ -1,0 +1,183 @@
+rules_version = '2';
+
+// ===============================================================
+// Cloud Firestore Security Rules — Bilio (v2.3.3)
+// ===============================================================
+// Paste these rules in Firebase Console -> Firestore Database -> Rules -> Publish.
+//
+// Security guarantees:
+//   1. `users/{uid}/hub/state`: Strict per-user data isolation. Each signed-in
+//      Google user can ONLY read and write their own hub state document.
+//   2. `admins/{adminUid}`: Server-managed admin allowlist (created strictly via
+//      Firebase Console / Admin SDK). A signed-in user may ONLY `get` their own
+//      `admins/{uid}` document to unlock the in-app Admin Feedback Inbox UI;
+//      listing and all client writes are strictly denied.
+//   3. `feedback/{feedbackId}`: Hardened dropbox for bug reports and suggestions
+//      from signed-in users and unauthenticated guests. Non-admin clients can
+//      ONLY create validated feedback documents. Verified admins (`isAdmin()`)
+//      can read, triage (`status` / `resolvedAt` only), and delete feedback
+//      documents from the in-app Admin Feedback Inbox.
+//   4. All other paths are denied by default.
+//
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users/{userId}/hub
+// Document ID: state
+// Fields:
+//   - schemaVersion: number (required) - backup schema version
+//   - matches: list (required) - user's synced match records
+//   - [additional hub backup fields: app, exportedAt, preferences,
+//      registeredDecks, favorites, deckStyles, deckMeta, updatedByClient, updatedAt]
+//
+// Collection: admins
+// Document ID: {adminUid} (Firebase Auth UID of an authorized admin)
+// Access: `get` allowed for self (`isOwner(adminUid)`) only; list & all writes denied
+// Fields:
+//   - Managed exclusively via Firebase Console / Admin SDK (document existence grants admin role)
+//
+// Collection: feedback
+// Document ID: auto-generated ({feedbackId})
+// Access: create-only for signed-in users & guests; read, triage update, delete for admins only
+// Create fields (exact set required, no extra fields allowed):
+//   - category: string (required, enum: 'bug' | 'suggestion' | 'other')
+//   - message: string (required, 5..1200 chars)
+//   - contact: string (required, 0..100 chars, optional user contact info)
+//   - includeContext: bool (required)
+//   - appVersion: string (required, 1..24 chars)
+//   - tab: string (required, 0..32 chars)
+//   - format: string (required, 0..32 chars)
+//   - theme: string (required, 0..32 chars)
+//   - lang: string (required, enum: 'pt' | 'en')
+//   - viewport: string (required, 0..32 chars)
+//   - userAgent: string (required, 0..220 chars)
+//   - uid: string | null (required, == request.auth.uid if signed in, null if guest)
+//   - createdAt: timestamp (required, == request.time via serverTimestamp())
+// Admin triage update fields (ONLY these fields may be added/modified on update):
+//   - status: string (required on update, enum: 'open' | 'resolved')
+//   - resolvedAt: timestamp | null (optional, == null or == request.time via serverTimestamp())
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // Helper Functions
+    // ---------------------------------------------------------------
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function hasExactFields(data, fields) {
+      return data.keys().hasOnly(fields) && data.keys().hasAll(fields);
+    }
+
+    function validString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // ---------------------------------------------------------------
+    // Domain Validators
+    // ---------------------------------------------------------------
+
+    function isValidHubState(data) {
+      return data.keys().hasAll(['schemaVersion', 'matches'])
+        && data.matches is list;
+    }
+
+    function isValidFeedbackUid(uidValue) {
+      return isAuthenticated()
+        ? (uidValue is string && uidValue == request.auth.uid)
+        : (uidValue == null);
+    }
+
+    function isValidFeedback(data) {
+      return hasExactFields(data, [
+          'category',
+          'message',
+          'contact',
+          'includeContext',
+          'appVersion',
+          'tab',
+          'format',
+          'theme',
+          'lang',
+          'viewport',
+          'userAgent',
+          'uid',
+          'createdAt'
+        ])
+        && data.category is string
+        && data.category in ['bug', 'suggestion', 'other']
+        && validString(data.message, 5, 1200)
+        && validString(data.contact, 0, 100)
+        && data.includeContext is bool
+        && validString(data.appVersion, 1, 24)
+        && validString(data.tab, 0, 32)
+        && validString(data.format, 0, 32)
+        && validString(data.theme, 0, 32)
+        && data.lang is string
+        && data.lang in ['pt', 'en']
+        && validString(data.viewport, 0, 32)
+        && validString(data.userAgent, 0, 220)
+        && isValidFeedbackUid(data.uid)
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidFeedbackAdminUpdate(newData, oldData) {
+      return newData.diff(oldData).affectedKeys().hasOnly(['status', 'resolvedAt'])
+        && 'status' in newData
+        && newData.status is string
+        && newData.status in ['open', 'resolved']
+        && (
+          !('resolvedAt' in newData)
+          || newData.resolvedAt == null
+          || (newData.resolvedAt is timestamp && newData.resolvedAt == request.time)
+        );
+    }
+
+    // ---------------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------------
+
+    // Per-user Bilio Hub state (strict owner isolation)
+    match /users/{userId}/hub/state {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidHubState(request.resource.data);
+      allow update: if isOwner(userId) && isValidHubState(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Server-managed admin allowlist (docs created strictly via Firebase Console / Admin SDK)
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid);
+      allow list, create, update, delete: if false;
+    }
+
+    // Feedback dropbox (public/signed-in create; admin-only read, triage update, and delete)
+    match /feedback/{feedbackId} {
+      allow create: if isValidFeedback(request.resource.data);
+      allow read: if isAdmin();
+      allow update: if isAdmin() && isValidFeedbackAdminUpdate(request.resource.data, resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Deny all other paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

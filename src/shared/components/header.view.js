@@ -1,0 +1,394 @@
+import { state, getActiveFormat, setActiveFormat, setActiveTheme, saveLang, savePlayerName, resetProfileFilters } from '../../core/state/store.js';
+import { MTG_FORMAT_GROUPS, MTG_FORMATS } from '../../core/formats/formats.config.js';
+import { MTG_THEMES, getThemeDef } from '../../core/theme/themes.config.js';
+import { isEn, tr, monthName } from '../../core/i18n/i18n.service.js';
+import { getMatches, getFormatMatches, rebuildMatches } from '../../core/data/matches.repository.js';
+import { renderManaIdentityHtml } from './mana-identity.view.js';
+import { esc } from '../utils/formatters.js';
+import { showToast } from './toast.js';
+
+function positionHeaderDropdown(dropEl, anchorBtn) {
+  if (!dropEl || !anchorBtn || dropEl.classList.contains('hidden')) return;
+  const parent = dropEl.offsetParent || dropEl.parentElement;
+  if (!parent) return;
+  dropEl.style.left = '';
+  dropEl.style.right = '';
+  const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+  const pad = 12;
+  const aRect = anchorBtn.getBoundingClientRect();
+  const pRect = parent.getBoundingClientRect();
+  const w = Math.min(dropEl.offsetWidth || 256, Math.max(160, vw - pad * 2));
+  const preferRight = (aRect.left + aRect.width / 2) > (vw / 2);
+  let targetLeft = preferRight ? (aRect.right - w) : aRect.left;
+  const maxLeft = Math.max(pad, vw - w - pad);
+  if (targetLeft < pad) targetLeft = pad;
+  if (targetLeft > maxLeft) targetLeft = maxLeft;
+  dropEl.style.left = `${Math.round(targetLeft - pRect.left)}px`;
+  dropEl.style.right = 'auto';
+}
+
+export function repositionOpenHeaderDropdowns() {
+  if (state.formatMenuOpen) positionHeaderDropdown(document.getElementById('format-dropdown'), document.getElementById('btn-format-menu'));
+  if (state.themeMenuOpen) positionHeaderDropdown(document.getElementById('theme-dropdown'), document.getElementById('btn-theme-menu'));
+  if (state.langMenuOpen) positionHeaderDropdown(document.getElementById('lang-dropdown'), document.getElementById('btn-lang-menu'));
+}
+
+export function syncHeaderAndI18n() {
+  document.documentElement.lang = isEn() ? 'en' : 'pt-BR';
+  const fmt = getActiveFormat();
+  document.title = `Bilio — ${isEn() ? fmt.en : fmt.pt}`;
+
+  const fmtBtn = document.getElementById('btn-format-menu');
+  const fmtLbl = document.getElementById('format-label');
+  const fmtChev = document.getElementById('format-chevron');
+  const fmtDrop = document.getElementById('format-dropdown');
+  if (fmtLbl) fmtLbl.textContent = fmt.badge;
+  if (fmtBtn) {
+    fmtBtn.setAttribute('aria-expanded', state.formatMenuOpen ? 'true' : 'false');
+    fmtBtn.setAttribute('data-tip', tr(`Formato ativo: ${fmt.pt}. Clique para escolher outro formato de MTG.`, `Active format: ${fmt.en}. Click to switch MTG format.`));
+  }
+  if (fmtChev) fmtChev.style.transform = state.formatMenuOpen ? 'rotate(180deg)' : '';
+  if (fmtDrop) {
+    fmtDrop.classList.toggle('hidden', !state.formatMenuOpen);
+    fmtDrop.innerHTML = MTG_FORMAT_GROUPS.map(g => `
+      <div class="space-y-0.5">
+        <div class="px-2 pt-1 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${esc(isEn() ? g.en : g.pt)}</div>
+        ${g.items.map(item => {
+          const active = item.key === state.format;
+          const cnt = getFormatMatches(item.key).length;
+          return `
+            <button type="button" role="menuitem" data-set-format="${esc(item.key)}"
+              class="w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 cursor-pointer ${active ? 'bg-[#F1D27A] border-[1.5px] border-[#4E3626]' : 'hover:bg-[#F3ECE0]'}">
+              <span class="min-w-0">
+                <span class="block text-xs font-extrabold text-[#4E3626] leading-tight">${esc(isEn() ? item.en : item.pt)}</span>
+                <span class="block text-xs font-medium text-muted leading-tight mt-0.5">${esc(isEn() ? item.descEn : item.descPt)}</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5 shrink-0">
+                ${cnt > 0 ? `<span class="px-1.5 py-0.2 rounded text-xs font-black tabular-nums ${active ? 'bg-[#FCF8F0] border border-[#4E3626] text-[#4E3626]' : 'badge-neutral'}">${cnt}</span>` : ''}
+                <span class="font-black text-xs ${active ? 'text-[#4E3626]' : 'hidden'}">✓</span>
+              </span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `).join('<div class="border-t border-[#DCCBAE]"></div>');
+  }
+
+  const playerWrap = document.getElementById('player-name-wrap');
+  if (playerWrap) {
+    const userSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+    if (state.editingPlayerName) {
+      playerWrap.innerHTML = `
+        <div class="inline-flex items-center gap-1">
+          <input id="header-player-name-input" type="text" maxlength="40" value="${esc(state.playerName)}"
+            placeholder="${esc(tr('Seu nome ou apelido...', 'Your name or nickname...'))}"
+            class="px-2 py-0.5 text-xs w-36" />
+          <button type="button" id="btn-save-header-player-name" class="nb-btn nb-btn-green px-2 py-0.5 text-xs" aria-label="${esc(tr('Salvar nome', 'Save name'))}">✓</button>
+          <button type="button" id="btn-cancel-header-player-name" class="nb-btn px-2 py-0.5 text-xs" aria-label="${esc(tr('Cancelar', 'Cancel'))}">×</button>
+        </div>
+      `;
+    } else if (state.playerName) {
+      playerWrap.innerHTML = `
+        <button type="button" id="btn-edit-player-name"
+          data-tip="${esc(tr(`Jogador: ${state.playerName}. Clique para alterar seu nome no painel.`, `Player: ${state.playerName}. Click to edit your display name.`))}"
+          class="px-2.5 py-0.5 rounded-md text-xs badge-pop-yellow inline-flex items-center gap-1.5 cursor-pointer hover:brightness-95 active:translate-y-px transition">
+          ${userSvg}
+          <span class="max-w-[140px] truncate">${esc(state.playerName)}</span>
+        </button>
+      `;
+    } else {
+      playerWrap.innerHTML = `
+        <button type="button" id="btn-edit-player-name"
+          data-tip="${esc(tr('Informe seu nome ou apelido para aparecer no topo do painel e nos prints.', 'Set your name or nickname to show in the dashboard header and screenshots.'))}"
+          class="px-2.5 py-0.5 rounded-md text-xs badge-neutral inline-flex items-center gap-1 cursor-pointer hover:bg-[#F1D27A] transition">
+          ${userSvg}
+          <span>${esc(tr('+ Seu nome', '+ Your name'))}</span>
+        </button>
+      `;
+    }
+  }
+
+  const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  setText('hero-tagline', tr('Seu legado em números.', 'The numbers of your legacy.'));
+  setText('nav-lbl-overview', tr('Visão Geral', 'Overview'));
+  setText('nav-lbl-decks', 'Decks');
+  setText('nav-lbl-opponents', tr('Oponentes', 'Opponents'));
+  setText('nav-lbl-performance', 'Performance');
+  setText('nav-lbl-history', tr('Histórico', 'History'));
+  setText('nav-lbl-life', tr('Vida', 'Life'));
+  setText('nav-lbl-report', tr('Reportar', 'Report'));
+  setText('lbl-fav-quick', tr('Favoritos', 'Favorites'));
+  setText('lbl-filters-quick', tr('Filtros', 'Filters'));
+  setText('lbl-f-month', tr('Mês', 'Month'));
+  setText('lbl-f-deck', tr('Meu Deck', 'My Deck'));
+  setText('lbl-f-player', tr('Oponente (Jogador)', 'Opponent (Player)'));
+  setText('lbl-f-pod', tr('Tamanho da Mesa', 'Pod Size'));
+  setText('lbl-f-origin', tr('Origem do Deck', 'Deck Origin'));
+  setText('pod-pill-all', tr('Todas', 'All'));
+  setText('origin-pill-all', tr('Todos', 'All'));
+  setText('origin-pill-own', tr('Próprios', 'Own'));
+  setText('origin-pill-borrowed', tr('Emprest.', 'Borrowed'));
+  setText('btn-reset-filters', tr('Limpar filtros ×', 'Clear filters ×'));
+  setText('footer-feedback-lbl', tr(
+    'Encontrou um problema ou tem uma sugestão? Enviar feedback',
+    'Found an issue or have a suggestion? Send feedback'
+  ));
+  setText('footer-copyright', tr(
+    '© 2026 Matheus Camargo · Bilio · Todos os direitos reservados.',
+    '© 2026 Matheus Camargo · Bilio · All rights reserved.'
+  ));
+  setText('footer-fan-content', tr(
+    'O Bilio é conteúdo não-oficial de fã permitido pela Política de Conteúdo de Fãs da Wizards of the Coast. Não aprovado nem endossado pela Wizards. Parte dos materiais utilizados pertence à Wizards of the Coast. ©Wizards of the Coast LLC.',
+    'Bilio is unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.'
+  ));
+
+  const qs = document.getElementById('quick-search');
+  if (qs) qs.placeholder = tr('Busca rápida: digite um deck, jogador, comandante ou CMD-001...', 'Quick search: type a deck, player, commander, or CMD-001...');
+  const favBtn = document.getElementById('btn-toggle-fav-filter');
+  if (favBtn) favBtn.setAttribute('data-tip', tr('Filtrar apenas decks favoritados', 'Filter favorite decks only'));
+  const addBtn = document.getElementById('btn-add-quick');
+  if (addBtn) {
+    addBtn.setAttribute('data-tip', tr('Reportar nova partida', 'Report new match'));
+    addBtn.setAttribute('aria-label', tr('Reportar nova partida', 'Report new match'));
+  }
+
+  const themeBtn = document.getElementById('btn-theme-menu');
+  const themeDrop = document.getElementById('theme-dropdown');
+  const activeTheme = getThemeDef(state.theme);
+  if (themeBtn) {
+    themeBtn.setAttribute('aria-expanded', state.themeMenuOpen ? 'true' : 'false');
+    themeBtn.setAttribute('data-tip', tr(`Tema ativo: ${activeTheme.pt}. Clique para mudar as cores do app.`, `Active theme: ${activeTheme.en}. Click to switch app colors.`));
+    themeBtn.classList.toggle('nb-btn-yellow', state.themeMenuOpen);
+  }
+  if (themeDrop) {
+    themeDrop.classList.toggle('hidden', !state.themeMenuOpen);
+    const defaultItem = MTG_THEMES.find(t => t.group === 'default') || MTG_THEMES[0];
+    const guildItems = MTG_THEMES.filter(t => t.group === 'guild');
+    const shardItems = MTG_THEMES.filter(t => t.group === 'shard');
+    const wedgeItems = MTG_THEMES.filter(t => t.group === 'wedge');
+    const renderThemeRow = t => {
+      const active = t.key === state.theme;
+      const swatchHtml = t.colors.length
+        ? renderManaIdentityHtml(t.colors, { size: 'sm' })
+        : `<span class="inline-flex items-center gap-0.5 shrink-0">${t.swatches.map(c => `<span class="w-3.5 h-3.5 rounded-full border border-[#4E3626] inline-block" style="background:${c}"></span>`).join('')}</span>`;
+      return `
+        <button type="button" role="menuitem" data-set-theme="${esc(t.key)}"
+          class="w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 cursor-pointer ${active ? 'bg-[#F1D27A] border-[1.5px] border-[#4E3626]' : 'hover:bg-[#F3ECE0]'}">
+          <span class="inline-flex items-center gap-2 min-w-0">
+            ${swatchHtml}
+            <span class="min-w-0">
+              <span class="block text-xs font-extrabold leading-tight truncate">${esc(isEn() ? t.en : t.pt)}</span>
+              <span class="block text-xs font-medium leading-tight truncate ${active ? 'opacity-85' : 'text-muted'}">${esc(isEn() ? t.descEn : t.descPt)}</span>
+            </span>
+          </span>
+          <span class="font-black text-xs shrink-0 ${active ? '' : 'hidden'}">✓</span>
+        </button>
+      `;
+    };
+    themeDrop.innerHTML = `
+      <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Tema Base', 'Base Theme')}</div>
+      ${renderThemeRow(defaultItem)}
+      <div class="border-t border-[#DCCBAE] my-1"></div>
+      <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Guildas · 2 Cores (Ravnica)', '2-Color Guilds (Ravnica)')}</div>
+      <div class="space-y-0.5">${guildItems.map(renderThemeRow).join('')}</div>
+      <div class="border-t border-[#DCCBAE] my-1"></div>
+      <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Estilhaços · 3 Cores (Alara)', '3-Color Shards (Alara)')}</div>
+      <div class="space-y-0.5">${shardItems.map(renderThemeRow).join('')}</div>
+      <div class="border-t border-[#DCCBAE] my-1"></div>
+      <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Clãs · 3 Cores (Tarkir)', '3-Color Clans (Tarkir)')}</div>
+      <div class="space-y-0.5">${wedgeItems.map(renderThemeRow).join('')}</div>
+    `;
+  }
+
+  const langBtn = document.getElementById('btn-lang-menu');
+  const langDrop = document.getElementById('lang-dropdown');
+  if (langBtn) {
+    langBtn.setAttribute('aria-expanded', state.langMenuOpen ? 'true' : 'false');
+    langBtn.setAttribute('data-tip', tr('Alterar idioma (Português BR / English)', 'Switch language (Português BR / English)'));
+    langBtn.classList.toggle('nb-btn-yellow', state.langMenuOpen);
+  }
+  if (langDrop) langDrop.classList.toggle('hidden', !state.langMenuOpen);
+  document.querySelectorAll('[data-lang-check]').forEach(el => {
+    el.classList.toggle('hidden', el.dataset.langCheck !== state.lang);
+  });
+
+  requestAnimationFrame(repositionOpenHeaderDropdowns);
+}
+
+export function updateHeaderScope(filtered) {
+  const matches = getMatches();
+  const activeFmt = getActiveFormat();
+  const scopeEl = document.getElementById('header-scope');
+  if (!scopeEl) return;
+  if (matches.length === 0) {
+    scopeEl.textContent = tr(
+      `Perfil ${activeFmt.pt} · Nenhuma partida registrada ainda`,
+      `${activeFmt.en} profile · No matches recorded yet`
+    );
+  } else if (filtered.length === matches.length) {
+    const mIndices = matches.map(x => x.monthIdx).filter(Number.isFinite);
+    const minM = Math.min(...mIndices);
+    const maxM = Math.max(...mIndices);
+    const yrs = Array.from(new Set(matches.map(x => x.year || '2026'))).sort();
+    const yrLbl = yrs.length > 1 ? `${yrs[0]}–${yrs[yrs.length - 1]}` : (yrs[0] || '2026');
+    const span = minM === maxM ? `${monthName(minM)} ${yrLbl}` : `${monthName(minM)} – ${monthName(maxM)} ${yrLbl}`;
+    scopeEl.textContent = tr(
+      `${span} · ${matches.length} ${matches.length === 1 ? 'partida registrada' : 'partidas registradas'}`,
+      `${span} · ${matches.length} ${matches.length === 1 ? 'match recorded' : 'matches recorded'}`
+    );
+  } else {
+    scopeEl.textContent = tr(
+      `Exibindo ${filtered.length} de ${matches.length} partidas filtradas`,
+      `Showing ${filtered.length} of ${matches.length} filtered matches`
+    );
+  }
+}
+
+function commitPlayerName(rawVal, { render }) {
+  const saved = savePlayerName(rawVal);
+  state.editingPlayerName = false;
+  render();
+  if (saved) {
+    showToast(tr(`Bem-vindo(a), ${saved}! Seu nome já aparece no topo.`, `Welcome, ${saved}! Your name is now shown in the header.`));
+  } else {
+    showToast(tr('Nome do jogador removido.', 'Player name cleared.'));
+  }
+}
+
+export function handleHeaderClick(e, { render, onDataChange }) {
+  // Player name inline editor (header & welcome card)
+  if (e.target.closest('#btn-edit-player-name')) {
+    state.editingPlayerName = true;
+    state.formatMenuOpen = false;
+    state.langMenuOpen = false;
+    syncHeaderAndI18n();
+    requestAnimationFrame(() => {
+      const inp = document.getElementById('header-player-name-input');
+      if (inp) { inp.focus(); inp.select(); }
+    });
+    return true;
+  }
+  if (e.target.closest('#btn-save-header-player-name')) {
+    const inp = document.getElementById('header-player-name-input');
+    commitPlayerName(inp ? inp.value : '', { render });
+    return true;
+  }
+  if (e.target.closest('#btn-cancel-header-player-name')) {
+    state.editingPlayerName = false;
+    syncHeaderAndI18n();
+    return true;
+  }
+  if (e.target.closest('#btn-save-welcome-player-name')) {
+    const inp = document.getElementById('welcome-player-name-input');
+    commitPlayerName(inp ? inp.value : '', { render });
+    return true;
+  }
+
+  // MTG Format dropdown toggle & selection
+  const fmtBtn = e.target.closest('#btn-format-menu');
+  if (fmtBtn) {
+    state.formatMenuOpen = !state.formatMenuOpen;
+    if (state.formatMenuOpen) { state.langMenuOpen = false; state.themeMenuOpen = false; }
+    syncHeaderAndI18n();
+    return true;
+  }
+  const setFmtBtn = e.target.closest('[data-set-format]');
+  if (setFmtBtn) {
+    const nextFmt = setFmtBtn.dataset.setFormat;
+    if (MTG_FORMATS.some(f => f.key === nextFmt)) {
+      const changed = nextFmt !== state.format;
+      setActiveFormat(nextFmt);
+      state.formatMenuOpen = false;
+      if (changed) {
+        resetProfileFilters();
+        const chosen = getActiveFormat();
+        const isRepBlank = !state.report.deck.trim() && state.report.opponents.every(o => !o.cmd.trim() && !o.player.trim());
+        if (isRepBlank) {
+          state.report.opponents = Array.from({ length: chosen.defaultOpps || 1 }, () => ({ cmd: '', player: '', winner: false }));
+        }
+        rebuildMatches();
+        onDataChange();
+        showToast(tr(`Perfil alterado para ${chosen.pt} (${getMatches().length} partidas)`, `Switched to ${chosen.en} profile (${getMatches().length} matches)`));
+      } else {
+        syncHeaderAndI18n();
+      }
+    } else {
+      state.formatMenuOpen = false;
+      syncHeaderAndI18n();
+    }
+    return true;
+  }
+  if (state.formatMenuOpen && !e.target.closest('#format-menu-wrap')) {
+    state.formatMenuOpen = false;
+    syncHeaderAndI18n();
+  }
+
+  // Theme dropdown toggle & selection
+  const themeBtn = e.target.closest('#btn-theme-menu');
+  if (themeBtn) {
+    state.themeMenuOpen = !state.themeMenuOpen;
+    if (state.themeMenuOpen) { state.formatMenuOpen = false; state.langMenuOpen = false; }
+    syncHeaderAndI18n();
+    return true;
+  }
+  const setThemeBtn = e.target.closest('[data-set-theme]');
+  if (setThemeBtn) {
+    const def = setActiveTheme(setThemeBtn.dataset.setTheme);
+    state.themeMenuOpen = false;
+    syncHeaderAndI18n();
+    showToast(tr(`Tema alterado para ${def.pt}!`, `Theme switched to ${def.en}!`));
+    return true;
+  }
+  if (state.themeMenuOpen && !e.target.closest('#theme-menu-wrap')) {
+    state.themeMenuOpen = false;
+    syncHeaderAndI18n();
+  }
+
+  // Language dropdown toggle & selection
+  const langBtn = e.target.closest('#btn-lang-menu');
+  if (langBtn) {
+    state.langMenuOpen = !state.langMenuOpen;
+    if (state.langMenuOpen) { state.formatMenuOpen = false; state.themeMenuOpen = false; }
+    syncHeaderAndI18n();
+    return true;
+  }
+  const setLangBtn = e.target.closest('[data-set-lang]');
+  if (setLangBtn) {
+    const nextLang = setLangBtn.dataset.setLang === 'en' ? 'en' : 'pt';
+    state.lang = nextLang;
+    state.langMenuOpen = false;
+    saveLang(nextLang);
+    onDataChange();
+    showToast(nextLang === 'en' ? 'Language switched to English' : 'Idioma alterado para Português (BR)');
+    return true;
+  }
+  if (state.langMenuOpen && !e.target.closest('#lang-menu-wrap')) {
+    state.langMenuOpen = false;
+    syncHeaderAndI18n();
+  }
+
+  // Tab switch
+  const tabBtn = e.target.closest('[data-tab]');
+  if (tabBtn) {
+    state.tab = tabBtn.dataset.tab;
+    render();
+    return true;
+  }
+
+  return false;
+}
+
+export function handleHeaderKeydown(e, { render }) {
+  if (e.key !== 'Enter') return false;
+  if (e.target.id === 'header-player-name-input') {
+    e.preventDefault();
+    commitPlayerName(e.target.value, { render });
+    return true;
+  }
+  if (e.target.id === 'welcome-player-name-input') {
+    e.preventDefault();
+    commitPlayerName(e.target.value, { render });
+    return true;
+  }
+  return false;
+}

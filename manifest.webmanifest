@@ -1,0 +1,31 @@
+{
+  "name": "Bilio",
+  "short_name": "Bilio",
+  "description": "Bilio — Seu legado em números. Acompanhe suas partidas, decks, identidade de mana, rivais e evolução em Magic: The Gathering e além.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F1D27A",
+  "theme_color": "#F1D27A",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

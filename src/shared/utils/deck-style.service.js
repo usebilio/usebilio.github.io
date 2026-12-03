@@ -1,0 +1,254 @@
+import { STORAGE_KEYS, readJson, writeJson } from '../../core/storage/storage.service.js';
+import { isEn, tr } from '../../core/i18n/i18n.service.js';
+import { ICONS, PALETTE_OPTIONS, LEGACY_PALETTE_MAP } from '../constants/icons.js';
+import {
+  MANA_ORDER,
+  DECK_COLOR_IDENTITY,
+  ENEMY_CMD_COLOR_IDENTITY,
+  CMD_COLOR_LOWER_LOOKUP,
+  COLOR_COMBO_NAMES
+} from '../constants/mana-identity.data.js';
+
+// Optional personal seed fallbacks (empty in public GitHub Pages beta; injected via build-standalone.py --seed)
+const INITIAL_FAVS_SEED = /*CMT_INITIAL_FAVS_START*/[]/*CMT_INITIAL_FAVS_END*/;
+const INITIAL_STYLES_SEED = /*CMT_INITIAL_STYLES_START*/{}/*CMT_INITIAL_STYLES_END*/;
+const INITIAL_DECK_META_SEED = /*CMT_INITIAL_DECK_META_START*/{}/*CMT_INITIAL_DECK_META_END*/;
+const INITIAL_REG_DECKS_SEED = /*CMT_INITIAL_REG_DECKS_START*/[]/*CMT_INITIAL_REG_DECKS_END*/;
+
+// Favorites
+const loadedFavs = readJson(STORAGE_KEYS.FAVORITE_DECKS, INITIAL_FAVS_SEED);
+export const favoriteDecks = new Set(Array.isArray(loadedFavs) ? loadedFavs : []);
+
+export function saveFavoriteDecks() {
+  writeJson(STORAGE_KEYS.FAVORITE_DECKS, Array.from(favoriteDecks));
+}
+
+export function isFavDeck(name) {
+  return favoriteDecks.has(name);
+}
+
+export function toggleFavoriteDeck(name) {
+  if (favoriteDecks.has(name)) {
+    favoriteDecks.delete(name);
+    saveFavoriteDecks();
+    return false;
+  }
+  favoriteDecks.add(name);
+  saveFavoriteDecks();
+  return true;
+}
+
+// Custom Deck Styles (Icon & Accent)
+const loadedStyles = readJson(STORAGE_KEYS.DECK_STYLES, INITIAL_STYLES_SEED);
+export const deckStyles = (loadedStyles && typeof loadedStyles === 'object') ? { ...loadedStyles } : {};
+
+export function saveDeckStyles() {
+  writeJson(STORAGE_KEYS.DECK_STYLES, deckStyles);
+}
+
+// Deck Metadata (Custom Name, Commander, Partner, Custom Colors, Decklist URL, Last Update)
+const loadedMeta = readJson(STORAGE_KEYS.DECK_META, INITIAL_DECK_META_SEED);
+export const deckMeta = (loadedMeta && typeof loadedMeta === 'object') ? { ...loadedMeta } : {};
+
+export function saveDeckMeta() {
+  writeJson(STORAGE_KEYS.DECK_META, deckMeta);
+}
+
+// Manually Registered Decks (Deck Garage, isolated per MTG format)
+const loadedRegistered = readJson(STORAGE_KEYS.REGISTERED_DECKS, INITIAL_REG_DECKS_SEED);
+export const registeredDecks = Array.isArray(loadedRegistered)
+  ? loadedRegistered.filter(x => x && typeof x.deck === 'string' && x.deck.trim()).map(x => ({
+      deck: x.deck.trim(),
+      format: String(x.format || 'commander')
+    }))
+  : [];
+
+export function saveRegisteredDecks() {
+  writeJson(STORAGE_KEYS.REGISTERED_DECKS, registeredDecks);
+}
+
+export function getRegisteredDecks(fmtKey = 'commander') {
+  return registeredDecks
+    .filter(x => (x.format || 'commander') === fmtKey)
+    .map(x => x.deck);
+}
+
+export function isRegisteredDeck(deckKey, fmtKey = 'commander') {
+  return registeredDecks.some(x => x.deck === deckKey && (x.format || 'commander') === fmtKey);
+}
+
+export function registerDeck(deckKey, fmtKey = 'commander') {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return false;
+  const exists = registeredDecks.some(
+    x => x.deck.toLowerCase() === clean.toLowerCase() && (x.format || 'commander') === fmtKey
+  );
+  if (exists) return false;
+  registeredDecks.push({ deck: clean, format: String(fmtKey || 'commander') });
+  saveRegisteredDecks();
+  return true;
+}
+
+export function unregisterDeck(deckKey, fmtKey = 'commander') {
+  const idx = registeredDecks.findIndex(
+    x => x.deck === deckKey && (x.format || 'commander') === fmtKey
+  );
+  if (idx < 0) return false;
+  registeredDecks.splice(idx, 1);
+  saveRegisteredDecks();
+  return true;
+}
+
+export function replaceRegisteredDecks(arr) {
+  registeredDecks.length = 0;
+  if (Array.isArray(arr)) {
+    arr.forEach(x => {
+      if (x && typeof x.deck === 'string' && x.deck.trim()) {
+        registeredDecks.push({ deck: x.deck.trim(), format: String(x.format || 'commander') });
+      }
+    });
+  }
+  saveRegisteredDecks();
+}
+
+export function clearAllDeckData() {
+  favoriteDecks.clear();
+  saveFavoriteDecks();
+  Object.keys(deckStyles).forEach(k => delete deckStyles[k]);
+  saveDeckStyles();
+  Object.keys(deckMeta).forEach(k => delete deckMeta[k]);
+  saveDeckMeta();
+  registeredDecks.length = 0;
+  saveRegisteredDecks();
+}
+
+export function getDeckCommanderInfo(deckName) {
+  const clean = String(deckName || '').replace(/\s*\(emprestado\)/i, '').trim();
+  const autoParts = clean.split(/\s*\/\/\s*/).filter(Boolean);
+  const autoPartner = autoParts.length >= 2;
+  const autoCmd1 = autoParts[0] || clean;
+  const autoCmd2 = autoPartner ? autoParts.slice(1).join(' // ') : '';
+  const m = deckMeta[deckName];
+  if (m && m.cmdCustom) {
+    const partner = Boolean(m.partner);
+    const cmd1 = (m.cmd1 || '').trim() || autoCmd1;
+    const cmd2 = partner ? (m.cmd2 || '').trim() : '';
+    return { partner, cmd1, cmd2, isCustom: true };
+  }
+  return { partner: autoPartner, cmd1: autoCmd1, cmd2: autoCmd2, isCustom: false };
+}
+
+export function pruneDeckMetaEntry(dk) {
+  const m = deckMeta[dk];
+  if (!m) return;
+  if (!m.url && !m.lastUpdated && !m.note && !m.cmdCustom && !m.colorsCustom && !m.customName) {
+    delete deckMeta[dk];
+  }
+}
+
+export function deckDisplayName(name) {
+  const raw = String(name || '');
+  const borrowed = /\(emprestado\)/i.test(raw);
+  const m = deckMeta[raw];
+  if (m && m.customName && m.customName.trim()) {
+    const customBase = m.customName.trim();
+    if (!borrowed) return customBase;
+    return `${customBase} ${isEn() ? '(borrowed)' : '(emprestado)'}`;
+  }
+  const info = getDeckCommanderInfo(raw);
+  const base = info ? (info.partner && info.cmd2 ? `${info.cmd1} // ${info.cmd2}` : info.cmd1) : raw.replace(/\s*\(emprestado\)/i, '').trim();
+  if (!borrowed) return base;
+  return `${base} ${isEn() ? '(borrowed)' : '(emprestado)'}`;
+}
+
+/**
+ * Resolves a user-entered deck string (which may be a deck's custom nickname)
+ * back to its canonical stored deckKey when an exact match exists.
+ */
+export function resolveDeckKeyFromInput(rawInput, knownDeckKeys = []) {
+  const clean = String(rawInput || '').trim();
+  if (!clean) return '';
+  const low = clean.toLowerCase();
+  const exactKey = knownDeckKeys.find(k => k.toLowerCase() === low);
+  if (exactKey) return exactKey;
+  const byCustom = knownDeckKeys.find(k => deckDisplayName(k).toLowerCase() === low);
+  if (byCustom) return byCustom;
+  return clean;
+}
+
+export function getDeckColorIdentity(deckName) {
+  const m = deckMeta[deckName];
+  if (m && m.colorsCustom && Array.isArray(m.colors)) {
+    return MANA_ORDER.filter(c => m.colors.includes(c));
+  }
+  const clean = String(deckName || '').replace(/\s*\((?:emprestado|borrowed)\)/gi, '').trim();
+  const base = DECK_COLOR_IDENTITY[clean] || CMD_COLOR_LOWER_LOOKUP.get(clean.toLowerCase());
+  if (Array.isArray(base)) {
+    return MANA_ORDER.filter(c => base.includes(c));
+  }
+  if (m && m.cmdCustom && m.cmd1) {
+    const merged = new Set();
+    const c1 = getEnemyCmdColorIdentity(m.cmd1);
+    if (Array.isArray(c1)) c1.forEach(x => merged.add(x));
+    if (m.partner && m.cmd2) {
+      const c2 = getEnemyCmdColorIdentity(m.cmd2);
+      if (Array.isArray(c2)) c2.forEach(x => merged.add(x));
+    }
+    if (merged.size > 0) return MANA_ORDER.filter(c => merged.has(c));
+  }
+  return [];
+}
+
+export function getEnemyCmdColorIdentity(cmdName) {
+  const clean = String(cmdName || '').trim();
+  if (!clean) return null;
+  if (Object.prototype.hasOwnProperty.call(ENEMY_CMD_COLOR_IDENTITY, clean)) {
+    return MANA_ORDER.filter(c => ENEMY_CMD_COLOR_IDENTITY[clean].includes(c));
+  }
+  if (Object.prototype.hasOwnProperty.call(DECK_COLOR_IDENTITY, clean)) {
+    return MANA_ORDER.filter(c => DECK_COLOR_IDENTITY[clean].includes(c));
+  }
+  const low = clean.toLowerCase();
+  if (CMD_COLOR_LOWER_LOOKUP.has(low)) {
+    const arr = CMD_COLOR_LOWER_LOOKUP.get(low);
+    return MANA_ORDER.filter(c => arr.includes(c));
+  }
+  return null;
+}
+
+export function getColorComboLabel(colors) {
+  if (!Array.isArray(colors)) return '';
+  if (!colors.length) return tr('Incolor', 'Colorless');
+  const key = MANA_ORDER.filter(c => colors.includes(c)).join('');
+  const entry = COLOR_COMBO_NAMES[key];
+  return entry ? (isEn() ? entry[1] : entry[0]) : key;
+}
+
+export function autoDeckAccent(d) {
+  if (d.borrowed) return { color: '#DCCBAE', ink: '#4E3626', iconKey: 'folder', icon: ICONS.folder };
+  if (d.games === 0) return { color: '#F1D27A', ink: '#4E3626', iconKey: 'book', icon: ICONS.book };
+  if (d.wr === 1 && d.games >= 3) return { color: '#4A5530', ink: '#F3ECE0', iconKey: 'crown', icon: ICONS.crown };
+  if (d.wr >= 0.7) return { color: '#C8CF7A', ink: '#4E3626', iconKey: 'bolt', icon: ICONS.bolt };
+  if (d.wr >= 0.55) return { color: '#F1D27A', ink: '#4E3626', iconKey: 'star', icon: ICONS.star };
+  if (d.wr >= 0.45) return { color: '#E2A64B', ink: '#4E3626', iconKey: 'book', icon: ICONS.book };
+  return { color: '#D7653A', ink: '#FCF8F0', iconKey: 'heart', icon: ICONS.heart };
+}
+
+export function deckAccent(d) {
+  const base = autoDeckAccent(d);
+  const custom = deckStyles[d.deck];
+  if (!custom) return { ...base, customIcon: false, customColor: false };
+  let color = base.color, ink = base.ink, customColor = false;
+  if (custom.color) {
+    const mappedKey = LEGACY_PALETTE_MAP[custom.color] || custom.color;
+    const pal = PALETTE_OPTIONS.find(p => p.key === mappedKey);
+    if (pal) { color = pal.color; ink = pal.ink; customColor = true; }
+  }
+  let icon = base.icon, iconKey = base.iconKey, customIcon = false;
+  if (custom.icon && ICONS[custom.icon]) {
+    icon = ICONS[custom.icon];
+    iconKey = custom.icon;
+    customIcon = true;
+  }
+  return { color, ink, icon, iconKey, customIcon, customColor };
+}
