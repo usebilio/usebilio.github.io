@@ -1,53 +1,63 @@
 rules_version = '2';
 
 // ===============================================================
-// Cloud Firestore Security Rules — Bilio (v2.7.0)
+// Cloud Firestore Security Rules — Bilio (v2.7.1)
 // ===============================================================
 // Paste these rules in Firebase Console -> Firestore Database -> Rules -> Publish.
 //
 // Security guarantees:
-//   1. `users/{uid}/hub/state`: Strict per-user data isolation. Each signed-in
-//      Google user can ONLY read and write their own hub state document.
-//   2. `admins/{adminUid}`: Server-managed admin allowlist (created strictly via
+//   1. `users/{uid}/hub/state`: Strict per-user ownership isolation. Each
+//      signed-in Google user can ONLY read, create, update, and delete their
+//      own hub state document. Admins can NEVER create, update, or delete
+//      another user's hub state.
+//   2. `/{path=**}/hub/{docId}` (`collectionGroup('hub')`): Strictly READ-ONLY
+//      (`get`, `list`) access for verified server-managed admins (`isAdmin()`)
+//      to aggregate real community totals (users, decks, commanders, matches,
+//      and win statistics) across all users, including historical users who
+//      synced before v2.7.0. Non-admins remain strictly blocked from reading
+//      any other user's hub data, and all writes remain strictly owner-only.
+//   3. `admins/{adminUid}`: Server-managed admin allowlist (created strictly via
 //      Firebase Console / Admin SDK). A signed-in user may ONLY `get` their own
 //      `admins/{uid}` document to unlock the in-app Admin Feedback Inbox UI;
 //      listing and all client writes are strictly denied.
-//   3. `feedback/{feedbackId}`: Hardened dropbox for bug reports and suggestions
+//   4. `feedback/{feedbackId}`: Hardened dropbox for bug reports and suggestions
 //      from signed-in users and unauthenticated guests. Non-admin clients can
 //      ONLY create validated feedback documents. Verified admins (`isAdmin()`)
 //      can read, triage (`status` / `resolvedAt` only), and delete feedback
 //      documents from the in-app Admin Feedback Inbox.
-//   4. `publicProfiles/{uid}`: Non-PII public profile (displayName, photoURL,
+//   5. `publicProfiles/{uid}`: Non-PII public profile (displayName, photoURL,
 //      friendCode, optional deck list). Any signed-in user may `get` a specific
 //      profile; `list` is strictly denied to prevent user enumeration; only the
 //      owner may create, update (schema-validated), or delete their profile.
-//   5. `friendCodes/{code}`: Immutable friend-code lookup table mapping code ->
+//   6. `friendCodes/{code}`: Immutable friend-code lookup table mapping code ->
 //      uid. Signed-in users may `get` a specific code; `list` and `update` are
 //      strictly denied; only the signed-in owner may create an unclaimed code
 //      or delete their own code.
-//   6. `friendships/{pairId}`: Deterministic pair documents (`minUid_maxUid`).
+//   7. `friendships/{pairId}`: Deterministic pair documents (`minUid_maxUid`).
 //      Only the two participants may read or delete (cancel/decline/unfriend).
 //      Requester creates `status == 'pending'`; ONLY the recipient may accept
 //      (`pending` -> `accepted`) with immutable fields strictly locked.
-//   7. `matchInvites/{inviteId}`: Independent-copy match share & update invites
+//   8. `matchInvites/{inviteId}`: Independent-copy match share & update invites
 //      (Option A). Only sender (`fromUid`) or recipient (`toUid`) may read or
 //      delete. Creation requires a verified `'accepted'` friendship document.
 //      ONLY the recipient may transition `pending` -> `accepted` | `declined`,
 //      with all payload and metadata fields strictly immutable.
-//   8. `userMetrics/{uid}`: Lightweight per-user aggregate usage summary (zero
+//   9. `userMetrics/{uid}`: Lightweight per-user aggregate usage summary (zero
 //      personal notes, zero opponent names, zero emails). Only the owner may
 //      create, schema-validated update, or delete their own document. Verified
 //      admins (`isAdmin()`) have STRICTLY READ-ONLY (`get` and `list`) access
 //      to quantify community usage; admins cannot write or delete other users'
 //      metrics.
-//   9. All other paths are denied by default.
+//  10. All other paths are denied by default.
 //
 // ===============================================================
 // Assumed Data Model
 // ===============================================================
 //
-// Collection: users/{userId}/hub
+// Collection: users/{userId}/hub (collection group: `hub`)
 // Document ID: state
+// Access: owner read/create/update/delete; verified admins (`isAdmin()`)
+//         strictly read-only (`get`, `list`) via `/{path=**}/hub/{docId}`
 // Fields:
 //   - schemaVersion: number (required) - backup schema version
 //   - matches: list (required) - user's synced match records
@@ -444,6 +454,12 @@ service cloud.firestore {
       allow create: if isOwner(userId) && isValidHubState(request.resource.data);
       allow update: if isOwner(userId) && isValidHubState(request.resource.data);
       allow delete: if isOwner(userId);
+    }
+
+    // Strictly read-only admin access to hub collection group for community metrics
+    // aggregation across historical users. Writes remain strictly owner-only above.
+    match /{path=**}/hub/{docId} {
+      allow get, list: if isAdmin();
     }
 
     // Server-managed admin allowlist (docs created strictly via Firebase Console / Admin SDK)

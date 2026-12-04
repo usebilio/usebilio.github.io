@@ -62,6 +62,7 @@ export const state = {
   dataHubFeedbackFilter: 'open', // 'open' | 'resolved' | 'all'
   adminMetricsSearch: '',
   adminMetricsFormat: 'all',
+  adminMetricsSort: 'decks', // 'decks' | 'wins' | 'wr' | 'games'
   feedbackOpen: false,
   friendsOpen: false,
   friendsTab: 'notifications', // 'notifications' | 'friends' | 'code'

@@ -163,12 +163,16 @@ function hubRenderAdminFeedbackTab() {
 
 function hubRenderAdminMetricsTab() {
   const fmtFilter = state.adminMetricsFormat || 'all';
+  const sortBy = state.adminMetricsSort || 'decks';
   const query = String(state.adminMetricsSearch || '').trim().toLowerCase();
-  const agg = aggregateCommunityMetrics(metricsState.docs, { formatFilter: fmtFilter });
+  const agg = aggregateCommunityMetrics(metricsState.docs, { formatFilter: fmtFilter, sortBy });
   const filteredCmds = query
-    ? agg.commanders.filter(c => c.name.toLowerCase().includes(query))
+    ? agg.commanders.filter(c =>
+        c.name.toLowerCase().includes(query) ||
+        (Array.isArray(c.deckNames) && c.deckNames.some(dn => dn.toLowerCase().includes(query)))
+      )
     : agg.commanders;
-  const maxCmdDecks = Math.max(1, ...filteredCmds.map(c => c.deckCount));
+  const maxCmdVal = Math.max(1, ...filteredCmds.map(c => sortBy === 'wins' ? c.wins : (sortBy === 'games' ? c.totalGames : c.deckCount)));
   const maxColorGames = Math.max(1, ...agg.colorBars.map(b => b.games));
 
   return `
@@ -176,7 +180,7 @@ function hubRenderAdminMetricsTab() {
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#C8CF7A]/40 border border-[#4E3626] text-[11px] font-black text-[#263117]">
           ${hubIconSvg('shield', 12)}
-          <span>${esc(tr('Somente leitura · Dados agregados', 'Read-only · Aggregated stats'))}</span>
+          <span>${esc(tr('Somente leitura · Todas as contas Google', 'Read-only · All Google accounts'))}</span>
         </div>
         <button type="button" id="btn-admin-metrics-refresh" ${metricsState.loading ? 'disabled' : ''}
           class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1">
@@ -187,13 +191,13 @@ function hubRenderAdminMetricsTab() {
 
       ${metricsState.error ? `
         <div class="nb-subtle p-3 text-xs font-bold text-[#D7653A]">
-          ${esc(tr(`Erro ao carregar métricas (${metricsState.error}). Verifique se as regras v2.7.0 foram publicadas no Firestore.`, `Failed to load metrics (${metricsState.error}). Make sure v2.7.0 Firestore rules are published.`))}
+          ${esc(tr(`Erro ao carregar métricas (${metricsState.error}). Verifique se as regras v2.7.1 foram publicadas no Firestore.`, `Failed to load metrics (${metricsState.error}). Make sure v2.7.1 Firestore rules are published.`))}
         </div>
       ` : ''}
 
       ${metricsState.loading && !metricsState.loaded ? `
         <div class="nb-subtle p-5 text-center text-xs font-bold text-muted">
-          ${esc(tr('Carregando métricas agregadas da comunidade...', 'Loading aggregated community metrics...'))}
+          ${esc(tr('Carregando métricas agregadas de todas as contas...', 'Loading aggregated community metrics...'))}
         </div>
       ` : `
         <!-- KPI Cards -->
@@ -201,24 +205,43 @@ function hubRenderAdminMetricsTab() {
           <div class="nb-subtle p-2.5">
             <div class="text-[11px] font-bold text-muted">${esc(tr('Usuários', 'Users'))}</div>
             <div class="text-xl font-black tabular-nums mt-0.5">${agg.totalUsers}</div>
-            <div class="text-[10px] font-bold text-muted tabular-nums">${agg.active7d} ${esc(tr('ativos (7d)', 'active (7d)'))}</div>
+            <div class="text-[10px] font-bold text-muted tabular-nums">${agg.active7d} ${esc(tr('em 7d', 'in 7d'))} · ${agg.active30d} ${esc(tr('em 30d', 'in 30d'))}</div>
           </div>
           <div class="nb-subtle p-2.5">
             <div class="text-[11px] font-bold text-muted">${esc(tr('Partidas', 'Matches'))}</div>
             <div class="text-xl font-black tabular-nums mt-0.5">${agg.totalMatches}</div>
-            <div class="text-[10px] font-bold text-muted tabular-nums">${agg.active30d} ${esc(tr('ativos (30d)', 'active (30d)'))}</div>
+            <div class="text-[10px] font-bold text-muted tabular-nums">${agg.totalWins}V–${agg.totalLosses}D${agg.totalDraws ? `–${agg.totalDraws}E` : ''}</div>
           </div>
           <div class="nb-subtle p-2.5">
             <div class="text-[11px] font-bold text-muted">${esc(tr('Decks', 'Decks'))}</div>
             <div class="text-xl font-black tabular-nums mt-0.5">${agg.totalDecks}</div>
-            <div class="text-[10px] font-bold text-muted">${esc(tr('cadastrados', 'registered'))}</div>
+            <div class="text-[10px] font-bold text-muted tabular-nums">${agg.uniqueCommanders} ${esc(tr('comandantes', 'commanders'))}</div>
           </div>
           <div class="nb-subtle p-2.5">
-            <div class="text-[11px] font-bold text-muted">${esc(tr('Comandantes', 'Commanders'))}</div>
-            <div class="text-xl font-black tabular-nums mt-0.5">${agg.uniqueCommanders}</div>
-            <div class="text-[10px] font-bold text-muted">${esc(tr('únicos', 'unique'))}</div>
+            <div class="text-[11px] font-bold text-muted">${esc(tr('Win Rate', 'Win Rate'))}</div>
+            <div class="text-xl font-black tabular-nums mt-0.5">${agg.overallWr}%</div>
+            <div class="text-[10px] font-bold text-muted">${esc(tr('média geral', 'overall avg'))}</div>
           </div>
         </div>
+
+        <!-- Top Winners Podium -->
+        ${agg.topWinners.length ? `
+          <div class="nb-subtle p-3 space-y-2">
+            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Maiores Vencedores do Bilio', 'Top Winning Commanders'))}</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              ${agg.topWinners.map((w, i) => `
+                <div class="p-2.5 rounded-lg bg-[#FCF8F0] border border-[#4E3626] space-y-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black ${i === 0 ? 'badge-pop-yellow' : 'badge-neutral'}">#${i + 1}</span>
+                    <span class="text-[11px] font-black tabular-nums text-[#263117]">${Math.round(w.wr * 100)}% WR</span>
+                  </div>
+                  <div class="text-xs font-black truncate" title="${esc(w.name)}">${esc(w.name)}</div>
+                  <div class="text-[10px] font-bold text-muted tabular-nums">${w.wins}V–${w.losses}D · ${w.deckCount} ${esc(tr(w.deckCount === 1 ? 'deck' : 'decks', w.deckCount === 1 ? 'deck' : 'decks'))}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
 
         <!-- Format Filter Pills -->
         ${agg.formats.length ? `
@@ -237,21 +260,21 @@ function hubRenderAdminMetricsTab() {
           </div>
         ` : ''}
 
-        <!-- Meta Colors -->
+        <!-- Meta Colors + Color Win Rate -->
         ${agg.colorBars.some(b => b.games > 0) ? `
           <div class="nb-subtle p-3 space-y-2">
-            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Cores mais jogadas no Bilio', 'Most Played Colors on Bilio'))}</div>
+            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Cores mais jogadas & Taxa de Vitória', 'Most Played Colors & Win Rate'))}</div>
             <div class="space-y-1.5">
               ${agg.colorBars.map(b => {
                 const wPct = b.games ? Math.max(6, Math.round((b.games / maxColorGames) * 100)) : 0;
                 return `
                   <div class="space-y-0.5">
-                    <div class="flex items-center justify-between text-xs">
+                    <div class="flex items-center justify-between text-xs gap-2">
                       <span class="inline-flex items-center gap-1.5 font-extrabold">
                         <span class="w-4 h-4 rounded-full border border-[#4E3626] inline-flex items-center justify-center shrink-0" style="background:${b.bg};color:${b.fg};">${b.svg}</span>
                         <span>${esc(b.label)}</span>
                       </span>
-                      <span class="font-black tabular-nums">${b.pct}% <span class="text-muted font-bold">(${b.games})</span></span>
+                      <span class="font-black tabular-nums">${b.pct}% <span class="text-muted font-bold">(${b.games}j${b.wins > 0 || b.games > 0 ? ` · ${b.wr}% WR` : ''})</span></span>
                     </div>
                     <div class="h-2 rounded-full bg-[#FCF8F0] border border-[#4E3626] overflow-hidden">
                       <div class="h-full rounded-full" style="width:${wPct}%;background:${b.bg};"></div>
@@ -263,36 +286,56 @@ function hubRenderAdminMetricsTab() {
           </div>
         ` : ''}
 
-        <!-- Top Commanders / Decks Searchable Ranking -->
+        <!-- Top Commanders / Decks Searchable & Sortable Ranking -->
         <div class="nb-subtle p-3 space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="text-[11px] font-black uppercase tracking-wider text-muted">
               ${esc(tr(`Comandantes & Decks (${filteredCmds.length})`, `Commanders & Decks (${filteredCmds.length})`))}
             </div>
             <input id="admin-metrics-search" type="search" value="${esc(state.adminMetricsSearch || '')}"
-              placeholder="${esc(tr('Buscar comandante (ex.: Atraxa)...', 'Search commander (e.g. Atraxa)...'))}"
+              placeholder="${esc(tr('Buscar comandante ou nome do deck...', 'Search commander or deck name...'))}"
               class="px-2.5 py-1 text-xs bg-[#FCF8F0] w-full sm:w-52" />
           </div>
 
+          <div class="flex items-center gap-1 flex-wrap">
+            ${[
+              { k: 'decks', l: tr('Mais Decks', 'Most Decks') },
+              { k: 'wins', l: tr('Mais Vitórias', 'Most Wins') },
+              { k: 'wr', l: tr('Maior WR', 'Highest WR') },
+              { k: 'games', l: tr('Mais Jogos', 'Most Games') }
+            ].map(opt => `
+              <button type="button" data-metrics-sort="${opt.k}" class="nb-pill px-2 py-0.5 text-[11px] ${sortBy === opt.k ? 'nb-pill-active' : ''}">${esc(opt.l)}</button>
+            `).join('')}
+          </div>
+
           ${filteredCmds.length ? `
-            <div class="space-y-1.5 max-h-60 overflow-y-auto scroll-thin pr-1">
-              ${filteredCmds.slice(0, 40).map((c, idx) => {
-                const barW = Math.max(8, Math.round((c.deckCount / maxCmdDecks) * 100));
+            <div class="space-y-1.5 max-h-64 overflow-y-auto scroll-thin pr-1">
+              ${filteredCmds.slice(0, 60).map((c, idx) => {
+                const metricVal = sortBy === 'wins' ? c.wins : (sortBy === 'games' ? c.totalGames : c.deckCount);
+                const barW = sortBy === 'wr'
+                  ? Math.max(6, Math.round(c.wr * 100))
+                  : Math.max(8, Math.round((metricVal / maxCmdVal) * 100));
+                const wrPct = c.totalGames > 0 ? Math.round(c.wr * 100) : null;
                 return `
                   <div class="p-2 rounded-lg bg-[#FCF8F0] border border-[#DCCBAE] space-y-1">
                     <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="text-[10px] font-black text-muted tabular-nums w-4 shrink-0">#${idx + 1}</span>
-                        <span class="text-xs font-extrabold truncate">${esc(c.name)}</span>
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <span class="text-[10px] font-black text-muted tabular-nums w-5 shrink-0">#${idx + 1}</span>
+                          <span class="text-xs font-extrabold truncate">${esc(c.name)}</span>
+                        </div>
+                        ${c.deckNames && c.deckNames.length ? `
+                          <div class="text-[10px] font-semibold text-muted truncate pl-6">${esc(tr('Decks:', 'Decks:'))} ${esc(c.deckNames.join(', '))}</div>
+                        ` : ''}
                       </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
+                      <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                         ${c.colors && c.colors.length ? renderManaIdentityHtml(c.colors, { size: 'sm' }) : ''}
                         <span class="px-1.5 py-0.2 rounded badge-pop-yellow text-[10px] font-black tabular-nums">${c.deckCount} ${esc(tr(c.deckCount === 1 ? 'deck' : 'decks', c.deckCount === 1 ? 'deck' : 'decks'))}</span>
-                        <span class="text-[11px] font-bold text-muted tabular-nums">${c.totalGames}j</span>
+                        <span class="text-[11px] font-bold text-muted tabular-nums">${c.totalGames}j${c.totalGames > 0 ? ` · ${c.wins}V (${wrPct}%)` : ''}</span>
                       </div>
                     </div>
                     <div class="h-1.5 rounded-full bg-[#F3ECE0] overflow-hidden">
-                      <div class="h-full rounded-full bg-[#E2A64B]" style="width:${barW}%;"></div>
+                      <div class="h-full rounded-full ${sortBy === 'wins' || sortBy === 'wr' ? 'bg-[#C8CF7A]' : 'bg-[#E2A64B]'}" style="width:${barW}%;"></div>
                     </div>
                   </div>
                 `;
@@ -300,15 +343,15 @@ function hubRenderAdminMetricsTab() {
             </div>
           ` : `
             <div class="text-xs font-semibold text-muted text-center py-3">
-              ${esc(query ? tr('Nenhum comandante encontrado para essa busca.', 'No commander matched your search.') : tr('Ainda sem decks sincronizados nas métricas.', 'No decks synced into metrics yet.'))}
+              ${esc(query ? tr('Nenhum comandante ou deck encontrado.', 'No commander or deck matched.') : tr('Ainda sem decks sincronizados.', 'No synced decks yet.'))}
             </div>
           `}
         </div>
 
         <p class="text-[11px] font-medium text-muted leading-relaxed">
           ${esc(tr(
-            'Obs.: cada conta entra nessa contagem assim que abre o Bilio logada com Google na versão v2.7+. Históricos pessoais permanecem 100% privados.',
-            'Note: each account appears here once opened signed in with Google on v2.7+. Personal match histories remain 100% private.'
+            'Contabiliza todas as contas Google já sincronizadas no Bilio (somente leitura, sem exibir nomes de jogadores, e-mails ou anotações pessoais).',
+            'Aggregates all Google accounts synced to Bilio (strictly read-only; no personal emails, player names, or private notes are displayed).'
           ))}
         </p>
       `}
@@ -663,6 +706,13 @@ export function handleDataHubClick(e, { onDataChange }) {
   const metricsFmtBtn = e.target.closest('[data-metrics-fmt]');
   if (metricsFmtBtn) {
     state.adminMetricsFormat = metricsFmtBtn.dataset.metricsFmt || 'all';
+    renderDataHubModal();
+    return true;
+  }
+
+  const metricsSortBtn = e.target.closest('[data-metrics-sort]');
+  if (metricsSortBtn) {
+    state.adminMetricsSort = metricsSortBtn.dataset.metricsSort || 'decks';
     renderDataHubModal();
     return true;
   }
