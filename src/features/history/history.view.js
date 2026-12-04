@@ -1,5 +1,6 @@
 import { state } from '../../core/state/store.js';
 import { tr, resLabelOf, resCodeDisp, ordemDisplay, oppDisplayStr } from '../../core/i18n/i18n.service.js';
+import { cloudState } from '../../core/cloud/firebase.service.js';
 import { deckDisplayName } from '../../shared/utils/deck-style.service.js';
 import { esc, matchDateLabel } from '../../shared/utils/formatters.js';
 import { renderEmptyState } from '../../shared/components/empty-state.view.js';
@@ -51,8 +52,14 @@ export function renderHistory(filtered) {
                         <div class="space-y-3">
                           <div class="flex items-center justify-between gap-2 flex-wrap">
                             <span class="font-black text-xs">${tr(`Editando partida ${m.id}`, `Editing match ${m.id}`)}</span>
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex items-center gap-1.5 flex-wrap">
                               <button type="button" data-hist-cancel-edit="1" class="nb-btn px-2.5 py-1 text-xs">${tr('Cancelar', 'Cancel')}</button>
+                              ${(cloudState.user && Array.isArray(m.friendTags) && m.friendTags.length) ? `
+                                <button type="button" data-hist-save-notify="${esc(m.id)}" class="nb-btn nb-btn-green px-3 py-1 text-xs"
+                                  data-tip="${esc(tr('Salva sua edição e envia uma notificação opcional de correção para os amigos desta partida.', 'Saves your edit and sends an optional update notification to friends in this match.'))}">
+                                  ${tr('Salvar e avisar amigos', 'Save & notify friends')}
+                                </button>
+                              ` : ''}
                               <button type="button" data-hist-save-edit="${esc(m.id)}" class="nb-btn nb-btn-yellow px-3 py-1 text-xs">${tr('Salvar alterações', 'Save changes')}</button>
                             </div>
                           </div>
@@ -104,9 +111,10 @@ export function renderHistory(filtered) {
                 return `
                   <tr class="interactive-row align-top">
                     <td class="py-2.5 px-3 whitespace-nowrap">
-                      <div class="flex items-center gap-1">
+                      <div class="flex items-center gap-1 flex-wrap">
                         <span class="font-mono font-black">${esc(m.id)}</span>
                         ${m.pending ? '<span class="px-1 rounded text-xs badge-pop-purple">Hub</span>' : ''}
+                        ${m.sharedMatchId ? `<span class="px-1 rounded text-[10px] badge-win" data-tip="${esc(tr('Partida compartilhada com amigos do Bilio', 'Shared match with Bilio friends'))}">${tr('Amigos', 'Friends')}</span>` : ''}
                       </div>
                       <div class="text-muted font-semibold tabular-nums">${esc(matchDateLabel(m))}</div>
                     </td>

@@ -1,8 +1,11 @@
 import { state, getActiveFormat } from '../../core/state/store.js';
 import { isEn, tr, monthName, resLabelOf, resCodeDisp, ordemDisplay, oppDisplayStr } from '../../core/i18n/i18n.service.js';
 import { getMatches, getAllMatches, getFormatPendingMatches, nextSuggestedId } from '../../core/data/matches.repository.js';
+import { cloudState } from '../../core/cloud/firebase.service.js';
+import { getAcceptedFriends, getFriendByUid, getFriendDecksForFormat } from '../../core/cloud/friends.cloud.js';
 import { deckDisplayName, getRegisteredDecks } from '../../shared/utils/deck-style.service.js';
 import { esc, fmtShortDateBr } from '../../shared/utils/formatters.js';
+import { renderManaIdentityHtml } from '../../shared/components/mana-identity.view.js';
 import { buildReportText, buildSheetsTsv } from './report.service.js';
 
 export function renderReport() {
@@ -12,6 +15,10 @@ export function renderReport() {
   const matches = getMatches();
   const allMatches = getAllMatches();
   const regDecks = getRegisteredDecks(activeFmt.key);
+  const acceptedFriends = cloudState.user ? getAcceptedFriends() : [];
+  const linkedFriendNames = rep.opponents
+    .map(o => o.friendUid ? (getFriendByUid(o.friendUid)?.displayName || o.player) : '')
+    .filter(Boolean);
   const allDecks = Array.from(new Set([...regDecks, ...matches.map(m => m.deck)])).sort((a, b) => deckDisplayName(a).localeCompare(deckDisplayName(b), 'pt-BR'));
   const allPlayers = Array.from(new Set(allMatches.flatMap(m => m.players))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const allCmds = Array.from(new Set([...matches.flatMap(m => m.enemyCmds), ...allDecks.map(d => d.replace(/\s*\(emprestado\)/i, ''))])).sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -134,24 +141,67 @@ export function renderReport() {
             </div>
 
             <div class="space-y-2">
-              ${rep.opponents.map((o, idx) => `
-                <div class="nb-subtle p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                  <div class="sm:col-span-6">
-                    <input type="text" list="dl-ecmds" data-opp-idx="${idx}" data-opp-field="cmd" value="${esc(o.cmd)}" placeholder="${esc(activeFmt.cmdFormat ? tr(`Comandante do oponente ${idx + 1}`, `Opponent ${idx + 1} commander`) : tr(`Deck / arquétipo do oponente ${idx + 1}`, `Opponent ${idx + 1} deck / archetype`))}" class="w-full px-2.5 py-1.5 text-xs" />
+              ${rep.opponents.map((o, idx) => {
+                const linkedFriend = o.friendUid ? getFriendByUid(o.friendUid) : null;
+                const friendDecks = linkedFriend ? getFriendDecksForFormat(linkedFriend.uid, activeFmt.key) : [];
+                return `
+                <div class="nb-subtle p-2.5 space-y-2">
+                  ${acceptedFriends.length ? `
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-[11px] font-black text-muted">${esc(tr('Amigo Bilio:', 'Bilio Friend:'))}</span>
+                      ${acceptedFriends.map(f => {
+                        const isPicked = o.friendUid === f.uid;
+                        return `
+                          <button type="button" data-opp-pick-friend="${idx}" data-friend-uid="${esc(f.uid)}"
+                            class="nb-pill px-2 py-0.5 text-[11px] inline-flex items-center gap-1 ${isPicked ? 'nb-pill-active' : ''}">
+                            ${f.photoURL ? `<img src="${esc(f.photoURL)}" alt="" referrerpolicy="no-referrer" class="w-3.5 h-3.5 rounded-full border border-[#4E3626] object-cover" />` : ''}
+                            <span>${esc(f.displayName)}</span>
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  ` : ''}
+                  <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <div class="sm:col-span-6">
+                      <input type="text" list="dl-ecmds" data-opp-idx="${idx}" data-opp-field="cmd" value="${esc(o.cmd)}" placeholder="${esc(activeFmt.cmdFormat ? tr(`Comandante do oponente ${idx + 1}`, `Opponent ${idx + 1} commander`) : tr(`Deck / arquétipo do oponente ${idx + 1}`, `Opponent ${idx + 1} deck / archetype`))}" class="w-full px-2.5 py-1.5 text-xs" />
+                    </div>
+                    <div class="sm:col-span-3">
+                      <input type="text" list="dl-players" data-opp-idx="${idx}" data-opp-field="player" value="${esc(o.player)}" placeholder="${esc(tr('Jogador', 'Player'))}" class="w-full px-2.5 py-1.5 text-xs" />
+                    </div>
+                    <div class="sm:col-span-3 flex items-center justify-end gap-1.5">
+                      <button data-opp-winner="${idx}" ${rep.res !== 'D' ? 'disabled' : ''}
+                        class="nb-btn flex-1 px-2 py-1.5 text-xs ${o.winner && rep.res === 'D' ? 'nb-btn-pink' : ''}">
+                        ${o.winner && rep.res === 'D' ? tr('★ Vencedor', '★ Winner') : tr('Vencedor?', 'Winner?')}
+                      </button>
+                      ${rep.opponents.length > 1 ? `<button data-opp-remove="${idx}" class="nb-btn px-2 py-1.5 text-xs" data-tip="${esc(tr('Remover', 'Remove'))}">×</button>` : ''}
+                    </div>
                   </div>
-                  <div class="sm:col-span-3">
-                    <input type="text" list="dl-players" data-opp-idx="${idx}" data-opp-field="player" value="${esc(o.player)}" placeholder="${esc(tr('Jogador', 'Player'))}" class="w-full px-2.5 py-1.5 text-xs" />
-                  </div>
-                  <div class="sm:col-span-3 flex items-center justify-end gap-1.5">
-                    <button data-opp-winner="${idx}" ${rep.res !== 'D' ? 'disabled' : ''}
-                      class="nb-btn flex-1 px-2 py-1.5 text-xs ${o.winner && rep.res === 'D' ? 'nb-btn-pink' : ''}">
-                      ${o.winner && rep.res === 'D' ? tr('★ Vencedor', '★ Winner') : tr('Vencedor?', 'Winner?')}
-                    </button>
-                    ${rep.opponents.length > 1 ? `<button data-opp-remove="${idx}" class="nb-btn px-2 py-1.5 text-xs" data-tip="${esc(tr('Remover', 'Remove'))}">×</button>` : ''}
-                  </div>
+                  ${linkedFriend && friendDecks.length ? `
+                    <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#DCCBAE]">
+                      <span class="text-[11px] font-bold text-muted">${esc(tr(`Decks de ${linkedFriend.displayName}:`, `${linkedFriend.displayName}'s decks:`))}</span>
+                      ${friendDecks.slice(0, 10).map(dk => {
+                        const cmdLabel = dk.partner ? `${dk.commander} // ${dk.partner}` : (dk.commander || dk.name);
+                        const isPickedDeck = o.cmd.trim().toLowerCase() === cmdLabel.trim().toLowerCase() || o.cmd.trim().toLowerCase() === dk.name.trim().toLowerCase();
+                        return `
+                          <button type="button" data-opp-pick-friend-deck="${idx}" data-friend-deck="${esc(cmdLabel)}"
+                            class="nb-pill px-2 py-0.5 text-[11px] inline-flex items-center gap-1 ${isPickedDeck ? 'nb-pill-active' : ''}">
+                            <span>${esc(dk.name)}</span>
+                            ${Array.isArray(dk.colors) && dk.colors.length ? renderManaIdentityHtml(dk.colors, { size: 'sm' }) : ''}
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  ` : ''}
                 </div>
-              `).join('')}
+              `;
+              }).join('')}
             </div>
+
+            ${rep.res === 'D' && linkedFriendNames.length > 0 && rep.opponents.length >= 2 && !rep.opponents.some(o => o.winner) ? `
+              <div class="text-[11px] font-bold text-muted">
+                ${esc(tr('Dica: marque "Vencedor?" no amigo que ganhou a mesa para o convite já chegar como Vitória pra ele.', 'Tip: tap "Winner?" on the friend who won so their invite arrives as a Win.'))}
+              </div>
+            ` : ''}
 
             <button id="btn-add-opp" class="text-xs font-extrabold underline cursor-pointer">${tr('+ Adicionar outro oponente', '+ Add another opponent')}</button>
           </div>
@@ -160,6 +210,16 @@ export function renderReport() {
             <label for="rep-notes" class="block text-xs font-extrabold mb-1">${tr('Notas', 'Notes')} <span class="font-medium text-muted">(${tr('opcional', 'optional')})</span></label>
             <textarea id="rep-notes" rows="3" placeholder="${esc(tr('Ex.: Turno decisivo, estreia do deck, jogadas marcantes...', 'e.g. Winning turn, deck debut, key plays...'))}" class="w-full p-2.5 text-xs">${esc(rep.notes)}</textarea>
           </div>
+
+          ${linkedFriendNames.length > 0 ? `
+            <div class="p-3 rounded-xl bg-[#C8CF7A]/35 border-2 border-[#4E3626] flex items-center justify-between gap-2 flex-wrap">
+              <label class="inline-flex items-center gap-2 text-xs font-black cursor-pointer select-none">
+                <input id="rep-send-friends" type="checkbox" ${rep.sendToFriends !== false ? 'checked' : ''} class="accent-[#4E3626]" />
+                <span>${esc(tr(`Enviar convite desta partida para: ${linkedFriendNames.join(', ')}`, `Send match invite to: ${linkedFriendNames.join(', ')}`))}</span>
+              </label>
+              <span class="text-[11px] font-bold text-muted">${esc(tr('Só entra no histórico deles se aceitarem', 'Only saved to their history if accepted'))}</span>
+            </div>
+          ` : ''}
 
           <div class="flex items-center justify-between gap-2 pt-2 flex-wrap">
             <button id="btn-clear-report" class="nb-btn px-3 py-2 text-xs">${tr('Limpar', 'Clear')}</button>

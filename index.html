@@ -29,6 +29,10 @@
   <!-- Bilio Recap (Spotify-style Annual & All-Time Stories) -->
   <div id="recap-modal" class="hidden"></div>
 
+  <!-- Friends Hub & Match Invites Modals -->
+  <div id="friends-modal" class="hidden"></div>
+  <div id="friends-invite-modal" class="hidden"></div>
+
   <!-- Decorative Top Accent Bar (Adapts to Active MTG Theme) -->
   <div class="w-full h-2.5 flex border-b-2 border-[#4E3626]">
     <div class="flex-1 theme-bar-1"></div>
@@ -107,6 +111,11 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span id="nav-lbl-report">Reportar</span>
             <span id="pending-tab-badge" class="hidden px-1.5 py-0.2 rounded-md text-xs badge-pop-pink">0</span>
+          </button>
+          <button id="btn-friends" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Amigos e Notificações"
+            data-tip="Amigos, Decks compartilhados e Convites de Partida"
+            class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1.5 relative">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </button>
           <button id="btn-data-hub" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Perfil & Hub de Dados"
             data-tip="Perfil, Nuvem Google e Backup (.json)"

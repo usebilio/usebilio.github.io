@@ -46,6 +46,16 @@ function normalizeMatchRecord(m, idx) {
     note: String(m.note || ''),
     turns: Number(m.turns) > 0 ? Number(m.turns) : null,
     date: String(m.date || ''),
+    ...(m.sharedMatchId ? { sharedMatchId: String(m.sharedMatchId).slice(0, 64) } : {}),
+    ...(Array.isArray(m.friendTags) && m.friendTags.length ? {
+      friendTags: m.friendTags
+        .filter(t => t && typeof t.uid === 'string' && t.uid.trim())
+        .map(t => ({
+          uid: String(t.uid).trim(),
+          name: String(t.name || '').trim().slice(0, 60),
+          cmd: String(t.cmd || '').trim().slice(0, 160)
+        }))
+    } : {}),
     ...(Array.isArray(m.rawOpponents) ? { rawOpponents: m.rawOpponents } : {}),
     isDemo: Boolean(m.isDemo),
     pending: Boolean(m.pending)
@@ -155,6 +165,43 @@ export function updateMatchById(id, patch, fmtKey = activeFormatKey) {
   persistHubMatches();
   rebuildMatches();
   return next;
+}
+
+export function upsertMatchBySharedId(sharedMatchId, matchData, fmtKey = activeFormatKey) {
+  const safeShared = String(sharedMatchId || '').trim();
+  const safeFmt = String(fmtKey || (matchData && matchData.format) || activeFormatKey || 'commander');
+  if (safeShared) {
+    const existingIdx = hubMatches.findIndex(
+      x => x.sharedMatchId === safeShared && (x.format || 'commander') === safeFmt
+    );
+    if (existingIdx >= 0) {
+      const cur = hubMatches[existingIdx];
+      const merged = normalizeMatchRecord({
+        ...cur,
+        ...matchData,
+        id: cur.id,
+        n: cur.n,
+        format: cur.format,
+        ordem: cur.ordem || matchData.ordem || '',
+        note: cur.note || matchData.note || '',
+        sharedMatchId: safeShared,
+        isDemo: false,
+        pending: true
+      }, existingIdx);
+      hubMatches[existingIdx] = merged;
+      persistHubMatches();
+      rebuildMatches();
+      return { mode: 'updated', match: merged };
+    }
+  }
+  const newId = nextSuggestedId(safeFmt);
+  const created = addPendingMatch({
+    ...matchData,
+    id: newId,
+    format: safeFmt,
+    sharedMatchId: safeShared || undefined
+  });
+  return { mode: 'created', match: created };
 }
 
 export function replaceAllMatches(matchesArray, { silent = false } = {}) {

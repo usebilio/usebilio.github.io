@@ -1,0 +1,220 @@
+import { state } from '../../core/state/store.js';
+import { tr } from '../../core/i18n/i18n.service.js';
+import { signInWithGoogle } from '../../core/cloud/firebase.service.js';
+import {
+  friendsState,
+  getTotalFriendsBadgeCount,
+  buildFriendInviteUrl,
+  setShareDecksPref,
+  sendFriendRequestByCode,
+  sendFriendRequestByUid,
+  acceptFriendRequest,
+  removeOrDeclineFriendship,
+  acceptMatchInvite,
+  declineMatchInvite,
+  dismissInviteLinkCard,
+  refreshFriendProfiles
+} from '../../core/cloud/friends.cloud.js';
+import { showToast, copyTextToClipboard } from '../../shared/components/toast.js';
+import { renderFriendsModal } from './friends.view.js';
+
+export function openFriendsModal(initialTab = '') {
+  state.friendsOpen = true;
+  state.friendsRemoveConfirmUid = '';
+  if (initialTab) {
+    state.friendsTab = initialTab;
+  } else {
+    state.friendsTab = getTotalFriendsBadgeCount() > 0 ? 'notifications' : 'friends';
+  }
+  renderFriendsModal();
+}
+
+export function closeFriendsModal() {
+  let changed = false;
+  if (state.friendsOpen) {
+    state.friendsOpen = false;
+    state.friendsRemoveConfirmUid = '';
+    friendsState.lookupResult = null;
+    changed = true;
+  }
+  if (friendsState.inviteCardCode) {
+    dismissInviteLinkCard();
+    changed = true;
+  }
+  if (changed) renderFriendsModal();
+  return changed;
+}
+
+export function handleFriendsClick(e, { render, onDataChange }) {
+  if (e.target.closest('#btn-friends')) {
+    if (state.friendsOpen) closeFriendsModal();
+    else openFriendsModal();
+    return true;
+  }
+
+  if (e.target.closest('#btn-close-friends') || e.target.id === 'friends-backdrop') {
+    closeFriendsModal();
+    return true;
+  }
+
+  if (e.target.closest('[data-fr-dismiss-invite-card]') || e.target.id === 'friends-invite-backdrop') {
+    dismissInviteLinkCard();
+    return true;
+  }
+
+  if (e.target.closest('#btn-friends-google-signin')) {
+    signInWithGoogle().then(res => {
+      if (res && !res.ok && res.reason !== 'cancelled') {
+        showToast(tr('Não foi possível entrar com Google agora.', 'Could not sign in with Google right now.'), 'error');
+      }
+    });
+    return true;
+  }
+
+  const sendCardUidBtn = e.target.closest('[data-fr-send-invite-card-uid]');
+  if (sendCardUidBtn) {
+    const uid = sendCardUidBtn.dataset.frSendInviteCardUid;
+    sendFriendRequestByUid(uid).then(res => {
+      if (res.ok) {
+        friendsState.inviteCardStatus = 'sent';
+        showToast(tr('Pedido de amizade enviado!', 'Friend request sent!'));
+        dismissInviteLinkCard();
+      } else {
+        showToast(tr('Não foi possível enviar o pedido agora.', 'Could not send request right now.'), 'error');
+      }
+    });
+    return true;
+  }
+
+  const tabBtn = e.target.closest('[data-fr-tab]');
+  if (tabBtn) {
+    state.friendsTab = tabBtn.dataset.frTab || 'notifications';
+    state.friendsRemoveConfirmUid = '';
+    renderFriendsModal();
+    return true;
+  }
+
+  if (e.target.closest('#btn-fr-copy-code')) {
+    copyTextToClipboard(friendsState.myCode || '', tr('Código de amigo copiado!', 'Friend code copied!'));
+    return true;
+  }
+
+  if (e.target.closest('#btn-fr-copy-link')) {
+    const url = buildFriendInviteUrl(friendsState.myCode);
+    copyTextToClipboard(url, tr('Link de convite copiado! Mande no WhatsApp.', 'Invite link copied! Share it with friends.'));
+    return true;
+  }
+
+  if (e.target.closest('#btn-fr-toggle-share-decks')) {
+    setShareDecksPref(!friendsState.shareDecks).then(() => {
+      showToast(friendsState.shareDecks
+        ? tr('Lista de decks compartilhada com amigos.', 'Deck list shared with friends.')
+        : tr('Lista de decks definida como privada.', 'Deck list set to private.'));
+    });
+    return true;
+  }
+
+  if (e.target.closest('#btn-fr-send-code')) {
+    const raw = (state.friendsCodeInput || '').trim();
+    if (!raw) {
+      showToast(tr('Digite o código do seu amigo.', 'Enter your friend’s code.'), 'error');
+      return true;
+    }
+    sendFriendRequestByCode(raw).then(res => {
+      if (res && res.status === 'sent') {
+        state.friendsCodeInput = '';
+        showToast(tr('Pedido de amizade enviado!', 'Friend request sent!'));
+      }
+      renderFriendsModal();
+    });
+    return true;
+  }
+
+  if (e.target.closest('#btn-fr-refresh-profiles')) {
+    refreshFriendProfiles().then(() => {
+      showToast(tr('Decks dos amigos atualizados!', 'Friends’ decks refreshed!'));
+      render();
+    });
+    return true;
+  }
+
+  const toggleDecksBtn = e.target.closest('[data-fr-toggle-decks]');
+  if (toggleDecksBtn) {
+    const uid = toggleDecksBtn.dataset.frToggleDecks;
+    state.friendsExpandedUid = state.friendsExpandedUid === uid ? '' : uid;
+    renderFriendsModal();
+    return true;
+  }
+
+  const askRemoveBtn = e.target.closest('[data-fr-ask-remove]');
+  if (askRemoveBtn) {
+    state.friendsRemoveConfirmUid = askRemoveBtn.dataset.frAskRemove || '';
+    renderFriendsModal();
+    return true;
+  }
+
+  const acceptPairBtn = e.target.closest('[data-fr-accept-pair]');
+  if (acceptPairBtn) {
+    const pairId = acceptPairBtn.dataset.frAcceptPair;
+    acceptFriendRequest(pairId).then(res => {
+      if (res.ok) showToast(tr('Amizade confirmada! Agora vocês veem os decks um do outro.', 'Friend confirmed! You can now see each other’s decks.'));
+      else showToast(tr('Erro ao aceitar pedido.', 'Could not accept request.'), 'error');
+    });
+    return true;
+  }
+
+  const removePairBtn = e.target.closest('[data-fr-remove-pair]');
+  if (removePairBtn) {
+    const pairId = removePairBtn.dataset.frRemovePair;
+    state.friendsRemoveConfirmUid = '';
+    removeOrDeclineFriendship(pairId).then(res => {
+      if (res.ok) showToast(tr('Vínculo removido.', 'Connection removed.'));
+      else showToast(tr('Não foi possível remover agora.', 'Could not remove right now.'), 'error');
+    });
+    return true;
+  }
+
+  const acceptInvBtn = e.target.closest('[data-fr-accept-invite]');
+  if (acceptInvBtn) {
+    const invId = acceptInvBtn.dataset.frAcceptInvite;
+    acceptMatchInvite(invId, { onDataChange }).then(res => {
+      if (res.ok) {
+        showToast(res.mode === 'updated'
+          ? tr(`Partida ${res.match.id} atualizada no seu histórico!`, `Match ${res.match.id} updated in your history!`)
+          : tr(`Partida ${res.match.id} adicionada ao seu histórico!`, `Match ${res.match.id} added to your history!`));
+      } else {
+        showToast(tr('Não foi possível aceitar a partida agora.', 'Could not accept match right now.'), 'error');
+      }
+    });
+    return true;
+  }
+
+  const declineInvBtn = e.target.closest('[data-fr-decline-invite]');
+  if (declineInvBtn) {
+    const invId = declineInvBtn.dataset.frDeclineInvite;
+    declineMatchInvite(invId).then(res => {
+      if (res.ok) showToast(tr('Convite descartado.', 'Invite dismissed.'));
+    });
+    return true;
+  }
+
+  return false;
+}
+
+export function handleFriendsInput(e) {
+  if (e.target.id === 'fr-add-code-input') {
+    state.friendsCodeInput = e.target.value;
+    return true;
+  }
+  return false;
+}
+
+export function handleFriendsKeydown(e) {
+  if (e.target && e.target.id === 'fr-add-code-input' && e.key === 'Enter') {
+    e.preventDefault();
+    const btn = document.getElementById('btn-fr-send-code');
+    if (btn) btn.click();
+    return true;
+  }
+  return false;
+}

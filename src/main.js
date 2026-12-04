@@ -3,13 +3,15 @@ import { applyTheme } from './core/theme/themes.config.js';
 import { tr } from './core/i18n/i18n.service.js';
 import { initAutoFileSync } from './core/storage/backup.service.js';
 import { initCloudSync } from './core/cloud/firebase.service.js';
+import { initFriendsCloud } from './core/cloud/friends.cloud.js';
+import { initMetricsCloud } from './core/cloud/metrics.cloud.js';
 import { getMatches, getFilteredMatches, isDemoMode, rebuildMatches } from './core/data/matches.repository.js';
 import { renderActiveTab } from './core/router/tabs.registry.js';
 import { initTooltipSystem, normalizeNativeTitles } from './shared/components/tooltip.js';
 import { initTableScrollbars } from './shared/components/hscroll-table.js';
 import { syncHeaderAndI18n, handleHeaderClick, handleHeaderKeydown, repositionOpenHeaderDropdowns } from './shared/components/header.view.js';
 import { initFilterSelects, syncFilterControls, bindFilterInputs, handleFilterClick } from './shared/components/filters-bar.view.js';
-import { renderDataHubModal, handleDataHubClick, handleDataHubChange } from './shared/components/data-hub-modal.view.js';
+import { renderDataHubModal, handleDataHubClick, handleDataHubInput, handleDataHubChange } from './shared/components/data-hub-modal.view.js';
 import {
   renderFeedbackModal,
   closeFeedbackModal,
@@ -33,6 +35,13 @@ import {
 import { handleReportClick, handleReportInput, handleReportChange } from './features/report/report.handlers.js';
 import { renderRecapModal } from './features/recap/recap.view.js';
 import { closeRecapModal, handleRecapClick, handleRecapKeydown } from './features/recap/recap.handlers.js';
+import { renderFriendsModal } from './features/friends/friends.view.js';
+import {
+  closeFriendsModal,
+  handleFriendsClick,
+  handleFriendsInput,
+  handleFriendsKeydown
+} from './features/friends/friends.handlers.js';
 import { showToast } from './shared/components/toast.js';
 
 function scrollToSection(id) {
@@ -105,6 +114,7 @@ function render(preserveFocusId = null) {
   renderDataHubModal();
   renderFeedbackModal();
   renderRecapModal();
+  renderFriendsModal();
 
   normalizeNativeTitles(document);
   requestAnimationFrame(initTableScrollbars);
@@ -142,6 +152,7 @@ function onFinishLifeToReport(draft) {
     state.report.turns = draft.turns || '';
     if (Array.isArray(draft.opponents) && draft.opponents.length) {
       state.report.opponents = draft.opponents;
+      state.report.sendToFriends = true;
     }
   }
   state.tab = 'report';
@@ -156,6 +167,8 @@ const ctx = { render, onDataChange, scrollToSection, onFinishLifeToReport, onExi
 applyTheme(state.theme);
 initAutoFileSync();
 initCloudSync(ctx);
+initFriendsCloud();
+initMetricsCloud();
 
 initTooltipSystem({
   onEscape: () => {
@@ -169,6 +182,7 @@ initTooltipSystem({
     }
     closeFeedbackModal();
     closeRecapModal();
+    closeFriendsModal();
     if (state.langMenuOpen || state.formatMenuOpen || state.themeMenuOpen || state.editingPlayerName) {
       state.langMenuOpen = false;
       state.formatMenuOpen = false;
@@ -183,6 +197,7 @@ bindFilterInputs(render);
 
 document.addEventListener('click', e => {
   if (handleRecapClick(e)) return;
+  if (handleFriendsClick(e, ctx)) return;
   if (handleFeedbackClick(e)) return;
   if (handleDataHubClick(e, ctx)) return;
   if (handleHeaderClick(e, ctx)) return;
@@ -197,6 +212,8 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('input', e => {
+  if (handleFriendsInput(e)) return;
+  if (handleDataHubInput(e)) return;
   if (handleFeedbackInput(e)) return;
   if (handleLifeCounterInput(e)) return;
   if (e.target.id === 'quick-search') { state.quickSearch = e.target.value; render('quick-search'); return; }
@@ -216,6 +233,7 @@ document.addEventListener('change', e => {
 
 document.addEventListener('keydown', e => {
   if (handleRecapKeydown(e)) return;
+  if (handleFriendsKeydown(e)) return;
   if (handleLifeCounterKeydown(e, ctx)) return;
   handleHeaderKeydown(e, ctx);
 });

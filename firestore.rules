@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Cloud Firestore Security Rules — Bilio (v2.3.3)
+// Cloud Firestore Security Rules — Bilio (v2.7.0)
 // ===============================================================
 // Paste these rules in Firebase Console -> Firestore Database -> Rules -> Publish.
 //
@@ -17,7 +17,30 @@ rules_version = '2';
 //      ONLY create validated feedback documents. Verified admins (`isAdmin()`)
 //      can read, triage (`status` / `resolvedAt` only), and delete feedback
 //      documents from the in-app Admin Feedback Inbox.
-//   4. All other paths are denied by default.
+//   4. `publicProfiles/{uid}`: Non-PII public profile (displayName, photoURL,
+//      friendCode, optional deck list). Any signed-in user may `get` a specific
+//      profile; `list` is strictly denied to prevent user enumeration; only the
+//      owner may create, update (schema-validated), or delete their profile.
+//   5. `friendCodes/{code}`: Immutable friend-code lookup table mapping code ->
+//      uid. Signed-in users may `get` a specific code; `list` and `update` are
+//      strictly denied; only the signed-in owner may create an unclaimed code
+//      or delete their own code.
+//   6. `friendships/{pairId}`: Deterministic pair documents (`minUid_maxUid`).
+//      Only the two participants may read or delete (cancel/decline/unfriend).
+//      Requester creates `status == 'pending'`; ONLY the recipient may accept
+//      (`pending` -> `accepted`) with immutable fields strictly locked.
+//   7. `matchInvites/{inviteId}`: Independent-copy match share & update invites
+//      (Option A). Only sender (`fromUid`) or recipient (`toUid`) may read or
+//      delete. Creation requires a verified `'accepted'` friendship document.
+//      ONLY the recipient may transition `pending` -> `accepted` | `declined`,
+//      with all payload and metadata fields strictly immutable.
+//   8. `userMetrics/{uid}`: Lightweight per-user aggregate usage summary (zero
+//      personal notes, zero opponent names, zero emails). Only the owner may
+//      create, schema-validated update, or delete their own document. Verified
+//      admins (`isAdmin()`) have STRICTLY READ-ONLY (`get` and `list`) access
+//      to quantify community usage; admins cannot write or delete other users'
+//      metrics.
+//   9. All other paths are denied by default.
 //
 // ===============================================================
 // Assumed Data Model
@@ -58,6 +81,69 @@ rules_version = '2';
 //   - status: string (required on update, enum: 'open' | 'resolved')
 //   - resolvedAt: timestamp | null (optional, == null or == request.time via serverTimestamp())
 //
+// Collection: publicProfiles
+// Document ID: {uid} (Firebase Auth UID)
+// Access: `get` for any signed-in user; `list` denied; create/update/delete for owner only
+// Fields (exact set required, no PII stored):
+//   - uid: string (required, immutable, == document ID == request.auth.uid)
+//   - displayName: string (required, 1..60 chars)
+//   - photoURL: string (required, 0..500 chars, empty or http(s) URL)
+//   - friendCode: string (required, 5..16 chars, uppercase alphanumeric + hyphen)
+//   - shareDecks: bool (required)
+//   - decks: list (required, max 80 items)
+//   - updatedAt: timestamp (required, == request.time via serverTimestamp())
+//
+// Collection: friendCodes
+// Document ID: {code} (uppercase alphanumeric + hyphen, 5..16 chars)
+// Access: `get` for signed-in users; `list` & `update` denied; create if unclaimed; delete for owner
+// Fields (exact set required, immutable after create):
+//   - uid: string (required, == request.auth.uid)
+//   - code: string (required, == document ID, 5..16 chars, ^[A-Z0-9-]{5,16}$)
+//   - createdAt: timestamp (required, == request.time via serverTimestamp())
+//
+// Collection: friendships
+// Document ID: {pairId} (deterministic sorted pair: `users[0] + '_' + users[1]`)
+// Access: participants only for read/delete; requester creates pending; recipient accepts
+// Fields (exact set required):
+//   - users: list (required, immutable, length 2, sorted UID strings [a, b] with a < b)
+//   - requesterUid: string (required, immutable, == creator UID, in users)
+//   - status: string (required, 'pending' on create; recipient transitions 'pending' -> 'accepted')
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time on create and update)
+//
+// Collection: matchInvites
+// Document ID: auto-generated ({inviteId})
+// Access: sender (`fromUid`) or recipient (`toUid`) for read/delete; accepted friend creates;
+//         recipient only transitions status ('pending' -> 'accepted' | 'declined')
+// Fields (exact set required):
+//   - sharedMatchId: string (required, immutable, 1..64 chars)
+//   - kind: string (required, immutable, enum: 'new' | 'update')
+//   - fromUid: string (required, immutable, == request.auth.uid on create)
+//   - fromName: string (required, immutable, 1..60 chars)
+//   - fromPhoto: string (required, immutable, 0..500 chars, empty or http(s) URL)
+//   - toUid: string (required, immutable, 1..128 chars, != fromUid, accepted friend)
+//   - status: string (required, 'pending' on create; recipient transitions to 'accepted' | 'declined')
+//   - format: string (required, immutable, 1..32 chars)
+//   - match: map (required, immutable, max 40 keys, hasAll(['deck', 'res', 'format']),
+//                 res in ['V', 'D', 'E'], deck string 0..160, format string 1..32)
+//   - summary: string (required, immutable, 0..400 chars)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time on create and update)
+//
+// Collection: userMetrics
+// Document ID: {uid} (Firebase Auth UID)
+// Access: `get` for owner or admin; `list` for admin only (strictly read-only for admins);
+//         create, update (schema-validated), and delete for owner only
+// Fields (exact set required, no PII / notes / opponent names stored):
+//   - uid: string (required, immutable, == document ID == request.auth.uid)
+//   - totalMatches: int (required, 0..100000)
+//   - deckCount: int (required, 0..500)
+//   - matchesByFormat: map (required, max 20 entries)
+//   - decks: list (required, max 80 items)
+//   - colors: map (required, max 6 entries)
+//   - appVersion: string (required, 1..24 chars)
+//   - lastActiveAt: timestamp (required, == request.time via serverTimestamp())
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -86,6 +172,30 @@ service cloud.firestore {
 
     function validString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalUrl(val, maxLen) {
+      return validString(val, 0, maxLen)
+        && (val == '' || val.matches('^https://.*') || val.matches('^http://.*'));
+    }
+
+    function isValidFriendCode(code) {
+      return validString(code, 5, 16) && code.matches('^[A-Z0-9-]{5,16}$');
+    }
+
+    function friendshipPairId(a, b) {
+      return a < b ? a + '_' + b : b + '_' + a;
+    }
+
+    function isParticipantPairId(pairId) {
+      return pairId.matches('^' + request.auth.uid + '_.+$')
+        || pairId.matches('^.+_' + request.auth.uid + '$');
+    }
+
+    function isAcceptedFriend(a, b) {
+      let pairId = friendshipPairId(a, b);
+      return exists(/databases/$(database)/documents/friendships/$(pairId))
+        && get(/databases/$(database)/documents/friendships/$(pairId)).data.status == 'accepted';
     }
 
     // ---------------------------------------------------------------
@@ -149,6 +259,181 @@ service cloud.firestore {
         );
     }
 
+    function isValidPublicProfile(data, profileUid) {
+      return hasExactFields(data, [
+          'uid',
+          'displayName',
+          'photoURL',
+          'friendCode',
+          'shareDecks',
+          'decks',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == profileUid
+        && data.uid == request.auth.uid
+        && validString(data.displayName, 1, 60)
+        && isValidOptionalUrl(data.photoURL, 500)
+        && isValidFriendCode(data.friendCode)
+        && data.shareDecks is bool
+        && data.decks is list
+        && data.decks.size() <= 80
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFriendCodeDoc(data, docCode) {
+      return hasExactFields(data, ['uid', 'code', 'createdAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && isValidFriendCode(data.code)
+        && data.code == docCode
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidFriendshipData(data, pairId) {
+      return hasExactFields(data, [
+          'users',
+          'requesterUid',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.users is list
+        && data.users.size() == 2
+        && validString(data.users[0], 1, 128)
+        && validString(data.users[1], 1, 128)
+        && data.users[0] < data.users[1]
+        && pairId == data.users[0] + '_' + data.users[1]
+        && data.requesterUid is string
+        && data.requesterUid in data.users
+        && data.status is string
+        && data.status in ['pending', 'accepted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendshipCreate(data, pairId) {
+      return isValidFriendshipData(data, pairId)
+        && request.auth.uid in data.users
+        && data.requesterUid == request.auth.uid
+        && data.status == 'pending'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFriendshipUpdate(newData, oldData, pairId) {
+      return isValidFriendshipData(newData, pairId)
+        && request.auth.uid in oldData.users
+        && request.auth.uid != oldData.requesterUid
+        && oldData.status == 'pending'
+        && newData.status == 'accepted'
+        && newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && newData.users == oldData.users
+        && newData.requesterUid == oldData.requesterUid
+        && newData.createdAt == oldData.createdAt
+        && newData.updatedAt == request.time;
+    }
+
+    function isValidMatchInviteData(data) {
+      return hasExactFields(data, [
+          'sharedMatchId',
+          'kind',
+          'fromUid',
+          'fromName',
+          'fromPhoto',
+          'toUid',
+          'status',
+          'format',
+          'match',
+          'summary',
+          'createdAt',
+          'updatedAt'
+        ])
+        && validString(data.sharedMatchId, 1, 64)
+        && data.kind is string
+        && data.kind in ['new', 'update']
+        && validString(data.fromUid, 1, 128)
+        && validString(data.fromName, 1, 60)
+        && isValidOptionalUrl(data.fromPhoto, 500)
+        && validString(data.toUid, 1, 128)
+        && data.toUid != data.fromUid
+        && data.status is string
+        && data.status in ['pending', 'accepted', 'declined']
+        && validString(data.format, 1, 32)
+        && data.match is map
+        && data.match.keys().size() <= 40
+        && data.match.keys().hasAll(['deck', 'res', 'format'])
+        && data.match.res is string
+        && data.match.res in ['V', 'D', 'E']
+        && validString(data.match.deck, 0, 160)
+        && validString(data.match.format, 1, 32)
+        && validString(data.summary, 0, 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMatchInviteCreate(data) {
+      return isValidMatchInviteData(data)
+        && data.fromUid == request.auth.uid
+        && data.toUid != request.auth.uid
+        && data.status == 'pending'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && isAcceptedFriend(request.auth.uid, data.toUid);
+    }
+
+    function isValidMatchInviteUpdate(newData, oldData) {
+      return isValidMatchInviteData(newData)
+        && oldData.toUid == request.auth.uid
+        && oldData.status == 'pending'
+        && newData.status in ['accepted', 'declined']
+        && newData.diff(oldData).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && newData.sharedMatchId == oldData.sharedMatchId
+        && newData.kind == oldData.kind
+        && newData.fromUid == oldData.fromUid
+        && newData.fromName == oldData.fromName
+        && newData.fromPhoto == oldData.fromPhoto
+        && newData.toUid == oldData.toUid
+        && newData.format == oldData.format
+        && newData.match == oldData.match
+        && newData.summary == oldData.summary
+        && newData.createdAt == oldData.createdAt
+        && newData.updatedAt == request.time;
+    }
+
+    function isValidUserMetrics(data, metricsUid) {
+      return hasExactFields(data, [
+          'uid',
+          'totalMatches',
+          'deckCount',
+          'matchesByFormat',
+          'decks',
+          'colors',
+          'appVersion',
+          'lastActiveAt'
+        ])
+        && data.uid is string
+        && data.uid == metricsUid
+        && data.uid == request.auth.uid
+        && data.totalMatches is int
+        && data.totalMatches >= 0
+        && data.totalMatches <= 100000
+        && data.deckCount is int
+        && data.deckCount >= 0
+        && data.deckCount <= 500
+        && data.matchesByFormat is map
+        && data.matchesByFormat.size() <= 20
+        && data.decks is list
+        && data.decks.size() <= 80
+        && data.colors is map
+        && data.colors.size() <= 6
+        && validString(data.appVersion, 1, 24)
+        && data.lastActiveAt is timestamp
+        && data.lastActiveAt == request.time;
+    }
+
     // ---------------------------------------------------------------
     // Collection Rules
     // ---------------------------------------------------------------
@@ -173,6 +458,63 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow update: if isAdmin() && isValidFeedbackAdminUpdate(request.resource.data, resource.data);
       allow delete: if isAdmin();
+    }
+
+    // Public non-PII user profiles for friend code lookup & deck sharing
+    match /publicProfiles/{uid} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isOwner(uid) && isValidPublicProfile(request.resource.data, uid);
+      allow update: if isOwner(uid)
+        && isValidPublicProfile(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if isOwner(uid);
+    }
+
+    // Immutable friend-code lookup registry (code -> uid)
+    match /friendCodes/{code} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && !exists(/databases/$(database)/documents/friendCodes/$(code))
+        && isValidFriendCodeDoc(request.resource.data, code);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    // Bilateral friendships keyed by deterministic pairId (`minUid_maxUid`)
+    match /friendships/{pairId} {
+      allow get: if isAuthenticated()
+        && (resource == null
+          ? isParticipantPairId(pairId)
+          : (request.auth.uid in resource.data.users));
+      allow list: if isAuthenticated() && (request.auth.uid in resource.data.users);
+      allow create: if isAuthenticated() && isValidFriendshipCreate(request.resource.data, pairId);
+      allow update: if isAuthenticated()
+        && isValidFriendshipUpdate(request.resource.data, resource.data, pairId);
+      allow delete: if isAuthenticated() && (request.auth.uid in resource.data.users);
+    }
+
+    // Shared match invites & update proposals (Option A: independent copies)
+    match /matchInvites/{inviteId} {
+      allow read: if isAuthenticated()
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      allow create: if isAuthenticated() && isValidMatchInviteCreate(request.resource.data);
+      allow update: if isAuthenticated()
+        && isValidMatchInviteUpdate(request.resource.data, resource.data);
+      allow delete: if isAuthenticated()
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+    }
+
+    // Lightweight per-user community usage metrics (owner write; admin strictly read-only)
+    match /userMetrics/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(uid) && isValidUserMetrics(request.resource.data, uid);
+      allow update: if isOwner(uid)
+        && isValidUserMetrics(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if isOwner(uid);
     }
 
     // Deny all other paths by default

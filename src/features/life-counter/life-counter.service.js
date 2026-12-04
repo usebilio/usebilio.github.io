@@ -53,7 +53,8 @@ function lcMakePlayers(count, startingLife, existing = []) {
       partner: prev && typeof prev.partner === 'string' ? prev.partner.trim().slice(0, 80) : '',
       commanderArt: prev && typeof prev.commanderArt === 'string' && prev.commanderArt.startsWith('https://') ? prev.commanderArt : '',
       partnerArt: prev && typeof prev.partnerArt === 'string' && prev.partnerArt.startsWith('https://') ? prev.partnerArt : '',
-      deckKey: prev && typeof prev.deckKey === 'string' ? prev.deckKey.trim().slice(0, 100) : ''
+      deckKey: prev && typeof prev.deckKey === 'string' ? prev.deckKey.trim().slice(0, 100) : '',
+      friendUid: prev && typeof prev.friendUid === 'string' ? prev.friendUid.trim().slice(0, 128) : ''
     });
   }
   return list;
@@ -93,7 +94,8 @@ function lcNormalizeState(raw) {
       partner: prev && typeof prev.partner === 'string' ? prev.partner.trim().slice(0, 80) : '',
       commanderArt: prev && typeof prev.commanderArt === 'string' && prev.commanderArt.startsWith('https://') ? prev.commanderArt : '',
       partnerArt: prev && typeof prev.partnerArt === 'string' && prev.partnerArt.startsWith('https://') ? prev.partnerArt : '',
-      deckKey: prev && typeof prev.deckKey === 'string' ? prev.deckKey.trim().slice(0, 100) : ''
+      deckKey: prev && typeof prev.deckKey === 'string' ? prev.deckKey.trim().slice(0, 100) : '',
+      friendUid: prev && typeof prev.friendUid === 'string' ? prev.friendUid.trim().slice(0, 128) : ''
     });
   }
   const startingPlayerIndex = raw && Number.isInteger(Number(raw.startingPlayerIndex))
@@ -414,7 +416,7 @@ export function setMySeatIndex(index) {
     const tmpName = prev.name;
     prev.name = next.name;
     next.name = tmpName;
-    const fields = ['commander', 'partner', 'commanderArt', 'partnerArt', 'deckKey'];
+    const fields = ['commander', 'partner', 'commanderArt', 'partnerArt', 'deckKey', 'friendUid'];
     for (const f of fields) {
       const tmp = prev[f];
       prev[f] = next[f];
@@ -774,6 +776,25 @@ export function undoPassTurn() {
   return true;
 }
 
+export function setLifePlayerFriend(playerId, friendUid, friendName = '') {
+  const p = lcState.players.find(x => x.id === playerId);
+  if (!p) return null;
+  const cleanUid = String(friendUid || '').trim().slice(0, 128);
+  if (!cleanUid || p.friendUid === cleanUid) {
+    p.friendUid = '';
+    lcPersist();
+    return p;
+  }
+  lcState.players.forEach(other => {
+    if (other.id !== p.id && other.friendUid === cleanUid) other.friendUid = '';
+  });
+  p.friendUid = cleanUid;
+  const cleanName = String(friendName || '').trim().slice(0, 24);
+  if (cleanName) p.name = cleanName;
+  lcPersist();
+  return p;
+}
+
 export function buildMatchDraftFromLifeCounter() {
   const myIdx = Math.max(0, Math.min(lcState.playerCount - 1, Number(lcState.mySeatIndex) || 0));
   const mySeat = lcState.players[myIdx] || lcState.players[0];
@@ -795,7 +816,8 @@ export function buildMatchDraftFromLifeCounter() {
     opponents: others.map(p => ({
       cmd: getPlayerCommanderLabel(p) || '',
       player: /^Jogador \d+$|^Player \d+$/i.test(p.name) ? '' : p.name,
-      winner: Boolean(soleWinner && soleWinner.id === p.id)
+      winner: Boolean(soleWinner && soleWinner.id === p.id),
+      friendUid: p.friendUid || ''
     }))
   };
 }

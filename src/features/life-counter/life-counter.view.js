@@ -1,6 +1,8 @@
 import { tr } from '../../core/i18n/i18n.service.js';
 import { state } from '../../core/state/store.js';
 import { getMatches } from '../../core/data/matches.repository.js';
+import { cloudState } from '../../core/cloud/firebase.service.js';
+import { getAcceptedFriends, getFriendByUid, getFriendDecksForFormat } from '../../core/cloud/friends.cloud.js';
 import { getRegisteredDecks, deckDisplayName } from '../../shared/utils/deck-style.service.js';
 import { esc } from '../../shared/utils/formatters.js';
 import {
@@ -277,6 +279,24 @@ function lcRenderPlayerSheet(lc) {
 
         <!-- Rename + Quick Actions (Starter & Manual K.O.) -->
         <div class="space-y-2.5">
+          ${(() => {
+            const lcFriends = (!isMe && cloudState.user) ? getAcceptedFriends() : [];
+            if (!lcFriends.length) return '';
+            return `
+              <div class="space-y-1">
+                <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Vincular Amigo do Bilio (carrega decks & envia convite)', 'Link Bilio Friend (loads decks & sends invite)'))}</div>
+                <div class="flex items-center gap-1 flex-wrap">
+                  ${lcFriends.map(f => `
+                    <button type="button" data-lc-pick-friend="${esc(player.id)}" data-friend-uid="${esc(f.uid)}"
+                      class="nb-pill px-2 py-0.5 text-xs inline-flex items-center gap-1 ${player.friendUid === f.uid ? 'nb-pill-active' : ''}">
+                      ${f.photoURL ? `<img src="${esc(f.photoURL)}" alt="" referrerpolicy="no-referrer" class="w-3.5 h-3.5 rounded-full border border-[#4E3626] object-cover" />` : ''}
+                      <span>${esc(f.displayName)}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          })()}
           <div class="flex items-center gap-1.5">
             <input id="lc-sheet-name-input" data-lc-sheet-name="${esc(player.id)}" type="text" maxlength="24" value="${esc(player.name)}"
               placeholder="${esc(tr('Nome do jogador...', 'Player name...'))}"
@@ -386,6 +406,31 @@ function lcRenderPlayerSheet(lc) {
                   </div>
                 </div>
               ` : ''}
+
+              ${(() => {
+                if (isMe || !player.friendUid || !cloudState.user) return '';
+                const fObj = getFriendByUid(player.friendUid);
+                const fDecks = fObj ? getFriendDecksForFormat(fObj.uid, state.format || 'commander') : [];
+                if (!fObj || !fDecks.length) return '';
+                return `
+                  <div class="space-y-1 pt-1 border-t border-[#DCCBAE]">
+                    <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr(`Decks de ${fObj.displayName} (Bilio)`, `${fObj.displayName}'s Bilio Decks`))}</div>
+                    <div class="flex flex-wrap gap-1">
+                      ${fDecks.slice(0, 12).map(dk => {
+                        const c1 = dk.commander || dk.name;
+                        const c2 = dk.partner || '';
+                        const isSelected = player.commander && player.commander.toLowerCase() === c1.toLowerCase();
+                        return `
+                          <button type="button" data-lc-pick-friend-deck="${esc(player.id)}" data-friend-cmd="${esc(c1)}" data-friend-partner="${esc(c2)}" data-friend-deck-name="${esc(dk.name)}"
+                            class="nb-pill px-2 py-0.5 text-xs ${isSelected ? 'nb-pill-active' : ''}">
+                            ${esc(dk.name)}
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                `;
+              })()}
             </div>
           `;
         })()}

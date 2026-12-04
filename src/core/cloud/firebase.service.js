@@ -18,6 +18,7 @@ let pushTimer = null;
 let isApplyingRemote = false;
 let cloudSyncInitialized = false;
 let uiCallbacks = { render: () => {}, onDataChange: () => {} };
+const cloudAuthListeners = new Set();
 
 export const cloudState = {
   configured: isFirebaseConfigured(),
@@ -35,6 +36,29 @@ export const cloudState = {
 
 function notifyUi() {
   if (typeof uiCallbacks.render === 'function') uiCallbacks.render();
+}
+
+export function notifyCloudUi() {
+  notifyUi();
+}
+
+export function getCloudRuntime() {
+  return { db: fbDb, auth: fbAuth, loadSdk: loadFirebaseSdk };
+}
+
+export function onCloudAuthChange(listener) {
+  if (typeof listener !== 'function') return () => {};
+  cloudAuthListeners.add(listener);
+  if (cloudState.ready) {
+    try { listener(cloudState.user); } catch (_) {}
+  }
+  return () => cloudAuthListeners.delete(listener);
+}
+
+function emitCloudAuthChange(user) {
+  cloudAuthListeners.forEach(fn => {
+    try { fn(user); } catch (_) {}
+  });
 }
 
 async function loadFirebaseSdk() {
@@ -374,6 +398,7 @@ export async function initCloudSync({ render, onDataChange } = {}) {
         notifyUi();
         await hydrateAndSubscribeUser(cloudState.user);
         checkAdminAndSubscribeFeedback(cloudState.user.uid);
+        emitCloudAuthChange(cloudState.user);
       } else {
         if (unsubSnapshot) {
           try { unsubSnapshot(); } catch (_) {}
@@ -383,6 +408,7 @@ export async function initCloudSync({ render, onDataChange } = {}) {
         cloudState.user = null;
         cloudState.status = 'idle';
         cloudState.lastError = '';
+        emitCloudAuthChange(null);
         notifyUi();
       }
     });

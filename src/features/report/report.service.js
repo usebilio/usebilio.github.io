@@ -2,6 +2,8 @@ import { state, getActiveFormat } from '../../core/state/store.js';
 import { getFormatDef } from '../../core/formats/formats.config.js';
 import { MONTHS, tr } from '../../core/i18n/i18n.service.js';
 import { getMatches, addPendingMatch, nextSuggestedId } from '../../core/data/matches.repository.js';
+import { cloudState } from '../../core/cloud/firebase.service.js';
+import { generateSharedMatchId, sendMatchInvitesForMatch } from '../../core/cloud/friends.cloud.js';
 import { getRegisteredDecks, resolveDeckKeyFromInput } from '../../shared/utils/deck-style.service.js';
 import { fmtDateBr, parseDateToIso } from '../../shared/utils/formatters.js';
 import { showToast } from '../../shared/components/toast.js';
@@ -209,13 +211,18 @@ export function submitReportToPanel({ onDataChange }) {
   const rawDeckLabel = getDeckLabelFromReport(rep);
   const deckName = resolveDeckKeyFromInput(rawDeckLabel, knownDecks);
   const validOpps = rep.opponents
-    .map(o => ({ cmd: o.cmd.trim(), player: o.player.trim(), winner: rep.res === 'D' && !!o.winner }))
+    .map(o => ({
+      cmd: o.cmd.trim(),
+      player: o.player.trim(),
+      winner: rep.res === 'D' && !!o.winner,
+      ...(o.friendUid ? { friendUid: String(o.friendUid).trim() } : {})
+    }))
     .filter(o => o.cmd || o.player);
 
   if (!deckName) { showToast(tr('Informe o nome do seu deck.', 'Please enter your deck name.'), 'error'); return; }
   if (!validOpps.length) { showToast(tr('Adicione pelo menos um oponente.', 'Add at least one opponent.'), 'error'); return; }
 
-  const players = [], enemyCmds = [];
+  const players = [], enemyCmds = [], friendTags = [];
   let winnerPlayer = '';
   validOpps.forEach(o => {
     if (o.cmd) enemyCmds.push(o.cmd);
@@ -224,7 +231,13 @@ export function submitReportToPanel({ onDataChange }) {
       if (np && !players.includes(np)) players.push(np);
       if (o.winner && np) winnerPlayer = np;
     }
+    if (o.friendUid) {
+      friendTags.push({ uid: o.friendUid, name: o.player, cmd: o.cmd });
+    }
   });
+
+  const sharedMatchId = friendTags.length > 0 ? generateSharedMatchId() : '';
+  const shouldNotifyFriends = Boolean(rep.sendToFriends !== false && friendTags.length > 0 && cloudState.user);
 
   const newMatch = {
     n: getMatches().length + 1,
@@ -248,6 +261,7 @@ export function submitReportToPanel({ onDataChange }) {
     oppStr: formatOppSummary(validOpps, rep.res),
     note: rep.notes.trim(),
     rawOpponents: validOpps,
+    ...(sharedMatchId ? { sharedMatchId, friendTags } : {}),
     pending: true
   };
 
@@ -259,10 +273,22 @@ export function submitReportToPanel({ onDataChange }) {
   state.report.ordem = '';
   state.report.turns = '';
   state.report.notes = '';
-  state.report.opponents = Array.from({ length: keepCount }, () => ({ cmd: '', player: '', winner: false }));
+  state.report.sendToFriends = true;
+  state.report.opponents = Array.from({ length: keepCount }, () => ({ cmd: '', player: '', winner: false, friendUid: '' }));
 
   onDataChange();
   showToast(tr(`${newMatch.id} salva no perfil ${activeFmt.pt}!`, `${newMatch.id} saved to ${activeFmt.en} profile!`));
+
+  if (shouldNotifyFriends) {
+    sendMatchInvitesForMatch(newMatch, { kind: 'new' }).then(res => {
+      if (res && res.sent > 0) {
+        showToast(tr(
+          `Convite enviado para ${res.sent} amigo${res.sent === 1 ? '' : 's'}!`,
+          `Match invite sent to ${res.sent} friend${res.sent === 1 ? '' : 's'}!`
+        ));
+      }
+    });
+  }
 }
 
 export function updateReportPreviewLive() {

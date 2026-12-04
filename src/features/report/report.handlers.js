@@ -1,6 +1,7 @@
 import { state, getActiveFormat } from '../../core/state/store.js';
 import { tr } from '../../core/i18n/i18n.service.js';
 import { getFormatPendingMatches, removePendingMatchById } from '../../core/data/matches.repository.js';
+import { getFriendByUid } from '../../core/cloud/friends.cloud.js';
 import { deckDisplayName } from '../../shared/utils/deck-style.service.js';
 import { todayIso } from '../../shared/utils/formatters.js';
 import { showToast, copyTextToClipboard } from '../../shared/components/toast.js';
@@ -54,10 +55,42 @@ export function handleReportClick(e, { render, onDataChange }) {
   const repPreset = e.target.closest('[data-rep-preset]');
   if (repPreset) {
     const len = Number(repPreset.dataset.repPreset);
-    while (state.report.opponents.length < len) state.report.opponents.push({ cmd: '', player: '', winner: false });
+    while (state.report.opponents.length < len) state.report.opponents.push({ cmd: '', player: '', winner: false, friendUid: '' });
     if (state.report.opponents.length > len) state.report.opponents = state.report.opponents.slice(0, len);
     render();
     return true;
+  }
+
+  const pickFriend = e.target.closest('[data-opp-pick-friend]');
+  if (pickFriend) {
+    const idx = Number(pickFriend.dataset.oppPickFriend);
+    const uid = pickFriend.dataset.friendUid || '';
+    const opp = state.report.opponents[idx];
+    if (opp && uid) {
+      if (opp.friendUid === uid) {
+        opp.friendUid = '';
+      } else {
+        const friend = getFriendByUid(uid);
+        state.report.opponents.forEach((other, i) => {
+          if (i !== idx && other.friendUid === uid) other.friendUid = '';
+        });
+        opp.friendUid = uid;
+        if (friend) opp.player = friend.displayName;
+      }
+      render();
+      return true;
+    }
+  }
+
+  const pickFriendDeck = e.target.closest('[data-opp-pick-friend-deck]');
+  if (pickFriendDeck) {
+    const idx = Number(pickFriendDeck.dataset.oppPickFriendDeck);
+    const dk = pickFriendDeck.dataset.friendDeck || '';
+    if (state.report.opponents[idx] && dk) {
+      state.report.opponents[idx].cmd = dk;
+      render();
+      return true;
+    }
   }
 
   const oppWin = e.target.closest('[data-opp-winner]');
@@ -77,7 +110,7 @@ export function handleReportClick(e, { render, onDataChange }) {
   }
 
   if (e.target.id === 'btn-add-opp') {
-    state.report.opponents.push({ cmd: '', player: '', winner: false });
+    state.report.opponents.push({ cmd: '', player: '', winner: false, friendUid: '' });
     render();
     return true;
   }
@@ -104,7 +137,8 @@ export function handleReportClick(e, { render, onDataChange }) {
     state.report.turns = '';
     state.report.notes = '';
     const defaultCount = getActiveFormat().defaultOpps || 3;
-    state.report.opponents = Array.from({ length: defaultCount }, () => ({ cmd: '', player: '', winner: false }));
+    state.report.opponents = Array.from({ length: defaultCount }, () => ({ cmd: '', player: '', winner: false, friendUid: '' }));
+    state.report.sendToFriends = true;
     render();
     return true;
   }
@@ -165,8 +199,15 @@ export function handleReportInput(e) {
   if (e.target.id === 'rep-paste-area') { state.report.pasteText = e.target.value; return true; }
   if (e.target.dataset && e.target.dataset.oppField) {
     const idx = Number(e.target.dataset.oppIdx);
-    if (state.report.opponents[idx]) {
-      state.report.opponents[idx][e.target.dataset.oppField] = e.target.value;
+    const opp = state.report.opponents[idx];
+    if (opp) {
+      opp[e.target.dataset.oppField] = e.target.value;
+      if (e.target.dataset.oppField === 'player' && opp.friendUid) {
+        const linked = getFriendByUid(opp.friendUid);
+        if (!linked || linked.displayName.trim().toLowerCase() !== e.target.value.trim().toLowerCase()) {
+          opp.friendUid = '';
+        }
+      }
       updateReportPreviewLive();
       return true;
     }
@@ -196,6 +237,10 @@ export function handleReportChange(e, { render }) {
   if (e.target.id === 'rep-borrowed') {
     state.report.borrowed = e.target.checked;
     updateReportPreviewLive();
+    return true;
+  }
+  if (e.target.id === 'rep-send-friends') {
+    state.report.sendToFriends = e.target.checked;
     return true;
   }
   return false;

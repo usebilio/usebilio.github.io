@@ -1,6 +1,7 @@
 import { state } from '../../core/state/store.js';
-import { tr } from '../../core/i18n/i18n.service.js';
+import { tr, resLabelOf } from '../../core/i18n/i18n.service.js';
 import { updateMatchById, deleteMatchById, getMatches } from '../../core/data/matches.repository.js';
+import { sendMatchInvitesForMatch } from '../../core/cloud/friends.cloud.js';
 import { getRegisteredDecks, resolveDeckKeyFromInput } from '../../shared/utils/deck-style.service.js';
 import { showToast } from '../../shared/components/toast.js';
 import { exportFilteredCsv } from './history.service.js';
@@ -34,9 +35,11 @@ export function handleHistoryClick(e, { render, onDataChange }) {
     return true;
   }
 
-  const saveEditBtn = e.target.closest('[data-hist-save-edit]');
+  const saveEditBtn = e.target.closest('[data-hist-save-edit], [data-hist-save-notify]');
   if (saveEditBtn) {
-    const id = saveEditBtn.dataset.histSaveEdit;
+    const notifyFriends = Boolean(saveEditBtn.dataset.histSaveNotify);
+    const id = saveEditBtn.dataset.histSaveNotify || saveEditBtn.dataset.histSaveEdit;
+    const prevMatch = getMatches().find(x => x.id === id) || null;
     const rawDeck = (document.getElementById('hist-edit-deck')?.value || '').trim();
     if (!rawDeck) {
       showToast(tr('Informe o nome do deck.', 'Please enter the deck name.'), 'error');
@@ -56,10 +59,32 @@ export function handleHistoryClick(e, { render, onDataChange }) {
       patch.year = date.slice(0, 4);
       patch.monthIdx = parseInt(date.slice(5, 7), 10) - 1;
     }
-    updateMatchById(id, patch, state.format);
+    const updated = updateMatchById(id, patch, state.format);
     state.editingMatchId = null;
     onDataChange();
     showToast(tr(`Partida ${id} atualizada no seu Hub!`, `Match ${id} updated in your Hub!`));
+
+    if (notifyFriends && updated && Array.isArray(updated.friendTags) && updated.friendTags.length) {
+      const diffs = [];
+      if (prevMatch && prevMatch.res !== updated.res) {
+        diffs.push(tr(`Resultado: ${resLabelOf(prevMatch.res)} → ${resLabelOf(updated.res)}`, `Result: ${resLabelOf(prevMatch.res)} → ${resLabelOf(updated.res)}`));
+      }
+      if (prevMatch && prevMatch.deck !== updated.deck) {
+        diffs.push(tr(`Deck: ${updated.deck}`, `Deck: ${updated.deck}`));
+      }
+      if (prevMatch && prevMatch.turns !== updated.turns && updated.turns) {
+        diffs.push(tr(`Turnos: ${updated.turns}`, `Turns: ${updated.turns}`));
+      }
+      const summary = diffs.length ? diffs.join(' · ') : tr('Dados da partida corrigidos pelo autor.', 'Match details updated by host.');
+      sendMatchInvitesForMatch(updated, { kind: 'update', summary }).then(sendRes => {
+        if (sendRes && sendRes.sent > 0) {
+          showToast(tr(
+            `Atualização enviada para ${sendRes.sent} amigo${sendRes.sent === 1 ? '' : 's'}!`,
+            `Update sent to ${sendRes.sent} friend${sendRes.sent === 1 ? '' : 's'}!`
+          ));
+        }
+      });
+    }
     return true;
   }
 

@@ -25,8 +25,14 @@ import {
   setFeedbackStatusInCloud,
   deleteFeedbackInCloud
 } from '../../core/cloud/firebase.service.js';
+import {
+  metricsState,
+  loadAdminMetrics,
+  aggregateCommunityMetrics
+} from '../../core/cloud/metrics.cloud.js';
 import { registeredDecks } from '../utils/deck-style.service.js';
 import { esc, fmtDateDisp } from '../utils/formatters.js';
+import { renderManaIdentityHtml } from './mana-identity.view.js';
 import { showToast } from './toast.js';
 
 let hubConfirmDeleteFbId = null;
@@ -42,6 +48,9 @@ function hubIconSvg(name, size = 14) {
     check: '<polyline points="5 12.5 9.8 17.2 19.2 7.5"/>',
     undo: '<polyline points="9 7 4 12 9 17"/><path d="M4 12h10.5a4.5 4.5 0 0 1 0 9H12"/>',
     trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+    chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="3" y1="20" x2="21" y2="20"/>',
+    refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+    shield: '<path d="M12 3.2L5 6.2v5.4c0 4.6 3 8.4 7 9.6 4-1.2 7-5 7-9.6V6.2L12 3.2z"/><polyline points="9.2 12.2 11.2 14.2 15.2 9.8"/>',
     close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.msg}</svg>`;
@@ -147,6 +156,161 @@ function hubRenderAdminFeedbackTab() {
             `;
           }).join('')}
         </div>
+      `}
+    </div>
+  `;
+}
+
+function hubRenderAdminMetricsTab() {
+  const fmtFilter = state.adminMetricsFormat || 'all';
+  const query = String(state.adminMetricsSearch || '').trim().toLowerCase();
+  const agg = aggregateCommunityMetrics(metricsState.docs, { formatFilter: fmtFilter });
+  const filteredCmds = query
+    ? agg.commanders.filter(c => c.name.toLowerCase().includes(query))
+    : agg.commanders;
+  const maxCmdDecks = Math.max(1, ...filteredCmds.map(c => c.deckCount));
+  const maxColorGames = Math.max(1, ...agg.colorBars.map(b => b.games));
+
+  return `
+    <div class="space-y-3.5">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#C8CF7A]/40 border border-[#4E3626] text-[11px] font-black text-[#263117]">
+          ${hubIconSvg('shield', 12)}
+          <span>${esc(tr('Somente leitura · Dados agregados', 'Read-only · Aggregated stats'))}</span>
+        </div>
+        <button type="button" id="btn-admin-metrics-refresh" ${metricsState.loading ? 'disabled' : ''}
+          class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1">
+          ${hubIconSvg('refresh', 12)}
+          <span>${esc(metricsState.loading ? tr('Atualizando...', 'Refreshing...') : tr('Atualizar', 'Refresh'))}</span>
+        </button>
+      </div>
+
+      ${metricsState.error ? `
+        <div class="nb-subtle p-3 text-xs font-bold text-[#D7653A]">
+          ${esc(tr(`Erro ao carregar métricas (${metricsState.error}). Verifique se as regras v2.7.0 foram publicadas no Firestore.`, `Failed to load metrics (${metricsState.error}). Make sure v2.7.0 Firestore rules are published.`))}
+        </div>
+      ` : ''}
+
+      ${metricsState.loading && !metricsState.loaded ? `
+        <div class="nb-subtle p-5 text-center text-xs font-bold text-muted">
+          ${esc(tr('Carregando métricas agregadas da comunidade...', 'Loading aggregated community metrics...'))}
+        </div>
+      ` : `
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div class="nb-subtle p-2.5">
+            <div class="text-[11px] font-bold text-muted">${esc(tr('Usuários', 'Users'))}</div>
+            <div class="text-xl font-black tabular-nums mt-0.5">${agg.totalUsers}</div>
+            <div class="text-[10px] font-bold text-muted tabular-nums">${agg.active7d} ${esc(tr('ativos (7d)', 'active (7d)'))}</div>
+          </div>
+          <div class="nb-subtle p-2.5">
+            <div class="text-[11px] font-bold text-muted">${esc(tr('Partidas', 'Matches'))}</div>
+            <div class="text-xl font-black tabular-nums mt-0.5">${agg.totalMatches}</div>
+            <div class="text-[10px] font-bold text-muted tabular-nums">${agg.active30d} ${esc(tr('ativos (30d)', 'active (30d)'))}</div>
+          </div>
+          <div class="nb-subtle p-2.5">
+            <div class="text-[11px] font-bold text-muted">${esc(tr('Decks', 'Decks'))}</div>
+            <div class="text-xl font-black tabular-nums mt-0.5">${agg.totalDecks}</div>
+            <div class="text-[10px] font-bold text-muted">${esc(tr('cadastrados', 'registered'))}</div>
+          </div>
+          <div class="nb-subtle p-2.5">
+            <div class="text-[11px] font-bold text-muted">${esc(tr('Comandantes', 'Commanders'))}</div>
+            <div class="text-xl font-black tabular-nums mt-0.5">${agg.uniqueCommanders}</div>
+            <div class="text-[10px] font-bold text-muted">${esc(tr('únicos', 'unique'))}</div>
+          </div>
+        </div>
+
+        <!-- Format Filter Pills -->
+        ${agg.formats.length ? `
+          <div class="nb-subtle p-3 space-y-2">
+            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Partidas por Formato', 'Matches by Format'))}</div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" data-metrics-fmt="all" class="nb-pill px-2.5 py-1 text-xs ${fmtFilter === 'all' ? 'nb-pill-active' : ''}">
+                ${esc(tr('Todos', 'All'))}
+              </button>
+              ${agg.formats.map(f => `
+                <button type="button" data-metrics-fmt="${esc(f.key)}" class="nb-pill px-2.5 py-1 text-xs tabular-nums ${fmtFilter === f.key ? 'nb-pill-active' : ''}">
+                  ${esc(f.label)} · ${f.matches}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Meta Colors -->
+        ${agg.colorBars.some(b => b.games > 0) ? `
+          <div class="nb-subtle p-3 space-y-2">
+            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Cores mais jogadas no Bilio', 'Most Played Colors on Bilio'))}</div>
+            <div class="space-y-1.5">
+              ${agg.colorBars.map(b => {
+                const wPct = b.games ? Math.max(6, Math.round((b.games / maxColorGames) * 100)) : 0;
+                return `
+                  <div class="space-y-0.5">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="inline-flex items-center gap-1.5 font-extrabold">
+                        <span class="w-4 h-4 rounded-full border border-[#4E3626] inline-flex items-center justify-center shrink-0" style="background:${b.bg};color:${b.fg};">${b.svg}</span>
+                        <span>${esc(b.label)}</span>
+                      </span>
+                      <span class="font-black tabular-nums">${b.pct}% <span class="text-muted font-bold">(${b.games})</span></span>
+                    </div>
+                    <div class="h-2 rounded-full bg-[#FCF8F0] border border-[#4E3626] overflow-hidden">
+                      <div class="h-full rounded-full" style="width:${wPct}%;background:${b.bg};"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Top Commanders / Decks Searchable Ranking -->
+        <div class="nb-subtle p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="text-[11px] font-black uppercase tracking-wider text-muted">
+              ${esc(tr(`Comandantes & Decks (${filteredCmds.length})`, `Commanders & Decks (${filteredCmds.length})`))}
+            </div>
+            <input id="admin-metrics-search" type="search" value="${esc(state.adminMetricsSearch || '')}"
+              placeholder="${esc(tr('Buscar comandante (ex.: Atraxa)...', 'Search commander (e.g. Atraxa)...'))}"
+              class="px-2.5 py-1 text-xs bg-[#FCF8F0] w-full sm:w-52" />
+          </div>
+
+          ${filteredCmds.length ? `
+            <div class="space-y-1.5 max-h-60 overflow-y-auto scroll-thin pr-1">
+              ${filteredCmds.slice(0, 40).map((c, idx) => {
+                const barW = Math.max(8, Math.round((c.deckCount / maxCmdDecks) * 100));
+                return `
+                  <div class="p-2 rounded-lg bg-[#FCF8F0] border border-[#DCCBAE] space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-[10px] font-black text-muted tabular-nums w-4 shrink-0">#${idx + 1}</span>
+                        <span class="text-xs font-extrabold truncate">${esc(c.name)}</span>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        ${c.colors && c.colors.length ? renderManaIdentityHtml(c.colors, { size: 'sm' }) : ''}
+                        <span class="px-1.5 py-0.2 rounded badge-pop-yellow text-[10px] font-black tabular-nums">${c.deckCount} ${esc(tr(c.deckCount === 1 ? 'deck' : 'decks', c.deckCount === 1 ? 'deck' : 'decks'))}</span>
+                        <span class="text-[11px] font-bold text-muted tabular-nums">${c.totalGames}j</span>
+                      </div>
+                    </div>
+                    <div class="h-1.5 rounded-full bg-[#F3ECE0] overflow-hidden">
+                      <div class="h-full rounded-full bg-[#E2A64B]" style="width:${barW}%;"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="text-xs font-semibold text-muted text-center py-3">
+              ${esc(query ? tr('Nenhum comandante encontrado para essa busca.', 'No commander matched your search.') : tr('Ainda sem decks sincronizados nas métricas.', 'No decks synced into metrics yet.'))}
+            </div>
+          `}
+        </div>
+
+        <p class="text-[11px] font-medium text-muted leading-relaxed">
+          ${esc(tr(
+            'Obs.: cada conta entra nessa contagem assim que abre o Bilio logada com Google na versão v2.7+. Históricos pessoais permanecem 100% privados.',
+            'Note: each account appears here once opened signed in with Google on v2.7+. Personal match histories remain 100% private.'
+          ))}
+        </p>
       `}
     </div>
   `;
@@ -292,7 +456,9 @@ export function renderDataHubModal() {
     `;
   }
 
-  const activeHubTab = cloudState.isAdmin && state.dataHubTab === 'feedback' ? 'feedback' : 'account';
+  const activeHubTab = cloudState.isAdmin && (state.dataHubTab === 'feedback' || state.dataHubTab === 'metrics')
+    ? state.dataHubTab
+    : 'account';
 
   host.classList.remove('hidden');
   host.innerHTML = `
@@ -309,22 +475,27 @@ export function renderDataHubModal() {
         </div>
 
         ${cloudState.isAdmin ? `
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-3 gap-1.5">
             <button type="button" data-hub-tab="account"
-              class="nb-btn ${activeHubTab === 'account' ? 'nb-btn-yellow' : ''} py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+              class="nb-btn ${activeHubTab === 'account' ? 'nb-btn-yellow' : ''} py-2 px-2 text-xs inline-flex items-center justify-center gap-1">
               ${hubIconSvg('db', 13)}
-              <span>${esc(tr('Conta & Dados', 'Account & Data'))}</span>
+              <span class="truncate">${esc(tr('Conta', 'Account'))}</span>
             </button>
             <button type="button" data-hub-tab="feedback"
-              class="nb-btn ${activeHubTab === 'feedback' ? 'nb-btn-yellow' : ''} py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+              class="nb-btn ${activeHubTab === 'feedback' ? 'nb-btn-yellow' : ''} py-2 px-2 text-xs inline-flex items-center justify-center gap-1">
               ${hubIconSvg('inbox', 13)}
-              <span>${esc(tr('Feedbacks', 'Feedbacks'))}</span>
+              <span class="truncate">${esc(tr('Feedbacks', 'Feedbacks'))}</span>
               ${openFeedbackCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#D7653A] text-[#FCF8F0] border border-[#4E3626] tabular-nums">${openFeedbackCount}</span>` : ''}
+            </button>
+            <button type="button" data-hub-tab="metrics"
+              class="nb-btn ${activeHubTab === 'metrics' ? 'nb-btn-yellow' : ''} py-2 px-2 text-xs inline-flex items-center justify-center gap-1">
+              ${hubIconSvg('chart', 13)}
+              <span class="truncate">${esc(tr('Métricas', 'Metrics'))}</span>
             </button>
           </div>
         ` : ''}
 
-        ${activeHubTab === 'feedback' ? hubRenderAdminFeedbackTab() : `
+        ${activeHubTab === 'feedback' ? hubRenderAdminFeedbackTab() : (activeHubTab === 'metrics' ? hubRenderAdminMetricsTab() : `
         ${cloudCardHtml}
 
         <div class="grid grid-cols-2 gap-2.5 text-xs">
@@ -453,7 +624,7 @@ export function renderDataHubModal() {
             `}
           </div>
         </div>
-        `}
+        `)}
       </div>
     </div>
   `;
@@ -474,8 +645,24 @@ export function handleDataHubClick(e, { onDataChange }) {
 
   const hubTabBtn = e.target.closest('[data-hub-tab]');
   if (hubTabBtn) {
-    state.dataHubTab = hubTabBtn.dataset.hubTab === 'feedback' && cloudState.isAdmin ? 'feedback' : 'account';
+    const reqTab = hubTabBtn.dataset.hubTab;
+    state.dataHubTab = cloudState.isAdmin && (reqTab === 'feedback' || reqTab === 'metrics') ? reqTab : 'account';
     hubConfirmDeleteFbId = null;
+    renderDataHubModal();
+    if (state.dataHubTab === 'metrics') loadAdminMetrics();
+    return true;
+  }
+
+  if (e.target.closest('#btn-admin-metrics-refresh')) {
+    loadAdminMetrics({ force: true }).then(res => {
+      if (res && res.ok) showToast(tr('Métricas atualizadas!', 'Metrics refreshed!'));
+    });
+    return true;
+  }
+
+  const metricsFmtBtn = e.target.closest('[data-metrics-fmt]');
+  if (metricsFmtBtn) {
+    state.adminMetricsFormat = metricsFmtBtn.dataset.metricsFmt || 'all';
     renderDataHubModal();
     return true;
   }
@@ -639,6 +826,21 @@ export function handleDataHubClick(e, { onDataChange }) {
     return true;
   }
 
+  return false;
+}
+
+export function handleDataHubInput(e) {
+  if (e.target.id === 'admin-metrics-search') {
+    const pos = e.target.selectionStart;
+    state.adminMetricsSearch = e.target.value;
+    renderDataHubModal();
+    const el = document.getElementById('admin-metrics-search');
+    if (el) {
+      el.focus();
+      if (typeof pos === 'number' && el.setSelectionRange) el.setSelectionRange(pos, pos);
+    }
+    return true;
+  }
   return false;
 }
 

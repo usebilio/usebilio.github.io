@@ -58,9 +58,17 @@ export const state = {
   format: activeFormatKey,
   formatMenuOpen: false,
   dataHubOpen: false,
-  dataHubTab: 'account', // 'account' | 'feedback' (admin-only inbox)
+  dataHubTab: 'account', // 'account' | 'feedback' | 'metrics' (admin-only tabs)
   dataHubFeedbackFilter: 'open', // 'open' | 'resolved' | 'all'
+  adminMetricsSearch: '',
+  adminMetricsFormat: 'all',
   feedbackOpen: false,
+  friendsOpen: false,
+  friendsTab: 'notifications', // 'notifications' | 'friends' | 'code'
+  friendsExpandedUid: '',
+  friendsCodeInput: '',
+  friendsRemoveConfirmUid: '',
+  pendingInviteCode: '',
   resetConfirmStep: 0,
   tab: 'overview',
   showFilters: false,
@@ -107,7 +115,8 @@ export const state = {
     res: 'V',
     ordem: '',
     turns: '',
-    opponents: Array.from({ length: getFormatDef(activeFormatKey).defaultOpps || 3 }, () => ({ cmd: '', player: '', winner: false })),
+    opponents: Array.from({ length: getFormatDef(activeFormatKey).defaultOpps || 3 }, () => ({ cmd: '', player: '', winner: false, friendUid: '' })),
+    sendToFriends: true,
     notes: '',
     showPasteBox: false,
     pasteText: ''

@@ -1,4 +1,5 @@
 import { tr } from '../../core/i18n/i18n.service.js';
+import { getFriendByUid } from '../../core/cloud/friends.cloud.js';
 import { showToast } from '../../shared/components/toast.js';
 import { esc } from '../../shared/utils/formatters.js';
 import { getDeckCommanderInfo } from '../../shared/utils/deck-style.service.js';
@@ -16,6 +17,7 @@ import {
   flipCoin,
   rollDie,
   renameLifePlayer,
+  setLifePlayerFriend,
   setPlayerCommander,
   clearPlayerCommander,
   adjustPlayerLife,
@@ -123,6 +125,38 @@ async function lcApplyBilioDeck(playerId, deckKey, render) {
   });
   render();
   showToast(tr(`Deck "${deckKey}" carregado na mesa!`, `Deck "${deckKey}" loaded on table!`));
+}
+
+async function lcApplyFriendDeck(playerId, cmd1, cmd2, label, render) {
+  const c1 = String(cmd1 || '').trim();
+  const c2 = String(cmd2 || '').trim();
+  if (!c1 || !playerId) return;
+  lcUiState.cmdLoading = true;
+  lcUiState.cmdSuggestions = [];
+  lcUiState.cmdSearchQuery = '';
+  setPlayerCommander(playerId, {
+    commander: c1,
+    partner: c2,
+    commanderArt: '',
+    partnerArt: '',
+    deckKey: ''
+  });
+  render();
+
+  const [r1, r2] = await Promise.all([
+    fetchScryfallCardArt(c1),
+    c2 ? fetchScryfallCardArt(c2) : Promise.resolve(null)
+  ]);
+  lcUiState.cmdLoading = false;
+  setPlayerCommander(playerId, {
+    commander: (r1 && r1.name) ? r1.name : c1,
+    commanderArt: (r1 && r1.artUrl) ? r1.artUrl : '',
+    partner: c2 ? ((r2 && r2.name) ? r2.name : c2) : '',
+    partnerArt: (r2 && r2.artUrl) ? r2.artUrl : '',
+    deckKey: ''
+  });
+  render();
+  showToast(tr(`Deck "${label || c1}" carregado na mesa!`, `Deck "${label || c1}" loaded on table!`));
 }
 
 function lcIsTouchDevice() {
@@ -417,6 +451,31 @@ export function handleLifeCounterClick(e, { render, onFinishLifeToReport, onExit
   const pickDeckBtn = e.target.closest('[data-lc-pick-deck]');
   if (pickDeckBtn) {
     lcApplyBilioDeck(pickDeckBtn.dataset.lcCmdPlayer, pickDeckBtn.dataset.lcPickDeck, render);
+    return true;
+  }
+
+  const pickFriendBtn = e.target.closest('[data-lc-pick-friend]');
+  if (pickFriendBtn) {
+    const pid = pickFriendBtn.dataset.lcPickFriend;
+    const uid = pickFriendBtn.dataset.friendUid || '';
+    const fObj = getFriendByUid(uid);
+    const updated = setLifePlayerFriend(pid, uid, fObj ? fObj.displayName : '');
+    render();
+    if (updated && updated.friendUid && fObj) {
+      showToast(tr(`${fObj.displayName} vinculado à mesa!`, `${fObj.displayName} linked to seat!`));
+    }
+    return true;
+  }
+
+  const pickFriendDeckBtn = e.target.closest('[data-lc-pick-friend-deck]');
+  if (pickFriendDeckBtn) {
+    lcApplyFriendDeck(
+      pickFriendDeckBtn.dataset.lcPickFriendDeck,
+      pickFriendDeckBtn.dataset.friendCmd,
+      pickFriendDeckBtn.dataset.friendPartner,
+      pickFriendDeckBtn.dataset.friendDeckName,
+      render
+    );
     return true;
   }
 
