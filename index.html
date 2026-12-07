@@ -50,12 +50,12 @@
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <!-- Brand & Punchy Title -->
         <div class="flex items-start gap-3">
-          <div class="nb-icon-box !w-12 !h-12 !rounded-xl bg-[#F1D27A] !border-0 !shadow-none mt-0.5 overflow-hidden" aria-hidden="true">
+          <div class="bilio-brand-logo nb-icon-box !w-12 !h-12 !rounded-xl bg-[#F1D27A] !border-0 !shadow-none mt-0.5 overflow-hidden" aria-hidden="true">
             <svg width="48" height="48" viewBox="0 0 56 56" fill="none" stroke="#4E3626" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="0" y="0" width="56" height="56" rx="12" fill="#F1D27A" stroke="none"/>
-              <path d="M14.5 12.2H29.5C35.2 12.2 39.0 15.2 39.0 20.0C39.0 23.4 36.8 26.0 33.5 27.0C37.8 28.0 41.0 31.0 41.0 35.5C41.0 40.6 36.8 43.8 30.6 43.8H14.5V12.2Z" fill="#FCF8F0" stroke-width="2.5"/>
-              <path d="M26.8 15.6L28.1 18.8L31.3 20.1L28.1 21.4L26.8 24.6L25.5 21.4L22.3 20.1L25.5 18.8Z" fill="#D7653A" stroke-width="1.7"/>
-              <rect x="22.4" y="31.5" width="11.4" height="6.2" rx="3.1" fill="#E2A64B" stroke-width="2.0"/>
+              <rect class="logo-bg" x="0" y="0" width="56" height="56" rx="12" fill="#F1D27A" stroke="none"/>
+              <path class="logo-b" d="M14.5 12.2H29.5C35.2 12.2 39.0 15.2 39.0 20.0C39.0 23.4 36.8 26.0 33.5 27.0C37.8 28.0 41.0 31.0 41.0 35.5C41.0 40.6 36.8 43.8 30.6 43.8H14.5V12.2Z" fill="#FCF8F0" stroke-width="2.5"/>
+              <path class="logo-spark" d="M26.8 15.6L28.1 18.8L31.3 20.1L28.1 21.4L26.8 24.6L25.5 21.4L22.3 20.1L25.5 18.8Z" fill="#D7653A" stroke-width="1.7"/>
+              <rect class="logo-pill" x="22.4" y="31.5" width="11.4" height="6.2" rx="3.1" fill="#E2A64B" stroke-width="2.0"/>
             </svg>
           </div>
           <div>
@@ -136,6 +136,11 @@
             data-tip="Som de teclado mecânico: Desligado (clique para ativar)"
             class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          </button>
+          <button id="btn-dark-mode-toggle" type="button" aria-pressed="false" aria-label="Modo escuro"
+            data-tip="Modo escuro: Desligado (clique para ativar)"
+            class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
           <div id="theme-menu-wrap" class="relative">
             <button id="btn-theme-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Tema / Theme"

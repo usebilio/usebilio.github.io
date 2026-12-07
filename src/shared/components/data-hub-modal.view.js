@@ -32,6 +32,7 @@ import {
 } from '../../core/cloud/metrics.cloud.js';
 import { registeredDecks } from '../utils/deck-style.service.js';
 import { esc, fmtDateDisp } from '../utils/formatters.js';
+import { renderWithScrollGuard } from '../utils/scroll-guard.js';
 import { renderManaIdentityHtml } from './mana-identity.view.js';
 import { showToast } from './toast.js';
 
@@ -504,7 +505,8 @@ export function renderDataHubModal() {
     : 'account';
 
   host.classList.remove('hidden');
-  host.innerHTML = `
+  renderWithScrollGuard(host, () => {
+    host.innerHTML = `
     <div id="data-hub-backdrop" class="fixed inset-0 z-50 bg-[#4E3626]/50 flex items-center justify-center p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="data-hub-title"
         class="nb-card w-full max-w-lg max-h-[90vh] overflow-y-auto scroll-thin p-5 space-y-4">
@@ -671,6 +673,7 @@ export function renderDataHubModal() {
       </div>
     </div>
   `;
+  }, { contextKey: `hub::${activeHubTab}` });
 }
 
 export function handleDataHubClick(e, { onDataChange }) {

@@ -141,7 +141,7 @@ export function getDeckCommanderInfo(deckName) {
 export function pruneDeckMetaEntry(dk) {
   const m = deckMeta[dk];
   if (!m) return;
-  if (!m.url && !m.lastUpdated && !m.note && !m.cmdCustom && !m.colorsCustom && !m.customName) {
+  if (!m.url && !m.lastUpdated && !m.note && !m.cmdCustom && !m.colorsCustom && !m.customName && !m.archetype && !m.deckAnalysis) {
     delete deckMeta[dk];
   }
 }

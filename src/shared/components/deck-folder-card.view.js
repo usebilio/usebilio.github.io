@@ -1,12 +1,14 @@
 import { tr, fmtRecord, resCodeDisp } from '../../core/i18n/i18n.service.js';
 import { deckAccent, isFavDeck, deckDisplayName, getDeckCommanderInfo } from '../utils/deck-style.service.js';
 import { getDeckBadges, renderBadgesHtml } from './badges.view.js';
+import { renderDeckBracketPill } from './deck-power-card.view.js';
 import { esc, fmtPct, wrClass } from '../utils/formatters.js';
 
 export function renderDeckFolderCard(d, isSelected = false, mode = 'select', opts = {}) {
   const acc = deckAccent(d);
   const fav = isFavDeck(d.deck);
   const badges = getDeckBadges(d, opts);
+  const bracketPill = renderDeckBracketPill(d.deck);
   const attr = mode === 'jump' ? `data-jump-deck="${esc(d.deck)}"` : `data-select-deck="${esc(d.deck)}"`;
   const displayName = deckDisplayName(d.deck).replace(/\s*\((?:emprestado|borrowed)\)/i, '');
   const cmdInfo = getDeckCommanderInfo(d.deck);
@@ -45,7 +47,7 @@ export function renderDeckFolderCard(d, isSelected = false, mode = 'select', opt
           </div>
         </div>
 
-        ${badges.length ? `<div class="flex items-center gap-1 flex-wrap">${renderBadgesHtml(badges)}</div>` : ''}
+        ${(badges.length || bracketPill) ? `<div class="flex items-center gap-1 flex-wrap">${bracketPill}${badges.length ? renderBadgesHtml(badges) : ''}</div>` : ''}
 
         <div class="space-y-2">
           <div>

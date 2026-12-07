@@ -1,6 +1,7 @@
 import { isEn, tr } from '../../core/i18n/i18n.service.js';
 import { esc } from '../../shared/utils/formatters.js';
-import { daUiState } from './deck-analyzer.service.js';
+import { daUiState } from '../../shared/utils/deck-analyzer.service.js';
+import { renderDeckPowerCard } from '../../shared/components/deck-power-card.view.js';
 
 function daIcon(name, size = 14) {
   const paths = {
@@ -168,52 +169,28 @@ export function renderDeckAnalyzerSection(editableDecks = []) {
       </section>
 
       ${a ? `
-        <!-- 1. Power Scores (0-10) + Recommended Bracket + Detected True Archetype -->
+        <!-- 1. Power Scores (0-10 Clickable Breakdown) + Recommended Bracket + Detected True Archetype -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div class="nb-folder lg:col-span-5">
             <div class="nb-folder-tab" style="background:#F1D27A"></div>
             <div class="nb-folder-body p-4 space-y-3">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Bracket Recomendado', 'Recommended Bracket'))}</div>
-                  <div class="text-xl font-black mt-0.5">${esc(a.bracket.label)}</div>
-                </div>
-                <div class="text-right">
-                  <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Poder Geral', 'Overall Power'))}</div>
-                  <div class="text-xl font-black tabular-nums">${a.power.overall.toFixed(1)}<span class="text-xs text-muted">/10</span></div>
-                </div>
-              </div>
+              ${renderDeckPowerCard(a, {
+                deckKey: daUiState.selectedDeckKey,
+                scopeId: 'coach-da',
+                showReanalyze: true,
+                reanalyzeAttr: 'data-da-reanalyze',
+                showCompactLandbase: false
+              })}
 
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                ${[
-                  { l: tr('Letalidade', 'Lethality'), v: a.power.lethality, bg: '#D7653A' },
-                  { l: tr('Velocidade', 'Speed'), v: a.power.speed, bg: '#E2A64B' },
-                  { l: tr('Consistência', 'Consistency'), v: a.power.consistency, bg: '#C8CF7A' },
-                  { l: tr('Interação', 'Interaction'), v: a.power.interaction, bg: '#CBE0E6' }
-                ].map(sc => `
-                  <div class="nb-subtle p-2.5 space-y-1">
-                    <div class="flex items-center justify-between font-black">
-                      <span>${esc(sc.l)}</span>
-                      <span class="tabular-nums">${sc.v.toFixed(1)}</span>
-                    </div>
-                    <div class="h-1.5 rounded-full bg-[#FCF8F0] border border-[#4E3626] overflow-hidden">
-                      <div class="h-full rounded-full" style="width:${Math.round(sc.v * 10)}%;background:${sc.bg};"></div>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-
-              <div class="pt-2 border-t border-[#DCCBAE] space-y-1.5 text-xs">
+              <div class="pt-1 space-y-1.5 text-xs">
                 <div class="flex items-center justify-between">
                   <span class="font-bold text-muted">${esc(tr('Cartas analisadas', 'Cards analyzed'))}</span>
                   <span class="font-black tabular-nums">${a.totalCards} (${a.lands} ${esc(tr('terrenos', 'lands'))} · MV ${a.avgMv.toFixed(2)})</span>
                 </div>
-                <div class="flex items-center justify-between">
-                  <span class="font-bold text-muted">Game Changers</span>
-                  <span class="font-black tabular-nums ${a.bracket.gameChangers.length > 3 ? 'text-[#D7653A]' : ''}">${a.bracket.gameChangers.length} / 3</span>
-                </div>
-                ${a.bracket.gameChangers.length ? `
-                  <div class="text-[11px] font-semibold text-muted">${esc(a.bracket.gameChangers.slice(0, 8).join(', '))}</div>
+                ${daUiState.selectedDeckKey ? `
+                  <div class="p-2 rounded-lg bg-[#C8CF7A]/35 border border-[#4E3626] text-[11px] font-black text-[#263117]">
+                    ${esc(tr('Notas e Bracket salvos automaticamente no Raio-X deste deck!', 'Scores & Bracket auto-saved to this deck’s X-Ray!'))}
+                  </div>
                 ` : ''}
                 ${a.bracket.combos.length ? `
                   <div class="p-2 rounded-lg bg-[#F1D27A]/50 border border-[#4E3626] text-[11px] font-black">

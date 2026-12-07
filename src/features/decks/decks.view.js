@@ -1,7 +1,9 @@
 import { state, getActiveFormat } from '../../core/state/store.js';
 import { isEn, tr, resLabelOf, resCodeDisp, fmtRecord, oppDisplayStr } from '../../core/i18n/i18n.service.js';
+import { canAccessProFeatures } from '../../core/cloud/firebase.service.js';
 import { ICONS, ICON_CATALOG, PALETTE_OPTIONS } from '../../shared/constants/icons.js';
 import { MANA_ORDER, MANA_DEFS } from '../../shared/constants/mana-identity.data.js';
+import { ARCHETYPE_DEFS } from '../../shared/constants/archetypes.data.js';
 import {
   favoriteDecks,
   isFavDeck,
@@ -14,10 +16,12 @@ import {
   getColorComboLabel,
   deckAccent
 } from '../../shared/utils/deck-style.service.js';
+import { getSavedDeckAnalysis, getSavedDecklistText } from '../../shared/utils/deck-analyzer.service.js';
 import { calcStats, calcTurnStats, groupPlayers } from '../../shared/utils/stats.utils.js';
 import { esc, fmtPct, fmtTurns, shortDeck, wrClass, wrBarColor, fmtDateDisp, matchDateLabel, scryfallCardUrl } from '../../shared/utils/formatters.js';
 import { renderManaIdentityHtml } from '../../shared/components/mana-identity.view.js';
 import { getDeckBadges, renderBadgesHtml } from '../../shared/components/badges.view.js';
+import { renderDeckPowerCard, renderDeckBracketPill } from '../../shared/components/deck-power-card.view.js';
 import { renderDeckFolderCard } from '../../shared/components/deck-folder-card.view.js';
 import { wrapHScroll } from '../../shared/components/hscroll-table.js';
 import { prepareDeckLists } from './decks.service.js';
@@ -548,6 +552,110 @@ export function renderDecks(filtered) {
             </div>
           </div>
 
+          ${(() => {
+            if (!canAccessProFeatures()) return '';
+            const savedAnalysis = getSavedDeckAnalysis(activeDeckObj.deck);
+            const hasSavedTxt = Boolean(getSavedDecklistText(activeDeckObj.deck));
+            const archKey = savedAnalysis && savedAnalysis.detectedArchetype ? savedAnalysis.detectedArchetype.key : '';
+            const archDef = archKey ? (ARCHETYPE_DEFS[archKey] || null) : null;
+            const pkgMap = {};
+            if (savedAnalysis && Array.isArray(savedAnalysis.packages)) {
+              savedAnalysis.packages.forEach(p => { pkgMap[p.key] = p; });
+            }
+            return `
+              <div class="space-y-2.5">
+                ${savedAnalysis ? `
+                  ${renderDeckPowerCard(savedAnalysis, {
+                    deckKey: activeDeckObj.deck,
+                    scopeId: 'xray',
+                    showReanalyze: true,
+                    reanalyzeAttr: 'data-deck-toggle-analyzer',
+                    showCompactLandbase: true
+                  })}
+                  <div class="nb-subtle p-2.5 space-y-2 text-xs">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <span class="font-extrabold text-[11px] uppercase tracking-wide text-muted">${esc(tr('Pacotes da Lista', 'Decklist Packages'))}</span>
+                      ${archDef ? `
+                        <span class="px-2 py-0.2 rounded text-[10px] font-black border border-[#4E3626]" style="background:${archDef.bg};color:${archDef.fg};">
+                          ${esc(isEn() ? archDef.shortEn : archDef.shortPt)}
+                        </span>
+                      ` : ''}
+                    </div>
+                    <div class="grid grid-cols-5 gap-1 text-center text-[10px] tabular-nums">
+                      ${[
+                        { k: 'lands', l: tr('Terr.', 'Lands') },
+                        { k: 'ramp', l: 'Ramp' },
+                        { k: 'draw', l: 'Draw' },
+                        { k: 'interaction', l: tr('Int.', 'Int.') },
+                        { k: 'tutors', l: tr('Tut.', 'Tut.') }
+                      ].map(it => {
+                        const pk = pkgMap[it.k];
+                        const cnt = pk ? pk.count : 0;
+                        const low = pk && pk.status === 'low';
+                        return `
+                          <div class="px-1 py-1 rounded bg-[#FCF8F0] border border-[#DCCBAE]">
+                            <div class="font-bold text-muted">${esc(it.l)}</div>
+                            <div class="font-black text-xs ${low ? 'text-[#D7653A]' : ''}">${cnt}</div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                    <div class="flex items-center justify-between gap-2 flex-wrap pt-1">
+                      <button type="button" data-deck-open-coach-analyzer="${esc(activeDeckObj.deck)}"
+                        class="text-[11px] font-extrabold underline cursor-pointer">
+                        ${esc(tr('Abrir Goldfish & Curva no Coach →', 'Open Goldfish & Curve in Coach →'))}
+                      </button>
+                      <button type="button" data-deck-clear-analysis="${esc(activeDeckObj.deck)}"
+                        class="text-[10px] font-bold text-muted underline cursor-pointer">
+                        ${esc(tr('Limpar análise', 'Clear analysis'))}
+                      </button>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="nb-subtle p-3 flex items-center justify-between gap-2 flex-wrap">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-[#4E3626] text-[#F1D27A]">PRO</span>
+                        <span class="text-xs font-black">${esc(tr('Análise da Decklist (0–10 + Bracket)', 'Decklist Analysis (0–10 + Bracket)'))}</span>
+                      </div>
+                      <p class="text-[11px] font-medium text-muted mt-0.5">
+                        ${esc(tr('Cole as 100 cartas para calcular Letalidade, Velocidade, Consistência, Interação e Bracket.', 'Paste the 100 cards to score Lethality, Speed, Consistency, Interaction, and Bracket.'))}
+                      </p>
+                    </div>
+                    <button type="button" data-deck-toggle-analyzer="${esc(activeDeckObj.deck)}"
+                      class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs shrink-0">
+                      ${esc(state.showDeckXrayAnalyzer ? tr('Fechar', 'Close') : tr('+ Colar Decklist', '+ Paste Decklist'))}
+                    </button>
+                  </div>
+                `}
+
+                ${state.showDeckXrayAnalyzer ? `
+                  <div class="nb-subtle p-3 space-y-2.5 border-2 border-[#4E3626]">
+                    <div class="flex items-center justify-between gap-2">
+                      <label for="deck-xray-decklist-input" class="text-xs font-black">
+                        ${esc(hasSavedTxt ? tr('Atualizar Decklist (.txt / Moxfield / Archidekt)', 'Update Decklist (.txt / Moxfield / Archidekt)') : tr('Colar Decklist (.txt / Moxfield / Archidekt)', 'Paste Decklist (.txt / Moxfield / Archidekt)'))}
+                      </label>
+                      <button type="button" data-deck-toggle-analyzer="${esc(activeDeckObj.deck)}" class="text-xs font-extrabold underline cursor-pointer">${esc(tr('Fechar', 'Close'))}</button>
+                    </div>
+                    <textarea id="deck-xray-decklist-input" rows="5"
+                      placeholder="${esc(tr('Commander\n1 Nome do Comandante\n\nDeck\n1 Sol Ring\n1 Arcane Signet\n...', 'Commander\n1 Commander Name\n\nDeck\n1 Sol Ring\n1 Arcane Signet\n...'))}"
+                      class="w-full p-2.5 text-xs font-mono bg-[#FCF8F0] leading-relaxed">${esc(state.deckXrayDecklistDraft || '')}</textarea>
+                    ${state.deckXrayError ? `
+                      <div class="p-2 rounded-lg bg-[#F6DFD7] border border-[#4E3626] text-[11px] font-extrabold text-[#4E3626]">${esc(state.deckXrayError)}</div>
+                    ` : ''}
+                    <div class="flex items-center justify-end gap-2">
+                      <button type="button" data-deck-toggle-analyzer="${esc(activeDeckObj.deck)}" class="nb-btn px-2.5 py-1.5 text-xs">${esc(tr('Cancelar', 'Cancel'))}</button>
+                      <button type="button" id="btn-deck-xray-run-analysis" data-deck-key="${esc(activeDeckObj.deck)}" ${state.deckXrayAnalyzing ? 'disabled' : ''}
+                        class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">
+                        ${esc(state.deckXrayAnalyzing ? tr('Consultando Scryfall...', 'Fetching Scryfall...') : tr('Analisar e Salvar →', 'Analyze & Save →'))}
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          })()}
+
           ${deckTrajHtml}
 
           ${dm.length ? `
@@ -657,7 +765,10 @@ export function renderDecks(filtered) {
                         ${fav ? '★' : '☆'}
                       </button>
                       <div>
-                        <div>${esc(dispName)}</div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span>${esc(dispName)}</span>
+                          ${renderDeckBracketPill(d.deck)}
+                        </div>
                         ${showSub ? `<div class="text-xs font-medium text-muted">★ ${esc(cLbl)}</div>` : ''}
                       </div>
                     </div>

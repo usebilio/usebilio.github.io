@@ -2,6 +2,7 @@ import { state } from '../../core/state/store.js';
 import { tr } from '../../core/i18n/i18n.service.js';
 import { cloudState, submitFeedbackToCloud } from '../../core/cloud/firebase.service.js';
 import { esc } from '../utils/formatters.js';
+import { renderWithScrollGuard } from '../utils/scroll-guard.js';
 import { showToast, copyTextToClipboard } from './toast.js';
 
 const FB_APP_VERSION = '2.3.3';
@@ -103,7 +104,8 @@ export function renderFeedbackModal() {
   ];
 
   host.classList.remove('hidden');
-  host.innerHTML = `
+  renderWithScrollGuard(host, () => {
+    host.innerHTML = `
     <div id="feedback-backdrop" class="fixed inset-0 z-[88] bg-[#241610]/70 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div class="nb-card w-full max-w-md max-h-[92dvh] overflow-y-auto scroll-thin p-4 sm:p-5 space-y-4" role="dialog" aria-modal="true" aria-labelledby="feedback-modal-title">
         <div class="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-[#4E3626]">
@@ -213,6 +215,7 @@ export function renderFeedbackModal() {
       </div>
     </div>
   `;
+  }, { contextKey: `fb::${fbModalState.submitted ? 'done' : 'form'}` });
 }
 
 async function fbHandleSubmit() {

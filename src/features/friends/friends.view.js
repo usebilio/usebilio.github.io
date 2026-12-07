@@ -11,6 +11,7 @@ import {
   buildFriendInviteUrl
 } from '../../core/cloud/friends.cloud.js';
 import { esc, fmtShortDateBr } from '../../shared/utils/formatters.js';
+import { renderWithScrollGuard } from '../../shared/utils/scroll-guard.js';
 import { renderManaIdentityHtml } from '../../shared/components/mana-identity.view.js';
 
 function frIcon(name, size = 14) {
@@ -531,7 +532,8 @@ export function renderFriendsModal() {
   }
 
   host.classList.remove('hidden');
-  host.innerHTML = `
+  renderWithScrollGuard(host, () => {
+    host.innerHTML = `
     <div id="friends-backdrop" class="rc-backdrop flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
       <div class="nb-card w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label="${esc(tr('Central de Amigos', 'Friends Hub'))}">
         <!-- Modal Header -->
@@ -578,4 +580,5 @@ export function renderFriendsModal() {
       </div>
     </div>
   `;
+  }, { contextKey: `friends::${activeTab}` });
 }

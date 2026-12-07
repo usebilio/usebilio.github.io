@@ -1,6 +1,6 @@
-import { state, getActiveFormat, setActiveFormat, setActiveTheme, saveLang, savePlayerName, resetProfileFilters } from '../../core/state/store.js';
+import { state, getActiveFormat, setActiveFormat, setActiveTheme, toggleDarkModeTheme, saveLang, savePlayerName, resetProfileFilters } from '../../core/state/store.js';
 import { MTG_FORMAT_GROUPS, MTG_FORMATS } from '../../core/formats/formats.config.js';
-import { MTG_THEMES, getThemeDef } from '../../core/theme/themes.config.js';
+import { MTG_THEMES, getThemeDef, isDarkTheme } from '../../core/theme/themes.config.js';
 import { isEn, tr, monthName } from '../../core/i18n/i18n.service.js';
 import { getMatches, getFormatMatches, rebuildMatches } from '../../core/data/matches.repository.js';
 import { canAccessProFeatures } from '../../core/cloud/firebase.service.js';
@@ -173,6 +173,20 @@ export function syncHeaderAndI18n() {
       : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
   }
 
+  const darkBtn = document.getElementById('btn-dark-mode-toggle');
+  if (darkBtn) {
+    const darkOn = isDarkTheme(state.theme);
+    darkBtn.setAttribute('aria-pressed', darkOn ? 'true' : 'false');
+    darkBtn.setAttribute('aria-label', darkOn ? tr('Desativar modo escuro', 'Disable dark mode') : tr('Ativar modo escuro', 'Enable dark mode'));
+    darkBtn.setAttribute('data-tip', darkOn
+      ? tr('Modo escuro: Ativado (clique para voltar ao modo claro)', 'Dark mode: On (click to switch to light mode)')
+      : tr('Modo escuro: Desligado (clique para ativar o tema Midnight)', 'Dark mode: Off (click to enable Midnight dark theme)'));
+    darkBtn.classList.toggle('nb-btn-yellow', darkOn);
+    darkBtn.innerHTML = darkOn
+      ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.22" y1="19.78" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.78" y2="4.22"/></svg>'
+      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  }
+
   const themeBtn = document.getElementById('btn-theme-menu');
   const themeDrop = document.getElementById('theme-dropdown');
   const activeTheme = getThemeDef(state.theme);
@@ -183,7 +197,7 @@ export function syncHeaderAndI18n() {
   }
   if (themeDrop) {
     themeDrop.classList.toggle('hidden', !state.themeMenuOpen);
-    const defaultItem = MTG_THEMES.find(t => t.group === 'default') || MTG_THEMES[0];
+    const baseItems = MTG_THEMES.filter(t => t.group === 'default');
     const guildItems = MTG_THEMES.filter(t => t.group === 'guild');
     const shardItems = MTG_THEMES.filter(t => t.group === 'shard');
     const wedgeItems = MTG_THEMES.filter(t => t.group === 'wedge');
@@ -207,8 +221,8 @@ export function syncHeaderAndI18n() {
       `;
     };
     themeDrop.innerHTML = `
-      <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Tema Base', 'Base Theme')}</div>
-      ${renderThemeRow(defaultItem)}
+      <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Temas Base', 'Base Themes')}</div>
+      <div class="space-y-0.5">${baseItems.map(renderThemeRow).join('')}</div>
       <div class="border-t border-[#DCCBAE] my-1"></div>
       <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Guildas · 2 Cores (Ravnica)', '2-Color Guilds (Ravnica)')}</div>
       <div class="space-y-0.5">${guildItems.map(renderThemeRow).join('')}</div>
@@ -283,6 +297,15 @@ export function handleHeaderClick(e, { render, onDataChange }) {
     showToast(on
       ? tr('Som de teclado mecânico ativado!', 'Mechanical keyboard sound enabled!')
       : tr('Som de teclado mecânico desligado.', 'Mechanical keyboard sound muted.'));
+    return true;
+  }
+
+  if (e.target.closest('#btn-dark-mode-toggle')) {
+    const def = toggleDarkModeTheme();
+    syncHeaderAndI18n();
+    showToast(isDarkTheme(def.key)
+      ? tr('Modo escuro (Midnight) ativado!', 'Dark mode (Midnight) enabled!')
+      : tr(`Modo claro (${def.pt}) ativado!`, `Light mode (${def.en}) enabled!`));
     return true;
   }
 

@@ -4,6 +4,8 @@ import { canAccessProFeatures } from '../../core/cloud/firebase.service.js';
 import { ARCHETYPE_ORDER, ARCHETYPE_DEFS } from '../../shared/constants/archetypes.data.js';
 import { esc, fmtPct, fmtTurns } from '../../shared/utils/formatters.js';
 import { renderManaIdentityHtml } from '../../shared/components/mana-identity.view.js';
+import { renderDeckBracketPill } from '../../shared/components/deck-power-card.view.js';
+import { wrapHScroll } from '../../shared/components/hscroll-table.js';
 import { renderEmptyState } from '../../shared/components/empty-state.view.js';
 import { buildCoachReport, getArchetypeLabel } from './coach.service.js';
 import { renderDeckAnalyzerSection } from './deck-analyzer.view.js';
@@ -31,9 +33,10 @@ function chArchPillHtml(archKey, { small = false } = {}) {
 }
 
 function chDeltaChipHtml(delta) {
-  const sign = delta >= 0 ? '+' : '';
-  const pp = (delta * 100).toFixed(1);
-  const cls = delta >= 0.04 ? 'badge-win' : (delta <= -0.04 ? 'badge-loss' : 'badge-neutral');
+  const safe = Number.isFinite(Number(delta)) ? Number(delta) : 0;
+  const sign = safe >= 0 ? '+' : '';
+  const pp = (safe * 100).toFixed(1);
+  const cls = safe >= 0.04 ? 'badge-win' : (safe <= -0.04 ? 'badge-loss' : 'badge-neutral');
   return `<span class="px-1.5 py-0.2 rounded text-[11px] font-black tabular-nums ${cls}">${sign}${pp} pp</span>`;
 }
 
@@ -57,16 +60,19 @@ function chRenderArchetypeEditor(allEditableDecks) {
         <button type="button" id="btn-coach-toggle-editor" class="nb-btn px-3 py-1 text-xs">${esc(tr('Fechar editor', 'Close editor'))}</button>
       </div>
 
-      <div class="space-y-2 max-h-96 overflow-y-auto scroll-thin pr-1">
+      <div id="coach-arch-editor-list" data-scroll-key="coach-arch-editor" class="space-y-2 max-h-96 overflow-y-auto scroll-thin pr-1">
         ${allEditableDecks.map(d => `
           <div class="nb-subtle p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div class="min-w-0 flex items-center gap-2">
               <div class="min-w-0">
-                <div class="text-xs font-black truncate">${esc(d.displayName)}</div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <div class="text-xs font-black truncate">${esc(d.displayName)}</div>
+                  ${renderDeckBracketPill(d.deck)}
+                </div>
                 <div class="flex items-center gap-1.5 text-[11px] font-bold text-muted">
                   <span class="tabular-nums">${d.games} ${esc(tr(d.games === 1 ? 'jogo' : 'jogos', d.games === 1 ? 'game' : 'games'))}</span>
                   <span>·</span>
-                  <span>${d.archetypeSource === 'manual' ? esc(tr('Manual', 'Custom')) : esc(tr('Auto', 'Auto'))}</span>
+                  <span>${d.archetypeSource === 'manual' ? esc(tr('Manual', 'Custom')) : (d.archetypeSource === 'decklist' ? esc(tr('Decklist (99)', 'Decklist (99)')) : esc(tr('Auto', 'Auto')))}</span>
                 </div>
               </div>
               ${d.colors && d.colors.length ? renderManaIdentityHtml(d.colors, { size: 'sm' }) : ''}
@@ -94,6 +100,154 @@ function chRenderArchetypeEditor(allEditableDecks) {
         `).join('')}
       </div>
     </div>
+  `;
+}
+
+function chRenderFusedPowerSection(report) {
+  const fused = report.fusedDecks;
+  if (!fused) return '';
+
+  if (!fused.items.length) {
+    return `
+      <section class="nb-folder">
+        <div class="nb-folder-tab" style="background:#E2A64B"></div>
+        <div class="nb-folder-body p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-black badge-pop-purple">COMMANDER TEMPLATE × BILIO</span>
+              <h3 class="text-sm font-black">${esc(tr('Poder da Lista × Resultado Real', 'Decklist Power × Real Results'))}</h3>
+            </div>
+            <p class="text-xs font-semibold text-muted max-w-2xl">
+              ${esc(tr(
+                'Cole sua primeira decklist (aqui no Coach ou direto no Raio-X de qualquer deck) para calcular Letalidade, Velocidade, Consistência, Interação, Bracket (B1–B5) e cruzar com seu Win Rate real!',
+                'Paste your first decklist (here in Coach or right inside any Deck X-Ray) to compute Lethality, Speed, Consistency, Interaction, Bracket (B1–B5), and cross-check with your real Win Rate!'
+              ))}
+            </p>
+          </div>
+          <button type="button" data-coach-sec="decklist" class="nb-btn nb-btn-yellow px-3.5 py-2 text-xs shrink-0">
+            ${esc(tr('+ Analisar 1ª Decklist →', '+ Analyze 1st Decklist →'))}
+          </button>
+        </div>
+      </section>
+    `;
+  }
+
+  const pct = v => `${Math.round((Number(v) || 0) * 100)}%`;
+  const scorePill = (val, bg) =>
+    `<span class="ch-score-pill inline-block px-1.5 py-0.2 rounded font-mono font-black text-[11px] tabular-nums border border-[#4E3626]/60" style="background:${bg};">${Number(val || 0).toFixed(1)}</span>`;
+
+  return `
+    <section class="nb-folder">
+      <div class="nb-folder-tab" style="background:#E2A64B"></div>
+      <div class="nb-folder-body p-4 sm:p-5 space-y-4">
+        <div class="flex items-start justify-between gap-3 flex-wrap pb-3 border-b-2 border-[#4E3626]">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-base font-black inline-flex items-center gap-1.5">
+                ${chIcon('target', 16)}
+                <span>${esc(tr('Poder da Lista × Resultado Real', 'Decklist Power × Real Results'))}</span>
+              </h3>
+              <span class="px-2 py-0.5 rounded-md text-[11px] badge-pop-yellow tabular-nums">
+                ${fused.analyzedCount}/${fused.totalOwnDecks} ${esc(tr('decks analisados', 'analyzed decks'))}
+              </span>
+            </div>
+            <p class="text-xs font-semibold text-muted mt-0.5">
+              ${esc(tr(
+                'Cruza as 4 notas matemáticas da decklist (Letalidade, Velocidade, Consistência, Interação) e Bracket com o seu Win Rate real na mesa.',
+                'Cross-checks the 4 mathematical decklist pillars (Lethality, Speed, Consistency, Interaction) and Bracket against your real table Win Rate.'
+              ))}
+            </p>
+          </div>
+          <button type="button" data-coach-sec="decklist" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs shrink-0">
+            ${esc(tr('+ Analisar outro deck', '+ Analyze another deck'))}
+          </button>
+        </div>
+
+        <!-- Average 4-Pillar Profile Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+          <div class="nb-subtle p-2">
+            <div class="text-[10px] font-black uppercase text-muted">${esc(tr('Poder Médio', 'Avg Power'))}</div>
+            <div class="text-base font-black tabular-nums">${fused.avgScores.overall.toFixed(1)}<span class="text-[10px] text-muted">/10</span></div>
+          </div>
+          <div class="nb-subtle p-2">
+            <div class="text-[10px] font-black uppercase text-muted">${esc(tr('Letalidade', 'Lethality'))}</div>
+            <div class="text-base font-black tabular-nums">${fused.avgScores.lethality.toFixed(1)}</div>
+          </div>
+          <div class="nb-subtle p-2">
+            <div class="text-[10px] font-black uppercase text-muted">${esc(tr('Velocidade', 'Speed'))}</div>
+            <div class="text-base font-black tabular-nums">${fused.avgScores.speed.toFixed(1)}</div>
+          </div>
+          <div class="nb-subtle p-2">
+            <div class="text-[10px] font-black uppercase text-muted">${esc(tr('Consistência', 'Consistency'))}</div>
+            <div class="text-base font-black tabular-nums">${fused.avgScores.consistency.toFixed(1)}</div>
+          </div>
+          <div class="nb-subtle p-2 col-span-2 sm:col-span-1">
+            <div class="text-[10px] font-black uppercase text-muted">${esc(tr('Interação', 'Interaction'))}</div>
+            <div class="text-base font-black tabular-nums">${fused.avgScores.interaction.toFixed(1)}</div>
+          </div>
+        </div>
+
+        <!-- Fused Comparison Table -->
+        <div class="nb-card overflow-hidden">
+          ${wrapHScroll(`
+            <table class="w-full min-w-[760px] text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b-2 border-[#4E3626] bg-[#F1D27A]">
+                  <th class="py-2 px-3 font-black whitespace-nowrap">Deck</th>
+                  <th class="py-2 px-2.5 font-black whitespace-nowrap">Bracket</th>
+                  <th class="py-2 px-2.5 font-black text-center whitespace-nowrap" data-tip="${esc(tr('Letalidade · Velocidade · Consistência · Interação (0–10)', 'Lethality · Speed · Consistency · Interaction (0–10)'))}">${esc(tr('Let · Vel · Con · Int', 'Let · Spd · Con · Int'))}</th>
+                  <th class="py-2 px-2.5 font-black text-right whitespace-nowrap">Screw</th>
+                  <th class="py-2 px-2.5 font-black text-right whitespace-nowrap">${esc(tr('WR Real', 'Real WR'))}</th>
+                  <th class="py-2 px-3 font-black min-w-[210px]">${esc(tr('Veredito Coach', 'Coach Verdict'))}</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#DCCBAE]">
+                ${fused.items.map(it => {
+                  const p = it.analysis.power;
+                  const toneCls = it.tone === 'green' ? 'text-[#263117]' : (it.tone === 'coral' ? 'text-[#9A3412]' : 'text-[#4E3626]');
+                  return `
+                    <tr class="hover:bg-[#F3ECE0]/70">
+                      <td class="py-2.5 px-3">
+                        <button type="button" data-coach-jump-deck="${esc(it.deck)}" class="text-left group cursor-pointer space-y-0.5">
+                          <div class="font-black group-hover:underline">${esc(it.displayName)}</div>
+                          <div class="flex items-center gap-1 flex-wrap">
+                            ${chArchPillHtml(it.archetypeKey, { small: true })}
+                            <span class="text-[10px] font-bold text-muted tabular-nums">${it.games}j · MV ${Number(it.analysis.avgMv || 0).toFixed(2)}</span>
+                          </div>
+                        </button>
+                      </td>
+                      <td class="py-2.5 px-2.5 whitespace-nowrap">
+                        ${renderDeckBracketPill(it.deck)}
+                      </td>
+                      <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1">
+                          ${scorePill(p.lethality, '#F6DFD7')}
+                          ${scorePill(p.speed, '#F1D27A')}
+                          ${scorePill(p.consistency, '#E7EBC0')}
+                          ${scorePill(p.interaction, '#CBE0E6')}
+                        </div>
+                      </td>
+                      <td class="py-2.5 px-2.5 text-right font-black tabular-nums whitespace-nowrap ${it.screw >= 0.12 ? 'text-[#D7653A]' : ''}">
+                        ${pct(it.screw)}
+                      </td>
+                      <td class="py-2.5 px-2.5 text-right whitespace-nowrap">
+                        ${it.games > 0 ? `
+                          <div class="font-black tabular-nums">${fmtPct(it.wr, 0)}</div>
+                          <div>${chDeltaChipHtml(it.delta)}</div>
+                        ` : `<span class="text-muted font-bold">—</span>`}
+                      </td>
+                      <td class="py-2.5 px-3 text-[11px] font-bold leading-snug ${toneCls}">
+                        ${esc(it.verdict)}
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          `)}
+        </div>
+      </div>
+    </section>
   `;
 }
 
@@ -564,6 +718,7 @@ export function renderCoach(filtered) {
 
       ${sec === 'decklist' ? renderDeckAnalyzerSection(report.allEditableDecks) : ''}
       ${sec === 'all' ? chRenderActionPlan(report.actionPlan) : ''}
+      ${sec === 'all' || sec === 'archetypes' ? chRenderFusedPowerSection(report) : ''}
       ${sec === 'all' || sec === 'archetypes' ? chRenderArchetypesSection(report) : ''}
       ${sec === 'all' || sec === 'pods' ? chRenderPodMatrix(report) : ''}
       ${sec === 'all' || sec === 'timing' ? chRenderTimingAndMomentum(report) : ''}

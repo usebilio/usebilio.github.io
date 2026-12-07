@@ -12,6 +12,18 @@ export const MTG_THEMES = [
     swatches: ['#F1D27A', '#E2A64B', '#4A5530'],
     themeColor: '#F1D27A'
   },
+  {
+    key: 'midnight',
+    group: 'default',
+    isDark: true,
+    pt: 'Modo Escuro (Midnight)',
+    en: 'Dark Mode (Midnight)',
+    descPt: 'Periwinkle · Estelar · Obsidiana',
+    descEn: 'Periwinkle · Starlight · Obsidian',
+    colors: [],
+    swatches: ['#53589A', '#B8CEE2', '#161823'],
+    themeColor: '#161823'
+  },
   // 2-Color Ravnica Guilds (10)
   {
     key: 'azorius',
@@ -241,14 +253,49 @@ export function getThemeDef(key) {
   return MTG_THEMES.find(t => t.key === key) || MTG_THEMES[0];
 }
 
+export function prefersSystemDark() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  try {
+    return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);
+  } catch (_) {
+    return false;
+  }
+}
+
+export function isDarkTheme(key) {
+  return key === 'midnight';
+}
+
+export function hasSavedThemePreference() {
+  const saved = readString(STORAGE_KEYS.THEME, '').trim();
+  return Boolean(saved && MTG_THEMES.some(t => t.key === saved));
+}
+
 export function loadTheme() {
-  const saved = readString(STORAGE_KEYS.THEME, 'default');
-  return MTG_THEMES.some(t => t.key === saved) ? saved : 'default';
+  const saved = readString(STORAGE_KEYS.THEME, '').trim();
+  if (saved && MTG_THEMES.some(t => t.key === saved)) {
+    return saved;
+  }
+  return prefersSystemDark() ? 'midnight' : 'default';
 }
 
 export function saveTheme(key) {
   const safe = MTG_THEMES.some(t => t.key === key) ? key : 'default';
   writeString(STORAGE_KEYS.THEME, safe);
+}
+
+export function initSystemThemeListener(onSystemThemeChange) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+  try {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = evt => {
+      if (hasSavedThemePreference()) return;
+      const nextKey = evt.matches ? 'midnight' : 'default';
+      if (typeof onSystemThemeChange === 'function') onSystemThemeChange(nextKey);
+    };
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', handler);
+    else if (typeof mq.addListener === 'function') mq.addListener(handler);
+  } catch (_) {}
 }
 
 export function applyTheme(key) {

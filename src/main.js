@@ -1,5 +1,5 @@
 import { state } from './core/state/store.js';
-import { applyTheme } from './core/theme/themes.config.js';
+import { applyTheme, initSystemThemeListener } from './core/theme/themes.config.js';
 import { tr } from './core/i18n/i18n.service.js';
 import { initAutoFileSync } from './core/storage/backup.service.js';
 import { initCloudSync } from './core/cloud/firebase.service.js';
@@ -9,6 +9,7 @@ import { getMatches, getFilteredMatches, isDemoMode, rebuildMatches } from './co
 import { renderActiveTab } from './core/router/tabs.registry.js';
 import { initTooltipSystem, normalizeNativeTitles } from './shared/components/tooltip.js';
 import { initSoundSystem } from './shared/utils/sound.service.js';
+import { renderWithScrollGuard } from './shared/utils/scroll-guard.js';
 import { initTableScrollbars } from './shared/components/hscroll-table.js';
 import { syncHeaderAndI18n, handleHeaderClick, handleHeaderKeydown, repositionOpenHeaderDropdowns } from './shared/components/header.view.js';
 import { initFilterSelects, syncFilterControls, bindFilterInputs, handleFilterClick } from './shared/components/filters-bar.view.js';
@@ -112,24 +113,12 @@ function render(preserveFocusId = null) {
   syncLifeCounterTimers(state.tab === 'life', render);
 
   const root = document.getElementById('view-root');
-  const savedScrolls = new Map();
   if (root) {
-    root.querySelectorAll('[data-scroll-key]').forEach(el => {
-      const key = el.dataset.scrollKey;
-      if (key && (el.scrollTop > 0 || el.scrollLeft > 0)) {
-        savedScrolls.set(key, { top: el.scrollTop, left: el.scrollLeft });
-      }
-    });
-    root.innerHTML = renderActiveTab(state.tab, filtered);
-    if (savedScrolls.size > 0) {
-      root.querySelectorAll('[data-scroll-key]').forEach(el => {
-        const pos = savedScrolls.get(el.dataset.scrollKey);
-        if (pos) {
-          el.scrollTop = pos.top;
-          el.scrollLeft = pos.left;
-        }
-      });
-    }
+    renderWithScrollGuard(
+      root,
+      () => { root.innerHTML = renderActiveTab(state.tab, filtered); },
+      { contextKey: `${state.tab}::${state.format}`, preserveWindow: true }
+    );
   }
   renderDataHubModal();
   renderFeedbackModal();
@@ -185,6 +174,11 @@ function onFinishLifeToReport(draft) {
 const ctx = { render, onDataChange, scrollToSection, onFinishLifeToReport, onExitLifeCounter };
 
 applyTheme(state.theme);
+initSystemThemeListener(nextKey => {
+  state.theme = nextKey;
+  applyTheme(nextKey);
+  syncHeaderAndI18n();
+});
 initSoundSystem();
 initAutoFileSync();
 initCloudSync(ctx);

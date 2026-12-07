@@ -41,11 +41,22 @@ export function setActiveFormat(nextKey) {
   saveFormat(nextKey);
 }
 
+let lastLightThemeKey = 'default';
+
 export function setActiveTheme(nextKey) {
   const def = applyTheme(nextKey);
+  if (def.key !== 'midnight') lastLightThemeKey = def.key;
   state.theme = def.key;
   saveTheme(def.key);
   return def;
+}
+
+export function toggleDarkModeTheme() {
+  if (state.theme === 'midnight') {
+    return setActiveTheme(lastLightThemeKey || 'default');
+  }
+  lastLightThemeKey = state.theme || 'default';
+  return setActiveTheme('midnight');
 }
 
 export const state = {
@@ -93,6 +104,11 @@ export const state = {
   showDeckMetaEditor: false,
   showDeckCmdEditor: false,
   showDeckRenameEditor: false,
+  showDeckXrayAnalyzer: false,
+  deckXrayDecklistDraft: '',
+  deckXrayAnalyzing: false,
+  deckXrayError: '',
+  expandedPowerPillar: '', // '' | 'lethality' | 'speed' | 'consistency' | 'interaction'
   cmdDraft: null,
   showNewDeckForm: false,
   newDeckDraft: null,
@@ -143,6 +159,11 @@ export function resetProfileFilters() {
   state.showDeckMetaEditor = false;
   state.showDeckCmdEditor = false;
   state.showDeckRenameEditor = false;
+  state.showDeckXrayAnalyzer = false;
+  state.deckXrayDecklistDraft = '';
+  state.deckXrayAnalyzing = false;
+  state.deckXrayError = '';
+  state.expandedPowerPillar = '';
   state.cmdDraft = null;
   state.showNewDeckForm = false;
   state.newDeckDraft = null;

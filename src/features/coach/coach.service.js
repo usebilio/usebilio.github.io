@@ -16,6 +16,7 @@ import {
   ARCHETYPE_DEFS,
   COMMANDER_ARCHETYPE_MAP
 } from '../../shared/constants/archetypes.data.js';
+import { getSavedDeckAnalysis } from '../../shared/utils/deck-analyzer.service.js';
 
 function chCleanDeckName(raw) {
   return String(raw || '')
@@ -54,7 +55,13 @@ export function resolveDeckArchetype(deckKey, deckMatches = []) {
     return { key: meta.archetype, source: 'manual' };
   }
 
-  // 2. Curated commander -> archetype lookup
+  // 2. True 99-card Decklist Archetype (from saved Commander Template analysis)
+  const savedAnalysis = getSavedDeckAnalysis(rawKey);
+  if (savedAnalysis && savedAnalysis.detectedArchetype && ARCHETYPE_DEFS[savedAnalysis.detectedArchetype.key]) {
+    return { key: savedAnalysis.detectedArchetype.key, source: 'decklist' };
+  }
+
+  // 3. Curated commander -> archetype lookup
   const cmdInfo = getDeckCommanderInfo(rawKey);
   const candidates = [
     baseKey,
@@ -137,6 +144,7 @@ function chComputeDeckDetail(deckRow, allMatches) {
     borrowed: Boolean(deckRow.borrowed),
     archetypeKey: arch.key,
     archetypeSource: arch.source,
+    deckAnalysis: getSavedDeckAnalysis(deckRow.deck),
     colors,
     games: deckRow.games,
     w: deckRow.w,
@@ -144,7 +152,7 @@ function chComputeDeckDetail(deckRow, allMatches) {
     d: deckRow.d,
     wr: deckRow.wr,
     expWr: deckRow.expWr,
-    delta: deckRow.delta,
+    delta: Number.isFinite(deckRow.delta) ? deckRow.delta : ((Number(deckRow.wr) || 0) - (Number(deckRow.expWr) || 0)),
     avgTurns: tStats.avg,
     avgWinTurns: tStats.winAvg,
     avgLossTurns: tStats.lossAvg,
@@ -352,8 +360,126 @@ function chBuildColorKryptonite(matches) {
   };
 }
 
-function chBuildActionPlan({ overall, p2, p4, archetypes, turnWindows, turnOrder, deckTrends, kryptonite }) {
+function chBuildFusedDeckInsights(allEditableDecks) {
+  const analyzed = allEditableDecks.filter(d => d && !d.borrowed && d.deckAnalysis && d.deckAnalysis.power && d.deckAnalysis.bracket);
+  const items = analyzed.map(d => {
+    const a = d.deckAnalysis;
+    const p = a.power;
+    const screw = Number(a.landbase?.manaScrewProb) || 0;
+    const drawCount = Number(a.breakdowns?.consistency?.drawCount) || 0;
+    const intCount = Number(a.breakdowns?.interaction?.interactionCount) || 0;
+    const p4 = d.p4 || { total: 0, wr: 0 };
+
+    let verdict = tr('Lista pronta — registre 3+ jogos para cruzar performance real.', 'List ready — log 3+ games to cross-check real performance.');
+    let tone = 'neutral';
+    let bottleneck = null;
+
+    if (d.games >= 3) {
+      if (screw >= 0.12 && d.delta < 0.05) {
+        verdict = tr(`Risco de Mana Screw (${Math.round(screw * 100)}%) travando o WR real — reforce terrenos.`, `Mana Screw risk (${Math.round(screw * 100)}%) dragging real WR — add lands.`);
+        tone = 'coral';
+        bottleneck = 'screw';
+      } else if (p.consistency <= 5.8 && (p4.total >= 2 ? p4.wr < 0.30 : d.delta < 0.06)) {
+        verdict = tr(`Consistência baixa (${p.consistency.toFixed(1)} · ${drawCount} draw) limita o fôlego em mesas longas.`, `Low Consistency (${p.consistency.toFixed(1)} · ${drawCount} draw) limits late-game gas.`);
+        tone = 'coral';
+        bottleneck = 'consistency';
+      } else if (p.interaction <= 5.8 && p4.total >= 2 && p4.wr < 0.25) {
+        verdict = tr(`Pouca interação (${p.interaction.toFixed(1)} · ${intCount} cartas) explica queda no 4P.`, `Low Interaction (${p.interaction.toFixed(1)} · ${intCount} cards) explains 4P struggles.`);
+        tone = 'coral';
+        bottleneck = 'interaction';
+      } else if (d.delta >= 0.10) {
+        verdict = tr(`Pilotagem acima da lista (+${(d.delta * 100).toFixed(0)} pp vs. esperado) — você extrai máximo valor do ${a.bracket.label}.`, `Piloting outpaces list (+${(d.delta * 100).toFixed(0)} pp vs. fair odds) — maximizing ${a.bracket.label}.`);
+        tone = 'green';
+        bottleneck = 'overperforming';
+      } else if (d.delta <= -0.08) {
+        verdict = tr(`Abaixo do potencial da lista (${(d.delta * 100).toFixed(0)} pp) — revise mulligans e janelas de ameaça.`, `Below list ceiling (${(d.delta * 100).toFixed(0)} pp) — review mulligans & threat timing.`);
+        tone = 'coral';
+        bottleneck = 'underperforming';
+      } else {
+        verdict = tr(`Performance real alinhada ao ${a.bracket.label} (${Math.round(d.wr * 100)}% WR).`, `Real results aligned with ${a.bracket.label} (${Math.round(d.wr * 100)}% WR).`);
+        tone = 'yellow';
+      }
+    }
+
+    return {
+      deck: d.deck,
+      displayName: d.displayName,
+      archetypeKey: d.archetypeKey,
+      games: d.games,
+      w: d.w,
+      l: d.l,
+      d: d.d,
+      wr: d.wr,
+      expWr: d.expWr,
+      delta: d.delta,
+      p2: d.p2 || { total: 0, wr: 0 },
+      p4,
+      analysis: a,
+      screw,
+      verdict,
+      tone,
+      bottleneck
+    };
+  }).sort((a, b) => (b.analysis.power.overall - a.analysis.power.overall) || (b.games - a.games));
+
+  const n = items.length;
+  const avg = fn => n ? Math.round((items.reduce((acc, it) => acc + fn(it), 0) / n) * 10) / 10 : 0;
+
+  const avgScores = {
+    overall: avg(it => it.analysis.power.overall),
+    lethality: avg(it => it.analysis.power.lethality),
+    speed: avg(it => it.analysis.power.speed),
+    consistency: avg(it => it.analysis.power.consistency),
+    interaction: avg(it => it.analysis.power.interaction)
+  };
+
+  return {
+    totalOwnDecks: allEditableDecks.filter(d => !d.borrowed).length,
+    analyzedCount: n,
+    avgScores,
+    items
+  };
+}
+
+function chBuildActionPlan({ overall, p2, p4, archetypes, turnWindows, turnOrder, deckTrends, kryptonite, fusedDecks }) {
   const plan = [];
+
+  // 0. Fused Decklist Math × Real Performance Priority Diagnostics
+  if (fusedDecks && fusedDecks.items.length) {
+    const bottleneckItem = fusedDecks.items.find(it => it.bottleneck === 'screw' || it.bottleneck === 'consistency' || it.bottleneck === 'interaction');
+    if (bottleneckItem) {
+      const a = bottleneckItem.analysis;
+      const p = a.power;
+      plan.push({
+        tag: tr('Decklist × Performance Real', 'Decklist × Real Performance'),
+        tone: 'coral',
+        title: tr(
+          `${bottleneckItem.displayName} (${a.bracket.label}): gargalo estrutural detectado na lista`,
+          `${bottleneckItem.displayName} (${a.bracket.label}): structural list bottleneck detected`
+        ),
+        body: tr(
+          `Notas da lista: Let ${p.lethality.toFixed(1)} · Vel ${p.speed.toFixed(1)} · Con ${p.consistency.toFixed(1)} · Int ${p.interaction.toFixed(1)} (${Math.round(bottleneckItem.wr * 100)}% WR em ${bottleneckItem.games} jogos). ${bottleneckItem.verdict}`,
+          `List scores: Leth ${p.lethality.toFixed(1)} · Spd ${p.speed.toFixed(1)} · Con ${p.consistency.toFixed(1)} · Int ${p.interaction.toFixed(1)} (${Math.round(bottleneckItem.wr * 100)}% WR across ${bottleneckItem.games} games). ${bottleneckItem.verdict}`
+        )
+      });
+    }
+    const overItem = fusedDecks.items.find(it => it.bottleneck === 'overperforming');
+    if (overItem) {
+      const a = overItem.analysis;
+      plan.push({
+        tag: tr('Pilotagem Elite × Bracket', 'Elite Piloting × Bracket'),
+        tone: 'green',
+        title: tr(
+          `${overItem.displayName} (${a.bracket.label}) performa +${(overItem.delta * 100).toFixed(0)} pp acima da mesa`,
+          `${overItem.displayName} (${a.bracket.label}) outperforms pod odds by +${(overItem.delta * 100).toFixed(0)} pp`
+        ),
+        body: tr(
+          `Mesmo com Poder ${a.power.overall.toFixed(1)}/10 (MV médio ${Number(a.avgMv || 0).toFixed(2)}), você entrega ${Math.round(overItem.wr * 100)}% WR em ${overItem.games} jogos. Excelente leitura de tempo e tomada de decisão com esta lista!`,
+          `Even at Power ${a.power.overall.toFixed(1)}/10 (avg MV ${Number(a.avgMv || 0).toFixed(2)}), you deliver ${Math.round(overItem.wr * 100)}% WR across ${overItem.games} games. Strong piloting and timing on this list!`
+        )
+      });
+    }
+  }
 
   // 1. Best Archetype superpower
   if (archetypes.best && archetypes.best.games >= 3) {
@@ -492,6 +618,7 @@ export function buildCoachReport(matches) {
       borrowed: false,
       archetypeKey: arch.key,
       archetypeSource: arch.source,
+      deckAnalysis: getSavedDeckAnalysis(rk),
       colors: getDeckColorIdentity(rk),
       games: 0,
       w: 0,
@@ -530,6 +657,8 @@ export function buildCoachReport(matches) {
     .sort((a, b) => a.trend.diff - b.trend.diff)
     .slice(0, 4);
 
+  const fusedDecks = chBuildFusedDeckInsights(allEditableDecks);
+
   const actionPlan = chBuildActionPlan({
     overall,
     p2,
@@ -538,7 +667,8 @@ export function buildCoachReport(matches) {
     turnWindows,
     turnOrder,
     deckTrends: { hotDecks, coldDecks },
-    kryptonite
+    kryptonite,
+    fusedDecks
   });
 
   return {
@@ -550,6 +680,7 @@ export function buildCoachReport(matches) {
     deckDetails,
     allEditableDecks,
     archetypes,
+    fusedDecks,
     podMatrix: { pod4Champions, duelSpecialists },
     turnWindows,
     turnOrder,

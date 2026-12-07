@@ -64,28 +64,33 @@ commander-match-tracker/
     │   │   ├── storage.service.js              # Single persistence adapter + mutation events (localStorage today; swap point for SQLite/Cloud)
     │   │   └── backup.service.js               # Versioned .json Backup Export/Import (schemaVersion: 1) & File System Access API auto-sync
     │   └── theme/
-    │       └── themes.config.js                # Catalog & DOM applier for 21 MTG themes (Default Laguna + 10 2-Color Guilds + 5 Shards + 5 Clans)
+    │       └── themes.config.js                # Catalog, OS dark-mode auto-detection & DOM applier for 22 themes (Laguna + Midnight Dark + 10 Guilds + 5 Shards + 5 Clans)
     │
     ├── shared/                                 # Reusable UI primitives, static catalogs & pure utilities shared across 2+ features
     │   ├── components/
     │   │   ├── badges.view.js                  # Dynamic deck badge evaluator & renderer (CLASSIC, ON FIRE, UNDEFEATED, TOP, BORROWED, HONORABLE)
-    │   │   ├── data-hub-modal.view.js          # Unified Profile & Data Hub modal: Google Cloud Sync, Backup/Export/Import, Auto-Save & Admin-only Feedback Inbox
+    │   │   ├── data-hub-modal.view.js          # Unified Profile & Data Hub modal: Google Cloud Sync, Backup/Export/Import, Auto-Save & Admin-only Feedback/Metrics
+    │   │   ├── deck-power-card.view.js         # Pro-gated Commander Template clickable 4-pillar power card (Lethality/Speed/Consistency/Interaction) & Bracket pill
     │   │   ├── feedback-modal.view.js          # In-app Feedback & Bug Report modal: Firestore submission, auto tech context & copy fallback
     │   │   ├── deck-folder-card.view.js        # Reusable Pop-Folder deck card (used by Overview & Decks)
     │   │   ├── empty-state.view.js             # Empty profile onboarding card, empty favorites & empty filter views
     │   │   ├── filters-bar.view.js             # Quick search, favorites toggle, structured filter drawer & active filter chips
-    │   │   ├── header.view.js                  # Top bar i18n sync, MTG format profile dropdown, language switcher & header scope summary
+    │   │   ├── header.view.js                  # Top bar i18n sync, MTG format profile dropdown, language switcher, sound toggle & header scope summary
     │   │   ├── hscroll-table.js                # Mobile-first horizontal table scroll wrapper + interactive top mini-scrollbar
     │   │   ├── mana-identity.view.js           # Renders minimalist WUBRG mana icons (Sun, Droplet, Skull, Flame, Tree) + Colorless Diamond (C)
     │   │   ├── toast.js                        # Floating toast notifications & clipboard copy helper
     │   │   └── tooltip.js                      # Universal delayed tooltip engine (1.5s desktop hover · tap / 500ms mobile long-press)
     │   ├── constants/
+    │   │   ├── archetypes.data.js              # 8 MTG Commander archetype definitions + curated commander-to-archetype lookup map
     │   │   ├── icons.js                        # 17 minimalist SVG deck icons + Sun-Washed Laguna folder palette options
     │   │   └── mana-identity.data.js           # Verified WUBRG/Colorless identity maps (25 user decks + 126 enemy commanders) & combo labels
     │   └── utils/
-    │       ├── deck-style.service.js           # Favorites, custom deck icon/color styles & deck metadata (commander, partner, colors, decklist URL)
+    │       ├── deck-analyzer.service.js        # Commander Template-inspired Scryfall + hypergeometric decklist engine, 4-pillar scores, Bracket Low/Mid/High & deckMeta persistence
+    │       ├── deck-style.service.js           # Favorites, custom deck icon/color styles & deck metadata (commander, partner, colors, decklist URL, archetype, deckAnalysis)
     │       ├── formatters.js                   # HTML escaping, percentages, turns, BR/EN date formatting, URL sanitization & Scryfall links
     │       ├── scryfall.service.js             # Lightweight client-side Scryfall API client (autocomplete + cached art_crop lookup with offline fallback)
+    │       ├── scroll-guard.js                 # Universal scroll-position preservation wrapper for all innerHTML root & modal renders
+    │       ├── sound.service.js                # Web Audio API vintage mechanical keyboard click synthesis (default OFF, user-toggleable)
     │       └── stats.utils.js                  # Pure analytics math (calcStats, calcTurnStats, wilsonScore, groupDecks, groupPlayers, groupEnemyCmds)
     │
     └── features/                               # Self-contained vertical slices — one folder per main tab/section
@@ -168,6 +173,7 @@ src/main.js
 1. **No Cross-Feature Imports:** A file inside `src/features/A/` **MUST NEVER** import directly from `src/features/B/`. If logic or UI is needed by two or more features, promote it to `src/shared/` or `src/core/`.
 2. **Handler Context Injection:** Feature `*.handlers.js` modules **MUST NOT** import `src/main.js`. Instead, `main.js` passes `{ render, onDataChange, scrollToSection }` into each handler function.
 3. **Single Persistence Gateway:** Direct calls to `localStorage` are forbidden outside `src/core/storage/storage.service.js`. All persistent features must read/write via `storage.service.js` so future native/cloud backends require changing only one file.
+4. **Universal Scroll Preservation Invariant (`scroll-guard.js`):** Every root view or modal that re-renders via `innerHTML` **MUST** wrap its DOM replacement in `renderWithScrollGuard(root, updateFn, { contextKey, preserveWindow })` (`src/shared/utils/scroll-guard.js`). This automatically preserves both `window.scrollY` (within the same tab) and every scrolled inner container (`data-scroll-key`, `#id`, or automatic DOM path) synchronously before paint — preventing scroll-to-top jumps in all current and future features without per-button hacks.
 
 ---
 

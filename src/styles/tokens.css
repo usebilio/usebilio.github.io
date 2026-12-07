@@ -11,9 +11,12 @@
 body {
   --t-bg: #F3ECE0;
   --t-surface: #FCF8F0;
+  --t-elevated: #F3ECE0;
   --t-ink: #4E3626;
   --t-muted: #745A46;
   --t-divider: #DCCBAE;
+  --t-border: var(--t-ink);
+  --t-shadow: var(--t-ink);
   --t-dot: rgba(78, 54, 38, 0.08);
   --t-accent: #F1D27A;
   --t-accent-ink: #4E3626;
@@ -35,6 +38,32 @@ body {
   background-image: radial-gradient(var(--t-dot) 1px, transparent 1px);
   background-size: 20px 20px;
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* Midnight Periwinkle — Retro Dark Mode (#53589A · #B8CEE2 · #161823) */
+body[data-theme="midnight"] {
+  color-scheme: dark;
+  --t-bg: #0D0F17;
+  --t-surface: #161823;
+  --t-elevated: #1E2233;
+  --t-ink: #E2ECF6;
+  --t-muted: #98AEC7;
+  --t-divider: #2A2F4A;
+  --t-border: #53589A;
+  --t-shadow: #292D56;
+  --t-dot: rgba(184, 206, 226, 0.085);
+  --t-accent: #53589A;
+  --t-accent-ink: #F2F6FB;
+  --t-accent2: #B8CEE2;
+  --t-accent2-ink: #161823;
+  --t-sel: #22263C;
+  --t-bar-1: #161823;
+  --t-bar-2: #2B2F59;
+  --t-bar-3: #53589A;
+  --t-bar-4: #7279BE;
+  --t-bar-5: #95AED0;
+  --t-bar-6: #B8CEE2;
+  --t-bar-7: #53589A;
 }
 
 /* Azorius (White / Blue) */
@@ -489,3 +518,7 @@ body[data-theme="temur"] {
 .wr-high { color: #3D6B2E; }
 .wr-mid { color: #B06A1E; }
 .wr-low { color: #B94B24; }
+
+body[data-theme="midnight"] .wr-high { color: #A6E39C; }
+body[data-theme="midnight"] .wr-mid { color: #B8CEE2; }
+body[data-theme="midnight"] .wr-low { color: #F29278; }

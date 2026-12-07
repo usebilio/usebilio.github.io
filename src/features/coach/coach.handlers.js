@@ -8,12 +8,13 @@ import {
   DA_SAMPLE_DECKLIST,
   getSavedDecklistText,
   saveDecklistText,
+  saveDeckAnalysisToMeta,
   parseDecklistText,
   fetchDeckCardsFromScryfall,
   analyzeResolvedDeck,
   startGoldfishSim,
   drawGoldfishCard
-} from './deck-analyzer.service.js';
+} from '../../shared/utils/deck-analyzer.service.js';
 
 function chGetLinkedDeckStats() {
   if (!daUiState.selectedDeckKey) return null;
@@ -41,18 +42,26 @@ async function chRunDecklistAnalysis(render) {
       render();
       return;
     }
-    if (daUiState.selectedDeckKey) {
-      saveDecklistText(daUiState.selectedDeckKey, daUiState.rawText);
-    }
     daUiState.analysis = analyzeResolvedDeck(cards, {
       thresholdOverride: daUiState.thresholdOverride,
       deckMatchStats: chGetLinkedDeckStats(),
       notFound
     });
+    if (daUiState.selectedDeckKey) {
+      saveDecklistText(daUiState.selectedDeckKey, daUiState.rawText);
+      saveDeckAnalysisToMeta(daUiState.selectedDeckKey, daUiState.analysis);
+    }
     daUiState.goldfish = null;
     daUiState.loading = false;
     render();
-    showToast(tr(`Decklist analisada (${daUiState.analysis.totalCards} cartas · ${daUiState.analysis.bracket.label})!`, `Decklist analyzed (${daUiState.analysis.totalCards} cards · ${daUiState.analysis.bracket.label})!`));
+    showToast(tr(
+      daUiState.selectedDeckKey
+        ? `Decklist analisada e salva no deck (${daUiState.analysis.totalCards} cartas · ${daUiState.analysis.bracket.label})!`
+        : `Decklist analisada (${daUiState.analysis.totalCards} cartas · ${daUiState.analysis.bracket.label})!`,
+      daUiState.selectedDeckKey
+        ? `Decklist analyzed & saved to deck (${daUiState.analysis.totalCards} cards · ${daUiState.analysis.bracket.label})!`
+        : `Decklist analyzed (${daUiState.analysis.totalCards} cards · ${daUiState.analysis.bracket.label})!`
+    ));
   } catch (err) {
     daUiState.loading = false;
     daUiState.error = tr('Não foi possível consultar o Scryfall agora. Verifique sua conexão.', 'Could not reach Scryfall right now. Check your connection.');
@@ -117,8 +126,21 @@ export function handleCoachClick(e, { render, scrollToSection }) {
     return true;
   }
 
-  if (e.target.closest('#btn-analyze-decklist')) {
+  if (e.target.closest('#btn-analyze-decklist') || e.target.closest('[data-da-reanalyze]')) {
     chRunDecklistAnalysis(render);
+    return true;
+  }
+
+  const coachAnalyzeDeckBtn = e.target.closest('[data-coach-analyze-deck]');
+  if (coachAnalyzeDeckBtn) {
+    const dk = coachAnalyzeDeckBtn.dataset.coachAnalyzeDeck || '';
+    if (dk) {
+      daUiState.selectedDeckKey = dk;
+      const saved = getSavedDecklistText(dk);
+      if (saved) daUiState.rawText = saved;
+    }
+    state.coachSection = 'decklist';
+    render();
     return true;
   }
 
@@ -132,6 +154,9 @@ export function handleCoachClick(e, { render, scrollToSection }) {
         deckMatchStats: chGetLinkedDeckStats(),
         notFound: daUiState.analysis.notFound
       });
+      if (daUiState.selectedDeckKey) {
+        saveDeckAnalysisToMeta(daUiState.selectedDeckKey, daUiState.analysis);
+      }
     }
     render();
     return true;

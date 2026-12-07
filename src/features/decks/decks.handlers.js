@@ -1,5 +1,6 @@
 import { state } from '../../core/state/store.js';
 import { tr } from '../../core/i18n/i18n.service.js';
+import { getFilteredMatches } from '../../core/data/matches.repository.js';
 import { MANA_ORDER } from '../../shared/constants/mana-identity.data.js';
 import {
   favoriteDecks,
@@ -16,8 +17,78 @@ import {
   deckDisplayName,
   pruneDeckMetaEntry
 } from '../../shared/utils/deck-style.service.js';
+import { calcStats, calcTurnStats } from '../../shared/utils/stats.utils.js';
+import {
+  daUiState,
+  getSavedDecklistText,
+  saveDecklistText,
+  saveDeckAnalysisToMeta,
+  clearSavedDeckAnalysis,
+  parseDecklistText,
+  fetchDeckCardsFromScryfall,
+  analyzeResolvedDeck
+} from '../../shared/utils/deck-analyzer.service.js';
 import { todayIso, sanitizeDeckUrl } from '../../shared/utils/formatters.js';
 import { showToast } from '../../shared/components/toast.js';
+
+async function runDeckXrayAnalysis(deckKey, render) {
+  const cleanKey = String(deckKey || '').trim();
+  if (!cleanKey) return;
+  const rawText = document.getElementById('deck-xray-decklist-input')?.value ?? state.deckXrayDecklistDraft ?? '';
+  state.deckXrayDecklistDraft = rawText;
+
+  const entries = parseDecklistText(rawText);
+  if (!entries.length) {
+    state.deckXrayError = tr('Cole uma decklist válida (ex.: "1 Sol Ring") antes de analisar.', 'Paste a valid decklist (e.g. "1 Sol Ring") before analyzing.');
+    render();
+    return;
+  }
+
+  state.deckXrayAnalyzing = true;
+  state.deckXrayError = '';
+  render();
+
+  try {
+    const { cards, notFound } = await fetchDeckCardsFromScryfall(entries);
+    if (!cards.length) {
+      state.deckXrayAnalyzing = false;
+      state.deckXrayError = tr('Nenhuma carta encontrada no Scryfall. Verifique o formato da lista.', 'No cards matched on Scryfall. Check your decklist format.');
+      render();
+      return;
+    }
+
+    const dm = getFilteredMatches().filter(m => m.deck === cleanKey);
+    const st = calcStats(dm);
+    const p4 = calcStats(dm.filter(m => m.pod >= 4));
+    const ts = calcTurnStats(dm);
+    const deckMatchStats = dm.length
+      ? { games: st.total, wr: st.wr, p4, avgWinTurns: ts.winAvg }
+      : null;
+
+    const analysis = analyzeResolvedDeck(cards, { deckMatchStats, notFound });
+    saveDecklistText(cleanKey, rawText);
+    saveDeckAnalysisToMeta(cleanKey, analysis);
+
+    if (daUiState.selectedDeckKey === cleanKey) {
+      daUiState.rawText = rawText;
+      daUiState.analysis = analysis;
+      daUiState.goldfish = null;
+    }
+
+    state.deckXrayAnalyzing = false;
+    state.showDeckXrayAnalyzer = false;
+    state.deckXrayError = '';
+    render();
+    showToast(tr(
+      `Deck analisado e salvo (${analysis.totalCards} cartas · ${analysis.bracket.label} · Poder ${analysis.power.overall.toFixed(1)}/10)!`,
+      `Deck analyzed & saved (${analysis.totalCards} cards · ${analysis.bracket.label} · Power ${analysis.power.overall.toFixed(1)}/10)!`
+    ));
+  } catch (_) {
+    state.deckXrayAnalyzing = false;
+    state.deckXrayError = tr('Não foi possível consultar o Scryfall agora. Verifique sua conexão.', 'Could not reach Scryfall right now. Check your connection.');
+    render();
+  }
+}
 
 function blankNewDeckDraft() {
   return { name: '', cmd1: '', cmd2: '', partner: false, colors: [], colorsTouched: false, url: '', borrowed: false };
@@ -217,11 +288,66 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckMetaEditor = false;
     state.showDeckCmdEditor = false;
     state.showDeckRenameEditor = false;
+    state.showDeckXrayAnalyzer = false;
+    state.deckXrayError = '';
     state.cmdDraft = null;
     state.deckMinGames = 0;
     state.tab = 'decks';
     render();
     scrollToSection('deck-xray');
+    return true;
+  }
+
+  // Clickable 4-pillar power score breakdown toggle (shared between Deck X-Ray & Coach)
+  const dpPillarBtn = e.target.closest('[data-dp-toggle-pillar]');
+  if (dpPillarBtn) {
+    const key = dpPillarBtn.dataset.dpTogglePillar || '';
+    state.expandedPowerPillar = (state.expandedPowerPillar === key) ? '' : key;
+    render();
+    return true;
+  }
+
+  const toggleXrayAnalyzerBtn = e.target.closest('[data-deck-toggle-analyzer]');
+  if (toggleXrayAnalyzerBtn) {
+    const dk = toggleXrayAnalyzerBtn.dataset.deckToggleAnalyzer || state.selectedDeck || '';
+    state.showDeckXrayAnalyzer = !state.showDeckXrayAnalyzer;
+    state.deckXrayError = '';
+    if (state.showDeckXrayAnalyzer && dk) {
+      state.deckXrayDecklistDraft = getSavedDecklistText(dk) || '';
+    }
+    render();
+    return true;
+  }
+
+  const runXrayBtn = e.target.closest('#btn-deck-xray-run-analysis');
+  if (runXrayBtn) {
+    const dk = runXrayBtn.dataset.deckKey || state.selectedDeck || '';
+    runDeckXrayAnalysis(dk, render);
+    return true;
+  }
+
+  const clearAnalysisBtn = e.target.closest('[data-deck-clear-analysis]');
+  if (clearAnalysisBtn) {
+    const dk = clearAnalysisBtn.dataset.deckClearAnalysis;
+    if (dk && clearSavedDeckAnalysis(dk)) {
+      state.showDeckXrayAnalyzer = false;
+      render();
+      showToast(tr('Análise da decklist removida deste deck.', 'Decklist analysis removed from this deck.'));
+    }
+    return true;
+  }
+
+  const openCoachAnalyzerBtn = e.target.closest('[data-deck-open-coach-analyzer]');
+  if (openCoachAnalyzerBtn) {
+    const dk = openCoachAnalyzerBtn.dataset.deckOpenCoachAnalyzer || '';
+    if (dk) {
+      daUiState.selectedDeckKey = dk;
+      const savedTxt = getSavedDecklistText(dk);
+      if (savedTxt) daUiState.rawText = savedTxt;
+      state.tab = 'coach';
+      state.coachSection = 'decklist';
+      render();
+    }
     return true;
   }
 
@@ -398,6 +524,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckMetaEditor = false;
     state.showDeckCmdEditor = false;
     state.showDeckRenameEditor = false;
+    state.showDeckXrayAnalyzer = false;
+    state.deckXrayError = '';
     state.cmdDraft = null;
     render();
     scrollToSection('deck-xray');
@@ -415,6 +543,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 
 export function handleDecksInput(e, { render }) {
   if (e.target.id === 'deck-search') { state.deckSearch = e.target.value; render('deck-search'); return true; }
+  if (e.target.id === 'deck-xray-decklist-input') { state.deckXrayDecklistDraft = e.target.value; return true; }
   if (e.target.id === 'deck-cmd-1') { if (state.cmdDraft) state.cmdDraft.cmd1 = e.target.value; return true; }
   if (e.target.id === 'deck-cmd-2') { if (state.cmdDraft) state.cmdDraft.cmd2 = e.target.value; return true; }
   if (e.target.id === 'new-deck-name' && state.newDeckDraft) {
