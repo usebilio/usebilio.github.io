@@ -19,7 +19,9 @@ export const STORAGE_KEYS = Object.freeze({
   DECK_META: 'cmt_deck_meta_v1',
   REGISTERED_DECKS: 'cmt_registered_decks_v1',
   LIFE_COUNTER: 'cmt_life_counter_v1',
-  FRIENDS_PREFS: 'cmt_friends_prefs_v1'
+  FRIENDS_PREFS: 'cmt_friends_prefs_v1',
+  SOUND_ENABLED: 'cmt_sound_enabled_v1',
+  DECKLISTS: 'cmt_decklists_v1'
 });
 
 const mutationListeners = new Set();
@@ -30,7 +32,7 @@ export function onStorageMutated(fn) {
 }
 
 function notifyMutation(key) {
-  if (key === STORAGE_KEYS.HUB_META || key === STORAGE_KEYS.LIFE_COUNTER) return;
+  if (key === STORAGE_KEYS.HUB_META || key === STORAGE_KEYS.LIFE_COUNTER || key === STORAGE_KEYS.SOUND_ENABLED || key === STORAGE_KEYS.DECKLISTS) return;
   mutationListeners.forEach(fn => {
     try { fn(key); } catch (_) {}
   });

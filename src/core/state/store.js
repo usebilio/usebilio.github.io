@@ -106,6 +106,10 @@ export const state = {
   histOrder: 'desc',
   editingMatchId: null,
   confirmDeleteMatchId: null,
+  // Coach tab controls (Admin/Pro gated)
+  coachSection: 'all', // 'all' | 'archetypes' | 'pods' | 'timing' | 'matchups'
+  coachShowEditor: false,
+  coachSelectedArch: 'all',
   // Report tab form state
   report: {
     date: todayIsoLocal(),

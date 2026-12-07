@@ -3,8 +3,10 @@ import { MTG_FORMAT_GROUPS, MTG_FORMATS } from '../../core/formats/formats.confi
 import { MTG_THEMES, getThemeDef } from '../../core/theme/themes.config.js';
 import { isEn, tr, monthName } from '../../core/i18n/i18n.service.js';
 import { getMatches, getFormatMatches, rebuildMatches } from '../../core/data/matches.repository.js';
+import { canAccessProFeatures } from '../../core/cloud/firebase.service.js';
 import { renderManaIdentityHtml } from './mana-identity.view.js';
 import { esc } from '../utils/formatters.js';
+import { isSoundEnabled, toggleSoundEnabled } from '../utils/sound.service.js';
 import { showToast } from './toast.js';
 
 function positionHeaderDropdown(dropEl, anchorBtn) {
@@ -114,6 +116,13 @@ export function syncHeaderAndI18n() {
   setText('nav-lbl-decks', 'Decks');
   setText('nav-lbl-opponents', tr('Oponentes', 'Opponents'));
   setText('nav-lbl-performance', 'Performance');
+  setText('nav-lbl-coach', 'Coach');
+  const coachNavBtn = document.getElementById('nav-btn-coach');
+  if (coachNavBtn) {
+    const allowed = canAccessProFeatures();
+    coachNavBtn.classList.toggle('hidden', !allowed);
+    if (!allowed && state.tab === 'coach') state.tab = 'overview';
+  }
   setText('nav-lbl-history', tr('Histórico', 'History'));
   setText('nav-lbl-life', tr('Vida', 'Life'));
   setText('nav-lbl-report', tr('Reportar', 'Report'));
@@ -150,6 +159,18 @@ export function syncHeaderAndI18n() {
   if (addBtn) {
     addBtn.setAttribute('data-tip', tr('Reportar nova partida', 'Report new match'));
     addBtn.setAttribute('aria-label', tr('Reportar nova partida', 'Report new match'));
+  }
+
+  const sndBtn = document.getElementById('btn-sound-toggle');
+  if (sndBtn) {
+    const on = isSoundEnabled();
+    sndBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    sndBtn.setAttribute('data-tip', on
+      ? tr('Som de teclado mecânico: Ligado (clique para desligar)', 'Mechanical keyboard sound: On (click to mute)')
+      : tr('Som de teclado mecânico: Desligado (clique para ativar)', 'Mechanical keyboard sound: Off (click to enable)'));
+    sndBtn.innerHTML = on
+      ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
+      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
   }
 
   const themeBtn = document.getElementById('btn-theme-menu');
@@ -256,6 +277,15 @@ function commitPlayerName(rawVal, { render }) {
 }
 
 export function handleHeaderClick(e, { render, onDataChange }) {
+  if (e.target.closest('#btn-sound-toggle')) {
+    const on = toggleSoundEnabled();
+    syncHeaderAndI18n();
+    showToast(on
+      ? tr('Som de teclado mecânico ativado!', 'Mechanical keyboard sound enabled!')
+      : tr('Som de teclado mecânico desligado.', 'Mechanical keyboard sound muted.'));
+    return true;
+  }
+
   // Player name inline editor (header & welcome card)
   if (e.target.closest('#btn-edit-player-name')) {
     state.editingPlayerName = true;

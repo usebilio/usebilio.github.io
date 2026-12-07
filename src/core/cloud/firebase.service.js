@@ -2,7 +2,7 @@ import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase.config.js';
 import { onStorageMutated } from '../storage/storage.service.js';
 import { buildBackupPayload, importBackupJsonText } from '../storage/backup.service.js';
 import { state, savePlayerName } from '../state/store.js';
-import { getAllMatches, isDemoMode, replaceAllMatches } from '../data/matches.repository.js';
+import { getAllMatches, hasPersonalSeed, isDemoMode, replaceAllMatches } from '../data/matches.repository.js';
 
 const FIREBASE_SDK_VERSION = '10.14.1';
 const FIREBASE_CDN_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
@@ -26,6 +26,7 @@ export const cloudState = {
   ready: false,
   user: null, // { uid, displayName, email, photoURL }
   isAdmin: false,
+  isPro: false,
   feedbackItems: [],
   feedbackLoading: false,
   feedbackError: '',
@@ -40,6 +41,10 @@ function notifyUi() {
 
 export function notifyCloudUi() {
   notifyUi();
+}
+
+export function canAccessProFeatures() {
+  return Boolean(cloudState.isAdmin || cloudState.isPro || (!cloudState.supportedEnv && hasPersonalSeed()));
 }
 
 export function getCloudRuntime() {
@@ -241,6 +246,7 @@ function clearAdminFeedbackState() {
     unsubFeedback = null;
   }
   cloudState.isAdmin = false;
+  cloudState.isPro = false;
   cloudState.feedbackItems = [];
   cloudState.feedbackLoading = false;
   cloudState.feedbackError = '';
@@ -251,11 +257,18 @@ async function checkAdminAndSubscribeFeedback(uid) {
   if (!uid || !fbDb) return;
   try {
     const { fsMod } = await loadFirebaseSdk();
-    const adminSnap = await fsMod.getDoc(fsMod.doc(fbDb, 'admins', uid));
-    if (!adminSnap.exists()) {
+    const [adminSnap, proSnap] = await Promise.all([
+      fsMod.getDoc(fsMod.doc(fbDb, 'admins', uid)).catch(() => null),
+      fsMod.getDoc(fsMod.doc(fbDb, 'proUsers', uid)).catch(() => null)
+    ]);
+    const isAdmin = Boolean(adminSnap && adminSnap.exists());
+    const isPro = Boolean(isAdmin || (proSnap && proSnap.exists()));
+    cloudState.isAdmin = isAdmin;
+    cloudState.isPro = isPro;
+    if (isPro) notifyUi();
+    if (!isAdmin) {
       return;
     }
-    cloudState.isAdmin = true;
     cloudState.feedbackLoading = true;
     cloudState.feedbackError = '';
     notifyUi();

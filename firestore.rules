@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Cloud Firestore Security Rules — Bilio (v2.7.1)
+// Cloud Firestore Security Rules — Bilio (v2.8.0)
 // ===============================================================
 // Paste these rules in Firebase Console -> Firestore Database -> Rules -> Publish.
 //
@@ -20,35 +20,41 @@ rules_version = '2';
 //      Firebase Console / Admin SDK). A signed-in user may ONLY `get` their own
 //      `admins/{uid}` document to unlock the in-app Admin Feedback Inbox UI;
 //      listing and all client writes are strictly denied.
-//   4. `feedback/{feedbackId}`: Hardened dropbox for bug reports and suggestions
+//   4. `proUsers/{proUid}`: Server-managed Pro subscriber/beta allowlist
+//      (created strictly via Firebase Console / Admin SDK / payment webhook).
+//      A signed-in user may ONLY `get` their own `proUsers/{uid}` document to
+//      unlock Pro UI features (e.g., Bilio Coach), and verified admins
+//      (`isAdmin()`) may `get` a specific document for verification. Listing
+//      and all client writes (`create`, `update`, `delete`) are strictly denied.
+//   5. `feedback/{feedbackId}`: Hardened dropbox for bug reports and suggestions
 //      from signed-in users and unauthenticated guests. Non-admin clients can
 //      ONLY create validated feedback documents. Verified admins (`isAdmin()`)
 //      can read, triage (`status` / `resolvedAt` only), and delete feedback
 //      documents from the in-app Admin Feedback Inbox.
-//   5. `publicProfiles/{uid}`: Non-PII public profile (displayName, photoURL,
+//   6. `publicProfiles/{uid}`: Non-PII public profile (displayName, photoURL,
 //      friendCode, optional deck list). Any signed-in user may `get` a specific
 //      profile; `list` is strictly denied to prevent user enumeration; only the
 //      owner may create, update (schema-validated), or delete their profile.
-//   6. `friendCodes/{code}`: Immutable friend-code lookup table mapping code ->
+//   7. `friendCodes/{code}`: Immutable friend-code lookup table mapping code ->
 //      uid. Signed-in users may `get` a specific code; `list` and `update` are
 //      strictly denied; only the signed-in owner may create an unclaimed code
 //      or delete their own code.
-//   7. `friendships/{pairId}`: Deterministic pair documents (`minUid_maxUid`).
+//   8. `friendships/{pairId}`: Deterministic pair documents (`minUid_maxUid`).
 //      Only the two participants may read or delete (cancel/decline/unfriend).
 //      Requester creates `status == 'pending'`; ONLY the recipient may accept
 //      (`pending` -> `accepted`) with immutable fields strictly locked.
-//   8. `matchInvites/{inviteId}`: Independent-copy match share & update invites
+//   9. `matchInvites/{inviteId}`: Independent-copy match share & update invites
 //      (Option A). Only sender (`fromUid`) or recipient (`toUid`) may read or
 //      delete. Creation requires a verified `'accepted'` friendship document.
 //      ONLY the recipient may transition `pending` -> `accepted` | `declined`,
 //      with all payload and metadata fields strictly immutable.
-//   9. `userMetrics/{uid}`: Lightweight per-user aggregate usage summary (zero
+//  10. `userMetrics/{uid}`: Lightweight per-user aggregate usage summary (zero
 //      personal notes, zero opponent names, zero emails). Only the owner may
 //      create, schema-validated update, or delete their own document. Verified
 //      admins (`isAdmin()`) have STRICTLY READ-ONLY (`get` and `list`) access
 //      to quantify community usage; admins cannot write or delete other users'
 //      metrics.
-//  10. All other paths are denied by default.
+//  11. All other paths are denied by default.
 //
 // ===============================================================
 // Assumed Data Model
@@ -69,6 +75,14 @@ rules_version = '2';
 // Access: `get` allowed for self (`isOwner(adminUid)`) only; list & all writes denied
 // Fields:
 //   - Managed exclusively via Firebase Console / Admin SDK (document existence grants admin role)
+//
+// Collection: proUsers
+// Document ID: {proUid} (Firebase Auth UID of a Pro subscriber / beta allowlisted user)
+// Access: `get` allowed for self (`isOwner(proUid)`) or verified admins (`isAdmin()`);
+//         `list` & all client writes (`create`, `update`, `delete`) strictly denied
+// Fields:
+//   - Managed exclusively via Firebase Console / Admin SDK / payment webhook
+//     (document existence grants Pro feature access such as Bilio Coach)
 //
 // Collection: feedback
 // Document ID: auto-generated ({feedbackId})
@@ -465,6 +479,12 @@ service cloud.firestore {
     // Server-managed admin allowlist (docs created strictly via Firebase Console / Admin SDK)
     match /admins/{adminUid} {
       allow get: if isOwner(adminUid);
+      allow list, create, update, delete: if false;
+    }
+
+    // Server-managed Pro allowlist (docs created strictly via Firebase Console / Admin SDK / payment webhook)
+    match /proUsers/{proUid} {
+      allow get: if isOwner(proUid) || isAdmin();
       allow list, create, update, delete: if false;
     }
 

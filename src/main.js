@@ -8,6 +8,7 @@ import { initMetricsCloud } from './core/cloud/metrics.cloud.js';
 import { getMatches, getFilteredMatches, isDemoMode, rebuildMatches } from './core/data/matches.repository.js';
 import { renderActiveTab } from './core/router/tabs.registry.js';
 import { initTooltipSystem, normalizeNativeTitles } from './shared/components/tooltip.js';
+import { initSoundSystem } from './shared/utils/sound.service.js';
 import { initTableScrollbars } from './shared/components/hscroll-table.js';
 import { syncHeaderAndI18n, handleHeaderClick, handleHeaderKeydown, repositionOpenHeaderDropdowns } from './shared/components/header.view.js';
 import { initFilterSelects, syncFilterControls, bindFilterInputs, handleFilterClick } from './shared/components/filters-bar.view.js';
@@ -23,6 +24,7 @@ import { renderKPIs } from './features/overview/overview.view.js';
 import { handleOverviewClick } from './features/overview/overview.handlers.js';
 import { handleDecksClick, handleDecksInput, handleDecksChange } from './features/decks/decks.handlers.js';
 import { handleOpponentsClick, handleOpponentsInput } from './features/opponents/opponents.handlers.js';
+import { handleCoachClick, handleCoachInput, handleCoachChange } from './features/coach/coach.handlers.js';
 import { handleHistoryClick, handleHistoryInput } from './features/history/history.handlers.js';
 import {
   handleLifeCounterClick,
@@ -165,6 +167,7 @@ function onFinishLifeToReport(draft) {
 const ctx = { render, onDataChange, scrollToSection, onFinishLifeToReport, onExitLifeCounter };
 
 applyTheme(state.theme);
+initSoundSystem();
 initAutoFileSync();
 initCloudSync(ctx);
 initFriendsCloud();
@@ -206,6 +209,7 @@ document.addEventListener('click', e => {
   if (handleOverviewClick(e, ctx)) return;
   if (handleDecksClick(e, ctx)) return;
   if (handleOpponentsClick(e, ctx)) return;
+  if (handleCoachClick(e, ctx)) return;
   if (handleHistoryClick(e, ctx)) return;
   if (handleLifeCounterClick(e, ctx)) return;
   handleReportClick(e, ctx);
@@ -219,6 +223,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'quick-search') { state.quickSearch = e.target.value; render('quick-search'); return; }
   if (handleDecksInput(e, ctx)) return;
   if (handleOpponentsInput(e, ctx)) return;
+  if (handleCoachInput(e)) return;
   if (handleHistoryInput(e, ctx)) return;
   handleReportInput(e);
 });
@@ -227,6 +232,7 @@ document.addEventListener('change', e => {
   if (handleFeedbackChange(e)) return;
   if (handleDataHubChange(e, ctx)) return;
   if (handleDecksChange(e, ctx)) return;
+  if (handleCoachChange(e, ctx)) return;
   if (handleLifeCounterChange(e, ctx)) return;
   handleReportChange(e, ctx);
 });
