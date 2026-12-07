@@ -266,8 +266,8 @@ function lcRenderPlayerSheet(lc) {
   const cmdRows = opponents.concat([player]);
 
   return `
-    <div id="lc-player-sheet-backdrop" class="absolute inset-0 z-[90] bg-[#241610]/70 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div class="nb-card w-full max-w-md max-h-[90dvh] overflow-y-auto scroll-thin p-4 sm:p-5 space-y-4">
+    <div id="lc-player-sheet-backdrop" data-scroll-key="lc-sheet-bg-${esc(player.id)}" class="absolute inset-0 z-[90] bg-[#241610]/70 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div id="lc-player-sheet-card" data-scroll-key="lc-sheet-${esc(player.id)}" class="nb-card w-full max-w-md max-h-[90dvh] overflow-y-auto scroll-thin p-4 sm:p-5 space-y-4">
         <div class="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-[#4E3626]">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-4 h-4 rounded-full border-2 border-[#4E3626] shrink-0" style="background:${accent.dot}"></span>
@@ -853,8 +853,8 @@ function lcRenderCenterHubModal(lc) {
   }
 
   return `
-    <div id="lc-hub-backdrop" class="absolute inset-0 z-[85] bg-[#241610]/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div class="nb-card w-full max-w-md max-h-[92dvh] overflow-y-auto scroll-thin p-4 sm:p-5 space-y-4">
+    <div id="lc-hub-backdrop" data-scroll-key="lc-hub-bg-${esc(view)}" class="absolute inset-0 z-[85] bg-[#241610]/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div id="lc-hub-card" data-scroll-key="lc-hub-${esc(view)}" class="nb-card w-full max-w-md max-h-[92dvh] overflow-y-auto scroll-thin p-4 sm:p-5 space-y-4">
         <div class="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-[#4E3626]">
           <button type="button" id="btn-lc-exit-app" class="nb-btn nb-btn-yellow px-2.5 py-1 text-xs inline-flex items-center gap-1">
             ${lcIcon('arrowLeft', 13)}

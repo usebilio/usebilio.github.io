@@ -112,7 +112,25 @@ function render(preserveFocusId = null) {
   syncLifeCounterTimers(state.tab === 'life', render);
 
   const root = document.getElementById('view-root');
-  if (root) root.innerHTML = renderActiveTab(state.tab, filtered);
+  const savedScrolls = new Map();
+  if (root) {
+    root.querySelectorAll('[data-scroll-key]').forEach(el => {
+      const key = el.dataset.scrollKey;
+      if (key && (el.scrollTop > 0 || el.scrollLeft > 0)) {
+        savedScrolls.set(key, { top: el.scrollTop, left: el.scrollLeft });
+      }
+    });
+    root.innerHTML = renderActiveTab(state.tab, filtered);
+    if (savedScrolls.size > 0) {
+      root.querySelectorAll('[data-scroll-key]').forEach(el => {
+        const pos = savedScrolls.get(el.dataset.scrollKey);
+        if (pos) {
+          el.scrollTop = pos.top;
+          el.scrollLeft = pos.left;
+        }
+      });
+    }
+  }
   renderDataHubModal();
   renderFeedbackModal();
   renderRecapModal();
