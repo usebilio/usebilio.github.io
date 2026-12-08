@@ -1,6 +1,10 @@
 import { tr } from '../../services/i18n.service.js';
+import { MANA_ORDER } from '../constants/mana-identity.data.js';
 import { classifyCardRoles } from './card-classifier.js';
 import { getDeckCardCategories } from '../../services/decklist-storage.service.js';
+
+const PRODUCED_MANA_ORDER = [...MANA_ORDER, 'C'];
+const RARITY_ALIASES = { c: 'common', u: 'uncommon', r: 'rare', m: 'mythic', s: 'special', b: 'bonus' };
 
 function daScryfallTypeGroupKey(card) {
   if (card.isCommander) return 'commander';
@@ -16,6 +20,22 @@ function daScryfallTypeGroupKey(card) {
   return 'other';
 }
 
+export function getCardTypeFilterKeys(card) {
+  const keys = [];
+  if (card.isCommander) keys.push('commander');
+  const tl = `${String(card.typeLine || '')} ${String(card.backTypeLine || '')}`.toLowerCase();
+  if (/\bcreature\b/.test(tl)) keys.push('creature');
+  if (/\bplaneswalker\b/.test(tl)) keys.push('planeswalker');
+  if (/\binstant\b/.test(tl)) keys.push('instant');
+  if (/\bsorcery\b/.test(tl)) keys.push('sorcery');
+  if (/\bartifact\b/.test(tl)) keys.push('artifact');
+  if (/\benchantment\b/.test(tl)) keys.push('enchantment');
+  if (/\bbattle\b/.test(tl)) keys.push('battle');
+  if (/\bland\b/.test(tl)) keys.push('land');
+  if (!keys.length) keys.push('other');
+  return keys;
+}
+
 function daPrimaryRoleGroupKey(card) {
   if (card.isCommander) return 'commander';
   const m = card.meta || classifyCardRoles(card);
@@ -28,14 +48,341 @@ function daPrimaryRoleGroupKey(card) {
   return 'theme';
 }
 
-export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', search = '' } = {}) {
-  const q = String(search || '').trim().toLowerCase();
-  const filtered = (Array.isArray(cards) ? cards : []).filter(c => {
-    if (!q) return true;
-    return String(c.name || '').toLowerCase().includes(q)
-      || String(c.typeLine || '').toLowerCase().includes(q)
-      || String(c.oracleText || '').toLowerCase().includes(q);
+export function getCardRoleFilterKeys(card) {
+  const m = card.meta || classifyCardRoles(card);
+  const keys = [];
+  if (m.isLand || m.isMdfcLand) keys.push('land');
+  if (m.roles.includes('ramp')) keys.push('ramp');
+  if (m.roles.includes('draw')) keys.push('draw');
+  if (m.roles.includes('interaction')) keys.push('interaction');
+  if (m.isBoardWipe) keys.push('wipe');
+  if (m.roles.includes('tutor')) keys.push('tutor');
+  if (m.isFinisher) keys.push('finisher');
+  if (m.isFreeInteraction) keys.push('free');
+  if (m.isGameChanger) keys.push('gamechanger');
+  if (!m.isLand && !m.roles.includes('ramp') && !m.roles.includes('draw') && !m.roles.includes('interaction') && !m.roles.includes('tutor') && !m.isFinisher) {
+    keys.push('theme');
+  }
+  return keys;
+}
+
+export function getCardCmcBucket(card) {
+  const n = Math.max(0, Math.floor(Number(card.cmc) || 0));
+  return n >= 6 ? '6+' : String(n);
+}
+
+export function getCardColorFilterKeys(card) {
+  const ci = Array.isArray(card.colorIdentity) ? card.colorIdentity.filter(c => MANA_ORDER.includes(c)) : [];
+  return ci.length ? ci : ['C'];
+}
+
+export function getCardProducedManaKeys(card) {
+  const raw = Array.isArray(card.producedMana) ? card.producedMana : [];
+  const out = [];
+  for (const sym of raw) {
+    const up = String(sym || '').toUpperCase();
+    if (PRODUCED_MANA_ORDER.includes(up) && !out.includes(up)) out.push(up);
+  }
+  return out;
+}
+
+export function getCardRarityKey(card) {
+  const r = String(card.rarity || '').toLowerCase().trim();
+  return ['common', 'uncommon', 'rare', 'mythic'].includes(r) ? r : '';
+}
+
+export function getCardSubtypes(card) {
+  const lines = [String(card.typeLine || ''), String(card.backTypeLine || '')];
+  const seen = new Set();
+  for (const line of lines) {
+    if (!line) continue;
+    for (const face of line.split('//')) {
+      const parts = face.split(/—|--/);
+      if (parts.length < 2) continue;
+      const right = parts.slice(1).join(' ').trim();
+      for (const word of right.split(/\s+/)) {
+        const clean = word.replace(/[^A-Za-zÀ-ÿ'-]/g, '').trim();
+        if (clean.length >= 2) seen.add(clean);
+      }
+    }
+  }
+  return Array.from(seen);
+}
+
+export function getCardKeywords(card) {
+  const raw = Array.isArray(card.keywords) ? card.keywords : [];
+  const seen = new Set();
+  for (const kw of raw) {
+    const clean = String(kw || '').trim();
+    if (clean) seen.add(clean);
+  }
+  return Array.from(seen);
+}
+
+export function countActiveDecklistFilters(filters) {
+  if (!filters) return 0;
+  return (filters.types?.length || 0)
+    + (filters.roles?.length || 0)
+    + (filters.cmc?.length || 0)
+    + (filters.colors?.length || 0)
+    + (filters.producedMana?.length || 0)
+    + (filters.rarities?.length || 0)
+    + (filters.subtypes?.length || 0)
+    + (filters.keywords?.length || 0)
+    + (filters.customCats?.length || 0);
+}
+
+export function getDecklistFilterSpecs() {
+  return {
+    types: [
+      ['commander', tr('Comandante', 'Commander')],
+      ['creature', tr('Criaturas', 'Creatures')],
+      ['planeswalker', 'Planeswalkers'],
+      ['instant', tr('Instantâneas', 'Instants')],
+      ['sorcery', tr('Feitiços', 'Sorceries')],
+      ['artifact', tr('Artefatos', 'Artifacts')],
+      ['enchantment', tr('Encantamentos', 'Enchantments')],
+      ['battle', tr('Batalhas', 'Battles')],
+      ['land', tr('Terrenos', 'Lands')],
+      ['other', tr('Outros', 'Other')]
+    ],
+    roles: [
+      ['ramp', tr('Ramp', 'Ramp')],
+      ['draw', tr('Card Draw', 'Card Draw')],
+      ['interaction', tr('Interação', 'Interaction')],
+      ['wipe', tr('Remoção Global', 'Board Wipe')],
+      ['tutor', tr('Tutores', 'Tutors')],
+      ['finisher', tr('Finalizadores', 'Finishers')],
+      ['free', tr('Interação Grátis', 'Free Spells')],
+      ['gamechanger', 'Game Changers'],
+      ['theme', tr('Sinergia & Tema', 'Theme & Synergy')],
+      ['land', tr('Terrenos / MDFC', 'Lands / MDFC')]
+    ],
+    cmc: [
+      ['0', 'MV 0'],
+      ['1', 'MV 1'],
+      ['2', 'MV 2'],
+      ['3', 'MV 3'],
+      ['4', 'MV 4'],
+      ['5', 'MV 5'],
+      ['6+', 'MV 6+']
+    ],
+    colors: [
+      ['W', tr('Branco', 'White')],
+      ['U', tr('Azul', 'Blue')],
+      ['B', tr('Preto', 'Black')],
+      ['R', tr('Vermelho', 'Red')],
+      ['G', tr('Verde', 'Green')],
+      ['C', tr('Incolor', 'Colorless')]
+    ],
+    rarities: [
+      ['common', tr('Comum', 'Common')],
+      ['uncommon', tr('Incomum', 'Uncommon')],
+      ['rare', tr('Rara', 'Rare')],
+      ['mythic', tr('Mítica', 'Mythic')]
+    ]
+  };
+}
+
+function buildTopDynamicFacets(countMap, selectedList = [], maxItems = 14) {
+  const selectedSet = new Set(selectedList || []);
+  const entries = Array.from(countMap.entries())
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label));
+
+  const repeated = entries.filter(x => x.count >= 2 || selectedSet.has(x.key));
+  const picked = (repeated.length >= 4 ? repeated : entries).slice(0, maxItems);
+  for (const sel of selectedSet) {
+    if (!picked.some(p => p.key === sel)) {
+      const found = entries.find(e => e.key === sel);
+      if (found) picked.push(found);
+    }
+  }
+  return picked;
+}
+
+export function buildDecklistFilterFacets(cards, { deckKey = '', filters = null } = {}) {
+  const list = Array.isArray(cards) ? cards : [];
+  const specs = getDecklistFilterSpecs();
+  const { map: catMap, list: customList } = getDeckCardCategories(deckKey);
+
+  const typeCounts = new Map();
+  const roleCounts = new Map();
+  const cmcCounts = new Map();
+  const colorCounts = new Map();
+  const producedCounts = new Map();
+  const rarityCounts = new Map();
+  const subtypeCounts = new Map();
+  const keywordCounts = new Map();
+  const customCounts = new Map();
+
+  const inc = (m, key, qty) => m.set(key, (m.get(key) || 0) + qty);
+
+  for (const c of list) {
+    const qty = Number(c.qty) || 1;
+    for (const tk of getCardTypeFilterKeys(c)) inc(typeCounts, tk, qty);
+    for (const rk of getCardRoleFilterKeys(c)) inc(roleCounts, rk, qty);
+    inc(cmcCounts, getCardCmcBucket(c), qty);
+    for (const ck of getCardColorFilterKeys(c)) inc(colorCounts, ck, qty);
+    for (const pk of getCardProducedManaKeys(c)) inc(producedCounts, pk, qty);
+    const rar = getCardRarityKey(c);
+    if (rar) inc(rarityCounts, rar, qty);
+    for (const st of getCardSubtypes(c)) inc(subtypeCounts, st, qty);
+    for (const kw of getCardKeywords(c)) inc(keywordCounts, kw, qty);
+    if (customList.length) {
+      const cat = catMap[String(c.name || '').toLowerCase()] || '__uncategorized__';
+      inc(customCounts, cat, qty);
+    }
+  }
+
+  const customItems = [];
+  if (customList.length) {
+    for (const cat of customList) {
+      customItems.push({ key: cat, label: cat, count: customCounts.get(cat) || 0 });
+    }
+    const uncat = customCounts.get('__uncategorized__') || 0;
+    if (uncat > 0) {
+      customItems.push({ key: '__uncategorized__', label: tr('Sem categoria', 'Uncategorized'), count: uncat });
+    }
+  }
+
+  return {
+    types: specs.types.map(([key, label]) => ({ key, label, count: typeCounts.get(key) || 0 })).filter(x => x.count > 0),
+    roles: specs.roles.map(([key, label]) => ({ key, label, count: roleCounts.get(key) || 0 })).filter(x => x.count > 0),
+    cmc: specs.cmc.map(([key, label]) => ({ key, label, count: cmcCounts.get(key) || 0 })).filter(x => x.count > 0),
+    colors: specs.colors.map(([key, label]) => ({ key, label, count: colorCounts.get(key) || 0 })).filter(x => x.count > 0),
+    producedMana: specs.colors.map(([key, label]) => ({ key, label, count: producedCounts.get(key) || 0 })).filter(x => x.count > 0),
+    rarities: specs.rarities.map(([key, label]) => ({ key, label, count: rarityCounts.get(key) || 0 })).filter(x => x.count > 0),
+    subtypes: buildTopDynamicFacets(subtypeCounts, filters?.subtypes, 14),
+    keywords: buildTopDynamicFacets(keywordCounts, filters?.keywords, 14),
+    customCats: customItems
+  };
+}
+
+function tokenizeScryfallSearch(raw) {
+  const tokens = [];
+  const re = /(-?[a-z]+(?:<=|>=|<|>|=|:)"[^"]*"|-?[a-z]+(?:<=|>=|<|>|=|:)\S+|-?"[^"]+"|\S+)/gi;
+  let m;
+  while ((m = re.exec(String(raw || ''))) !== null) {
+    tokens.push(m[1]);
+  }
+  return tokens;
+}
+
+function evalScryfallToken(card, rawToken) {
+  const neg = rawToken.startsWith('-') && rawToken.length > 1;
+  const tok = neg ? rawToken.slice(1) : rawToken;
+  const stripQ = s => s.replace(/^"(.*)"$/, '$1').trim().toLowerCase();
+
+  let matched = false;
+  const cmpMatch = tok.match(/^(mv|cmc)(<=|>=|<|>|=|:)(\d+(?:\.\d+)?)$/i);
+  if (cmpMatch) {
+    const op = cmpMatch[2];
+    const num = Number(cmpMatch[3]);
+    const val = Number(card.cmc) || 0;
+    if (op === ':' || op === '=') matched = val === num;
+    else if (op === '<=') matched = val <= num;
+    else if (op === '>=') matched = val >= num;
+    else if (op === '<') matched = val < num;
+    else if (op === '>') matched = val > num;
+    return neg ? !matched : matched;
+  }
+
+  const kvMatch = tok.match(/^([a-z]+):(.+)$/i);
+  if (kvMatch) {
+    const key = kvMatch[1].toLowerCase();
+    const val = stripQ(kvMatch[2]);
+    if (key === 't' || key === 'type') {
+      const tl = `${String(card.typeLine || '')} ${String(card.backTypeLine || '')}`.toLowerCase();
+      matched = tl.includes(val);
+    } else if (key === 'o' || key === 'oracle') {
+      matched = String(card.oracleText || '').toLowerCase().includes(val);
+    } else if (key === 'kw' || key === 'keyword') {
+      matched = getCardKeywords(card).some(k => k.toLowerCase().includes(val));
+    } else if (key === 'r' || key === 'rarity') {
+      const target = RARITY_ALIASES[val] || val;
+      matched = getCardRarityKey(card) === target;
+    } else if (key === 'c' || key === 'ci' || key === 'id' || key === 'color') {
+      const cardCols = getCardColorFilterKeys(card);
+      const want = val.toUpperCase().split('').filter(ch => PRODUCED_MANA_ORDER.includes(ch));
+      matched = want.length ? want.every(ch => cardCols.includes(ch)) : true;
+    } else if (key === 'p' || key === 'produces') {
+      const prod = getCardProducedManaKeys(card);
+      const want = val.toUpperCase().split('').filter(ch => PRODUCED_MANA_ORDER.includes(ch));
+      matched = want.length ? want.every(ch => prod.includes(ch)) : true;
+    } else if (key === 's' || key === 'e' || key === 'set') {
+      matched = String(card.set || '').toLowerCase() === val;
+    } else {
+      const full = stripQ(tok);
+      matched = String(card.name || '').toLowerCase().includes(full)
+        || String(card.oracleText || '').toLowerCase().includes(full);
+    }
+    return neg ? !matched : matched;
+  }
+
+  const q = stripQ(tok);
+  const kwStr = getCardKeywords(card).join(' ').toLowerCase();
+  matched = String(card.name || '').toLowerCase().includes(q)
+    || String(card.typeLine || '').toLowerCase().includes(q)
+    || String(card.backTypeLine || '').toLowerCase().includes(q)
+    || String(card.oracleText || '').toLowerCase().includes(q)
+    || kwStr.includes(q)
+    || String(card.set || '').toLowerCase() === q;
+  return neg ? !matched : matched;
+}
+
+export function filterDeckCards(cards, { deckKey = '', search = '', filters = null } = {}) {
+  const tokens = tokenizeScryfallSearch(search);
+  const f = filters || {};
+  const fTypes = Array.isArray(f.types) ? f.types : [];
+  const fRoles = Array.isArray(f.roles) ? f.roles : [];
+  const fCmc = Array.isArray(f.cmc) ? f.cmc : [];
+  const fColors = Array.isArray(f.colors) ? f.colors : [];
+  const fProduced = Array.isArray(f.producedMana) ? f.producedMana : [];
+  const fRarities = Array.isArray(f.rarities) ? f.rarities : [];
+  const fSubtypes = Array.isArray(f.subtypes) ? f.subtypes : [];
+  const fKeywords = Array.isArray(f.keywords) ? f.keywords : [];
+  const fCats = Array.isArray(f.customCats) ? f.customCats : [];
+  const catMap = fCats.length ? getDeckCardCategories(deckKey).map : null;
+
+  return (Array.isArray(cards) ? cards : []).filter(c => {
+    if (tokens.length && !tokens.every(t => evalScryfallToken(c, t))) return false;
+    if (fTypes.length) {
+      const keys = getCardTypeFilterKeys(c);
+      if (!fTypes.some(t => keys.includes(t))) return false;
+    }
+    if (fRoles.length) {
+      const keys = getCardRoleFilterKeys(c);
+      if (!fRoles.some(r => keys.includes(r))) return false;
+    }
+    if (fCmc.length && !fCmc.includes(getCardCmcBucket(c))) return false;
+    if (fColors.length) {
+      const keys = getCardColorFilterKeys(c);
+      if (!fColors.some(col => keys.includes(col))) return false;
+    }
+    if (fProduced.length) {
+      const keys = getCardProducedManaKeys(c);
+      if (!fProduced.some(p => keys.includes(p))) return false;
+    }
+    if (fRarities.length && !fRarities.includes(getCardRarityKey(c))) return false;
+    if (fSubtypes.length) {
+      const sts = getCardSubtypes(c);
+      if (!fSubtypes.some(st => sts.includes(st))) return false;
+    }
+    if (fKeywords.length) {
+      const kws = getCardKeywords(c);
+      if (!fKeywords.some(kw => kws.includes(kw))) return false;
+    }
+    if (fCats.length && catMap) {
+      const assigned = catMap[String(c.name || '').toLowerCase()] || '__uncategorized__';
+      if (!fCats.includes(assigned)) return false;
+    }
+    return true;
   });
+}
+
+export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', search = '', filters = null } = {}) {
+  const filtered = filterDeckCards(cards, { deckKey, search, filters });
 
   const typeOrder = [
     ['commander', tr('Comandante', 'Commander')],
@@ -110,4 +457,3 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
   ordered.forEach(g => g.cards.sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name)));
   return ordered;
 }
-

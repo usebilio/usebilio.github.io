@@ -33,6 +33,10 @@ export function openRecapModal(scope = '') {
   rcLoadMvpArt();
 }
 
+export function isRecapModalOpen() {
+  return Boolean(rcUiState.open);
+}
+
 export function closeRecapModal() {
   if (!rcUiState.open) return false;
   rcUiState.open = false;

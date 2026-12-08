@@ -2,7 +2,7 @@ import { state } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
 import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories } from '../../../services/decklist-storage.service.js';
-import { groupDeckCardsForDisplay } from '../../../lib/deck-analysis/deck-grouping.js';
+import { groupDeckCardsForDisplay, countActiveDecklistFilters } from '../../../lib/deck-analysis/deck-grouping.js';
 import { esc } from '../../../lib/utils/formatters.js';
 import {
   ddIcon,
@@ -10,6 +10,7 @@ import {
   ddRenderCardPreviewModal,
   ddRenderArtPickerModal
 } from './deck-detail-modals.view.js';
+import { ddRenderDecklistFiltersBar } from './deck-detail-filters.view.js';
 
 export function ddRenderDecklistTab(deckKey) {
   const savedTxt = getSavedDecklistText(deckKey);
@@ -60,7 +61,11 @@ export function ddRenderDecklistTab(deckKey) {
 
   const isLoading = Boolean(cache && cache.loading);
   const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
-  const groups = cards.length ? groupDeckCardsForDisplay(cards, { groupBy, deckKey, search: state.decklistSearch }) : [];
+  const activeFilterCount = countActiveDecklistFilters(state.decklistFilters);
+  const hasAnyFilter = activeFilterCount > 0 || Boolean(String(state.decklistSearch || '').trim());
+  const groups = cards.length
+    ? groupDeckCardsForDisplay(cards, { groupBy, deckKey, search: state.decklistSearch, filters: state.decklistFilters })
+    : [];
   const totalLoaded = cards.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
 
   return `
@@ -97,8 +102,16 @@ export function ddRenderDecklistTab(deckKey) {
 
           <div class="flex items-center gap-1.5 flex-wrap">
             <input id="dl-card-search" type="search" value="${esc(state.decklistSearch || '')}"
-              placeholder="${esc(tr('Filtrar carta...', 'Filter card...'))}"
-              class="px-2.5 py-1.5 text-xs w-40 sm:w-48" />
+              placeholder="${esc(tr('Buscar ou t:vampire mv<=2 o:draw...', 'Search or t:vampire mv<=2 o:draw...'))}"
+              class="px-2.5 py-1.5 text-xs w-48 sm:w-56" />
+            <button type="button" id="btn-dl-toggle-filters"
+              aria-expanded="${state.decklistFiltersOpen ? 'true' : 'false'}"
+              data-tip="${esc(tr('Filtrar cartas por tipo, função, custo de mana, cor ou categoria', 'Filter cards by type, role, mana value, color, or category'))}"
+              class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5 ${(state.decklistFiltersOpen || activeFilterCount > 0) ? 'nb-btn-yellow' : ''}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <span>${esc(tr('Filtros', 'Filters'))}</span>
+              ${activeFilterCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#4E3626] text-[#F1D27A] tabular-nums">${activeFilterCount}</span>` : ''}
+            </button>
             <button type="button" data-deck-toggle-analyzer="${esc(deckKey)}" class="nb-btn px-2.5 py-1.5 text-xs">
               ${esc(state.showDeckXrayAnalyzer ? tr('Fechar editor', 'Close editor') : tr('Editar lista', 'Edit list'))}
             </button>
@@ -109,6 +122,8 @@ export function ddRenderDecklistTab(deckKey) {
             </button>
           </div>
         </div>
+
+        ${ddRenderDecklistFiltersBar(deckKey, cards)}
 
         <!-- Custom Category Creator Bar (visible in Custom mode) -->
         ${groupBy === 'custom' ? `
@@ -273,9 +288,10 @@ export function ddRenderDecklistTab(deckKey) {
           </div>
         `}
       ` : `
-        <div class="nb-card p-6 text-center space-y-2">
-          <div class="text-sm font-black">${esc(tr('Nenhuma carta corresponde à busca', 'No cards match your filter'))}</div>
-          ${state.decklistSearch ? `<button type="button" data-dl-clear-search="1" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">${esc(tr('Limpar busca', 'Clear search'))}</button>` : ''}
+        <div class="nb-card p-6 text-center space-y-2.5">
+          <div class="text-sm font-black">${esc(tr('Nenhuma carta corresponde aos filtros selecionados', 'No cards match your selected filters'))}</div>
+          <p class="text-xs font-semibold text-muted">${esc(tr('Tente remover um critério ou limpar todos os filtros para ver o deck completo.', 'Try removing a criterion or clearing all filters to view the full deck.'))}</p>
+          ${hasAnyFilter ? `<button type="button" data-dl-clear-filters="1" class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs">${esc(tr('Limpar filtros', 'Clear filters'))}</button>` : ''}
         </div>
       `))}
 

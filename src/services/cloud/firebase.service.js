@@ -44,7 +44,7 @@ export function notifyCloudUi() {
 }
 
 export function canAccessProFeatures() {
-  return Boolean(cloudState.isAdmin || cloudState.isPro || (!cloudState.supportedEnv && hasPersonalSeed()));
+  return true;
 }
 
 export function getCloudRuntime() {

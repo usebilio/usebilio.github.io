@@ -12,8 +12,8 @@
   <link rel="icon" type="image/svg+xml" href="./logo.svg" />
   <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png" />
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
-  <link rel="stylesheet" href="./src/styles/tokens.css?v=3.5.2" />
-  <link rel="stylesheet" href="./src/styles/components.css?v=3.5.2" />
+  <link rel="stylesheet" href="./src/styles/tokens.css?v=3.6.1" />
+  <link rel="stylesheet" href="./src/styles/components.css?v=3.6.1" />
 </head>
 <body class="antialiased min-h-screen overflow-x-hidden">
   <!-- Floating Neo-Brutalist Tooltip -->
@@ -105,11 +105,6 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
             <span id="nav-lbl-performance">Performance</span>
           </button>
-          <button id="nav-btn-coach" class="hidden nb-btn px-3 py-2 text-xs inline-flex items-center gap-1.5" data-tab="coach" role="tab" aria-selected="false">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg>
-            <span id="nav-lbl-coach">Coach</span>
-            <span class="px-1 py-0.2 rounded text-[9px] font-black bg-[#4E3626] text-[#F1D27A] leading-none">PRO</span>
-          </button>
           <button class="nb-btn px-3 py-2 text-xs inline-flex items-center gap-1.5" data-tab="history" role="tab" aria-selected="false">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             <span id="nav-lbl-history">Histórico</span>
@@ -123,34 +118,14 @@
             <span id="nav-lbl-report">Reportar</span>
             <span id="pending-tab-badge" class="hidden px-1.5 py-0.2 rounded-md text-xs badge-pop-pink">0</span>
           </button>
-          <button id="btn-friends" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Amigos e Notificações"
-            data-tip="Amigos, Decks compartilhados e Convites de Partida"
-            class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1.5 relative">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          </button>
-          <button id="btn-data-hub" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Perfil & Hub de Dados"
-            data-tip="Perfil, Nuvem Google e Backup (.json)"
+          <button id="btn-data-hub" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Conta, Amigos, Som e Feedback"
+            data-tip="Conta, Amigos, Som, Feedback e Login Google"
             class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1.5 relative">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           </button>
-          <button id="btn-feedback-modal" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Enviar feedback ou reportar problema"
-            data-tip="Enviar feedback ou reportar problema"
-            class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-          </button>
-          <button id="btn-sound-toggle" type="button" aria-pressed="false" aria-label="Som de teclado mecânico"
-            data-tip="Som de teclado mecânico: Desligado (clique para ativar)"
-            class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-          </button>
-          <button id="btn-dark-mode-toggle" type="button" aria-pressed="false" aria-label="Modo escuro"
-            data-tip="Modo escuro: Desligado (clique para ativar)"
-            class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-          </button>
           <div id="theme-menu-wrap" class="relative">
-            <button id="btn-theme-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Tema / Theme"
-              data-tip="Alterar tema de cores (Padrão, Guildas de 2 cores e Combinações de 3 cores)"
+            <button id="btn-theme-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Temas e Modo Noturno"
+              data-tip="Modo Noturno e temas de cores (Guildas, Estilhaços e Clãs)"
               class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
@@ -251,13 +226,21 @@
     <!-- Main View Container -->
     <main id="view-root" class="space-y-5"></main>
 
-    <!-- Legal & Fan Content Footer -->
-    <footer class="pt-6 pb-4 mt-8 border-t border-[#4E3626]/20 text-center space-y-2">
+    <!-- Legal, Gratitude & Fan Content Footer -->
+    <footer class="pt-6 pb-5 mt-8 border-t border-[#4E3626]/20 text-center space-y-3">
       <div>
         <button id="btn-footer-feedback" type="button" class="nb-btn px-3 py-1 text-xs inline-flex items-center gap-1.5">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
           <span id="footer-feedback-lbl">Encontrou um problema ou tem uma sugestão? Enviar feedback</span>
         </button>
+      </div>
+      <div class="nb-subtle max-w-2xl mx-auto px-4 py-3 space-y-1.5">
+        <p id="footer-gratitude-quote" class="text-xs font-black italic tracking-tight">
+          “Isso só é possível pois estou no ombro de gigantes.”
+        </p>
+        <p id="footer-gratitude-body" class="text-xs font-semibold text-muted leading-relaxed">
+          Um agradecimento sincero à incrível biblioteca do <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Scryfall</a>, à <strong>Rebell Lily</strong> — que me inspira a ser um jogador melhor — e a todos os membros da comunidade de Magic que compartilham conhecimento e mantêm esse jogo vivo.
+        </p>
       </div>
       <p id="footer-copyright" class="text-xs font-bold text-muted">
         © 2026 Matheus Camargo · Bilio · Todos os direitos reservados.
@@ -268,6 +251,6 @@
     </footer>
   </div>
 
-  <script type="module" src="./src/app/main.js?v=3.5.2"></script>
+  <script type="module" src="./src/app/main.js?v=3.8.0"></script>
 </body>
 </html>

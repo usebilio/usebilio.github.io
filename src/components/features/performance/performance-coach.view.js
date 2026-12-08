@@ -7,8 +7,7 @@ import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { renderDeckBracketPill } from '../../ui/deck-power-card.view.js';
 import { wrapHScroll } from '../../ui/hscroll-table.js';
 import { renderEmptyState } from '../../ui/empty-state.view.js';
-import { buildCoachReport, getArchetypeLabel } from './coach.service.js';
-import { renderDeckAnalyzerSection } from './deck-analyzer.view.js';
+import { buildCoachReport, getArchetypeLabel } from './performance-coach.service.js';
 
 function chIcon(name, size = 15) {
   const paths = {
@@ -119,13 +118,13 @@ function chRenderFusedPowerSection(report) {
             </div>
             <p class="text-xs font-semibold text-muted max-w-2xl">
               ${esc(tr(
-                'Cole sua primeira decklist (aqui no Coach ou direto no Raio-X de qualquer deck) para calcular Letalidade, Velocidade, Consistência, Interação, Bracket (B1–B5) e cruzar com seu Win Rate real!',
-                'Paste your first decklist (here in Coach or right inside any Deck X-Ray) to compute Lethality, Speed, Consistency, Interaction, Bracket (B1–B5), and cross-check with your real Win Rate!'
+                'Abra qualquer deck na aba Decks e salve sua decklist para calcular Letalidade, Velocidade, Consistência, Interação, Bracket (B1–B5) e cruzar com seu Win Rate real!',
+                'Open any deck in the Decks tab and save its decklist to compute Lethality, Speed, Consistency, Interaction, Bracket (B1–B5), and cross-check with your real Win Rate!'
               ))}
             </p>
           </div>
-          <button type="button" data-coach-sec="decklist" class="nb-btn nb-btn-yellow px-3.5 py-2 text-xs shrink-0">
-            ${esc(tr('+ Analisar 1ª Decklist →', '+ Analyze 1st Decklist →'))}
+          <button type="button" data-goto-tab="decks" class="nb-btn nb-btn-yellow px-3.5 py-2 text-xs shrink-0">
+            ${esc(tr('Abrir Meus Decks →', 'Open My Decks →'))}
           </button>
         </div>
       </section>
@@ -657,26 +656,23 @@ function chRenderKryptonite(report) {
 }
 
 export function renderCoach(filtered) {
-  if (!canAccessProFeatures()) {
-    return renderEmptyState();
-  }
   if (!filtered || !filtered.length) {
     return renderEmptyState();
   }
 
   const report = buildCoachReport(filtered);
-  const sec = state.coachSection || 'all';
+  const sec = (state.coachSection && state.coachSection !== 'decklist') ? state.coachSection : 'all';
 
   return `
     <div class="space-y-5">
-      <!-- Coach Pro Header Banner -->
+      <!-- Training Room Header Banner -->
       <section class="nb-card p-4 sm:p-5 bg-[#F1D27A] space-y-3">
         <div class="flex items-start justify-between gap-3 flex-wrap">
           <div class="space-y-1">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-[#4E3626] text-[#F1D27A] inline-flex items-center gap-1">
                 ${chIcon('compass', 12)}
-                <span>BILIO COACH · PRO BETA</span>
+                <span>${esc(tr('SALA DE TREINAMENTO', 'TRAINING ROOM'))}</span>
               </span>
               <span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-[#FCF8F0] border border-[#4E3626] tabular-nums">
                 ${report.total} ${esc(tr('partidas analisadas', 'matches analyzed'))}
@@ -687,8 +683,8 @@ export function renderCoach(filtered) {
             </h2>
             <p class="text-xs font-bold opacity-85 max-w-2xl">
               ${esc(tr(
-                'Análise exclusiva de arquétipos de deck, transição 1v1 → 4P, janela de turnos, ordem de jogada e matchups para transformar dados em decisões melhores na mesa.',
-                'Exclusive analysis of deck archetypes, 1v1 → 4P transition, turn windows, seat order, and matchups to turn data into sharper in-game decisions.'
+                'Análise de arquétipos de deck, transição 1v1 → 4P, janela de turnos, ordem de jogada e matchups para transformar dados em decisões melhores na mesa.',
+                'Analysis of deck archetypes, 1v1 → 4P transition, turn windows, seat order, and matchups to turn data into sharper in-game decisions.'
               ))}
             </p>
           </div>
@@ -702,7 +698,6 @@ export function renderCoach(filtered) {
           ${[
             { k: 'all', l: tr('Tudo', 'All') },
             { k: 'archetypes', l: tr('Arquétipos', 'Archetypes') },
-            { k: 'decklist', l: tr('Analisar Decklist', 'Decklist Analyzer') },
             { k: 'pods', l: tr('1v1 vs. 4P', '1v1 vs. 4P') },
             { k: 'timing', l: tr('Turnos & Ordem', 'Turns & Order') },
             { k: 'matchups', l: tr('Kryptonita', 'Kryptonite') }
@@ -717,7 +712,6 @@ export function renderCoach(filtered) {
 
       ${chRenderArchetypeEditor(report.allEditableDecks)}
 
-      ${sec === 'decklist' ? renderDeckAnalyzerSection(report.allEditableDecks) : ''}
       ${sec === 'all' ? chRenderActionPlan(report.actionPlan) : ''}
       ${sec === 'all' || sec === 'archetypes' ? chRenderFusedPowerSection(report) : ''}
       ${sec === 'all' || sec === 'archetypes' ? chRenderArchetypesSection(report) : ''}

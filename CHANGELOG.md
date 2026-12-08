@@ -1,0 +1,84 @@
+# Bilio — Changelog & Versão Base
+
+> Documento oficial de histórico de versões e decisões do projeto **Bilio** (`https://usebilio.github.io`).
+> Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
+
+## Versão Base Estável (Ponto de Restauração)
+- **Versão:** `v3.5.2` (Commit `1ae492537e` em `usebilio/usebilio.github.io`)
+- **Arquitetura:** Zero-build modular ES Modules (Caminho 1 — `87` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
+
+---
+
+## Histórico de Versões
+
+### `v3.8.0` — Gesto de Voltar no Celular & Histórico de Navegação Nativo
+- Novo módulo `src/app/history-nav.js` integrando o Bilio com a API `window.history` (`pushState` / `popstate`) e gesto **edge-swipe da borda esquerda** (com indicador visual flutuante `←` compatível com Modo Claro e Modo Noturno).
+- Deslizar da esquerda para a direita (ou usar o botão Voltar do Android/iOS/navegador) agora navega de volta dentro do app seguindo a hierarquia real: fecha modais/cartas ampliadas → volta de sub-abas internas → sai da Página do Deck/Oponente → retorna à aba anterior até a `Visão Geral` (e só sai do app quando já está na raiz, sem prender o usuário).
+- Evita reabrir modais já fechados no `✕`, pulando slots duplicados automaticamente.
+
+### `v3.7.1` — Filtros Scryfall Avançados & Sintaxe de Busca na Decklist
+- **Novos metadados do Scryfall nos filtros da Decklist:** **Raridade** (`Comum`, `Incomum`, `Rara`, `Mítica`), **Mana Produzida** (`W/U/B/R/G/Incolor`), **Subtipos / Tribos** extraídos do `type_line` e **Keywords / Habilidades** (`Flying`, `Haste`, `Flash`, etc.), todos carregados no mesmo JSON do Scryfall sem requisições extras.
+- **Busca com sintaxe estilo Scryfall** direto na caixinha da Decklist: suporta `t:` / `type:`, `o:` / `oracle:`, `kw:` / `keyword:`, `mv` / `cmc` (`=`, `<`, `<=`, `>`, `>=`), `r:` / `rarity:`, `c:` / `ci:`, `p:` / `produces:`, `s:` / `set:`, frases entre aspas (`o:"draw a card"`) e negação com `-` (ex.: `-t:land`).
+
+### `v3.7.0` — Filtros Combináveis na Decklist do Deck
+- Novo painel expansível **`Filtros`** dentro de **`Decks → [Deck] → Decklist & Cartas`** (`src/components/features/decks/deck-detail-filters.view.js` + facetas puras em `src/lib/deck-analysis/deck-grouping.js`).
+- Permite combinar seleções específicas por **Tipo** (incluindo tipos múltiplos como Criatura Artefato), **Função** (`Ramp`, `Card Draw`, `Interação`, `Remoção Global`, `Tutores`, `Finalizadores`, `Interação Grátis`, `Game Changers`, `Sinergia & Tema`, `Terrenos / MDFC`), **Valor de Mana (`MV 0` a `6+`)**, **Identidade de Cor (`W/U/B/R/G/Incolor`)** e **Minhas Categorias** (incluindo `Sem categoria`), sempre exibindo a contagem real de cartas presentes naquela lista.
+- Faixa de chips ativos com remoção em um clique e botão **`Limpar filtros ×`**, além de busca ampliada por nome, tipo, texto de regra e keywords.
+
+### `v3.6.2` — Agradecimentos no Rodapé
+- Adicionado bloco editorial bilíngue (PT/EN) de agradecimentos no rodapé destacando a frase *“Isso só é possível pois estou no ombro de gigantes.”*, a biblioteca do **Scryfall**, **Rebell Lily** e toda a comunidade de Magic.
+
+### `v3.6.1` — Nomes da Aba Performance & Analisador Exclusivo por Deck
+- **Sub-abas de Performance renomeadas:** `Visão & Benchmarks` → **`Sua Performance`** (`Your Performance`) e `Coach & Arquétipos` → **`Sala de Treinamento`** (`Training Room`).
+- **Analisador de Decklist exclusivamente dentro de cada deck:** removida a sub-aba solta `Analisador de Decklist` de `Performance` (e o módulo obsoleto `performance-analyzer.view.js`); o fluxo completo de colar/importar decklist, Karsten, 4 Quadrantes, Bracket B1–B5 e Goldfish agora vive exclusivamente na Página Dedicada de cada deck (**`Decks → [Deck] → Decklist & Cartas / Análise & Goldfish`**).
+- Botões de atalho na `Sala de Treinamento` agora abrem diretamente o deck escolhido em `Decks` na sub-aba adequada.
+
+### `v3.6.0` — Recursos PRO Liberados para Todos, Performance Unificada & Topo Limpo
+- **100% gratuito para todos os jogadores:** `canAccessProFeatures()` agora retorna `true` para todos (Coach, Analisador de Decklist, Karsten, 4 Quadrantes, Goldfish, Notas de Poder e Bracket B1–B5 liberados sem trava; apenas Inbox/Métricas Admin continuam restritas ao Admin).
+- **Coach mesclado dentro de `Performance`:** os 4 módulos de Coach foram incorporados em `src/components/features/performance/`, formando 3 sub-abas limpas (**`Visão & Benchmarks`**, **`Coach & Arquétipos`** e **`Analisador de Decklist`**) e removendo o botão separado `Coach PRO` do topo.
+- **Modo Noturno dentro de `Temas`:** removido o botão isolado de Lua/Sol do topo e adicionada barra rápida **`Auto` / `Claro` / `Noturno`** no topo do menu de Temas.
+- **Central Unificada do Jogador (`Conta`):** **Amigos**, **Perfil / Login Google**, **Som de teclado mecânico**, **Feedback** e **Backup `.json`** foram unificados em um único painel com abas (**`Conta & Som`**, **`Amigos`** com badge de convites e **`Feedback`**), reduzindo o topo de **15 para 10 botões**.
+
+### `v3.5.2` — Auditoria Completa, Hardening de Estado & Deploy Atômico *(Versão Base)*
+- `scripts/validate-arch.py`: detecção automática de funções e variáveis exportadas usadas sem `import` explícito nos 87 módulos.
+- Imports explícitos corrigidos em `src/components/features/decks/deck-detail.view.js` (`scryfallCardUrl`) e `src/components/features/decks/deck-detail-analysis.view.js` (`canAccessProFeatures`).
+- Sincronização `Coach PRO ↔ Página do Deck` (`chSyncActiveDeckContext()`, cache de cartas atualizado ao analisar pelo Coach, reset de sub-aba/modais em `data-coach-jump-deck`).
+- `src/services/storage/backup.service.js`: limpeza de `daDeckCardsCache` e `daUiState` em importação `.json`, troca de conta Google e Reset de Fábrica.
+- Limpeza de metadados pós-migração em `tabs.registry.js`, `data-hub-modal.view.js` e versão `3.5.2` em `feedback-modal.view.js`.
+- Publicação atômica via GitHub Git Data API (commit `1ae492537e`) validada ao vivo em `usebilio.github.io` com `0` erros no console e `0` erros 404.
+
+### `v3.5.0` — Card Visual de Compartilhamento de Partida (`1080 × 1350 PNG`)
+- Novos módulos: `src/services/scryfall-art.service.js`, `src/lib/share/match-share-card.canvas.js`, `src/components/ui/match-share-modal.view.js`.
+- Botão de ícone de compartilhar em todas as partidas do Histórico e em "Últimas 10 Partidas / Compartilhar última" da Página do Deck.
+- Artes `art_crop` via Scryfall (incluindo divisão 50/50 para Partner e fallback *fuzzy*), grade adaptativa para 1v1 / 3P / 4P+, selo `★ VENCEDOR`, temas **Escuro (Midnight)** e **Claro (Bilio)**, e ações **Compartilhar**, **Baixar PNG** e **Copiar imagem**.
+
+### `v3.4.0` — Arquitetura Caminho 1 (Separação de Responsabilidades · Zero-Build)
+- Reorganização completa de `src/` em `src/app/`, `src/components/ui/`, `src/components/features/`, `src/services/`, `src/lib/` e `src/styles/` (zero arquivos soltos, 100% `kebab-case`, zero cross-feature imports).
+- Divisão do monolito `deck-analyzer.service.js` (1.983 linhas) em 10 módulos focados (`scryfall-collection.service.js`, `decklist-storage.service.js` e `src/lib/deck-analysis/*`).
+- Divisão de `deck-detail.view.js` (969 linhas) em 4 sub-views (`deck-detail.view.js`, `deck-detail-cards.view.js`, `deck-detail-modals.view.js`, `deck-detail-analysis.view.js`).
+- Criação de `scripts/validate-arch.py` e atualização de `ARCHITECTURE.md` e `scripts/build-standalone.py`.
+
+### `v3.3.2` — Identificação Automática de Edições (`(SET) NUM`) + Seletor Manual de Artes (`⋯`)
+- Parser captura `(SET) NUM` (Moxfield / Archidekt / ManaBox / Arena) para carregar a arte exata no Scryfall, com fallback automático para a arte padrão do Scryfall quando omitido ou inválido.
+- Botão de 3 pontinhos (`⋯`) no topo direito de cada carta abrindo menu rápido (**Trocar arte / edição**, **Categorizar carta**, **Ampliar carta**) e modal visual com todas as impressões oficiais do Scryfall, salvo em `deckMeta[deck].cardPrints`.
+
+### `v3.3.1` — Fallback em Memória para `localStorage` Bloqueado
+- `src/services/storage/storage.service.js`: `memoryStore` + `localStorageFailedKeys` para evitar perda silenciosa em iframes isolados ou navegadores sem cota/permissão de `localStorage`.
+
+### `v3.3.0` — Página Dedicada do Deck & `Decklist & Cartas` Gratuita
+- Aba Decks separada em Garagem em largura total → Página Dedicada do Deck (`← Voltar para Decks`) com 3 sub-abas:
+  - `Resumo` (estatísticas, trajetória, mesas, turnos, últimas 10 partidas, customizador e resumo PRO);
+  - `Decklist & Cartas` (**grátis para todos**: Imagens Scryfall + Texto Moxfield, agrupamento por Tipo / Função / Minhas Categorias, criador de categorias próprias salvo na Nuvem Google, busca e zoom);
+  - `Análise & Goldfish` (**exclusivo PRO / Admin**).
+
+### `v3.2.0` — Literatura Clássica de Magic + Persistência de Decklist
+- Fórmula de Terrenos e Fontes Coloridas de Frank Karsten (99 cartas, T1–T4), *Who's the Beatdown?* (Mike Flores), Teoria dos 4 Quadrantes e Goldfish por Assento (PVDDR / Reid Duke).
+- Tooltips bilíngues (`Curva`, `Screw`, `Flood`, `Avg MV`, `Ramp Travado`) e decklists `.txt` sincronizadas em backup `.json` e Firebase Cloud.
+
+### `v3.1.0` — Modo Escuro Midnight Periwinkle & Correção Force-Dark Mobile
+- Paleta `#53589A · #B8CEE2 · #161823`, botão rápido Lua/Sol no cabeçalho, opção Automático (seguir celular), `<meta name="color-scheme" content="light dark">`, script pré-paint no `index.html`, trava `color-scheme` contra inversão forçada mobile e `STORAGE_KEYS.THEME_EXPLICIT`.
+
+### `v3.0.0` e anteriores (`v1.0.0` → `v2.9.x`)
+- `v3.0.0`: 4 notas clicáveis + Bracket B1–B5 (Low/Mid/High) + Coach PRO ("Poder da Lista × Resultado Real").
+- `v2.x`: Coach PRO, Bilio Recap Stories, Sistema de Amigos + convites Firestore, Painel Admin de Métricas/Feedback, Contador de Vida 4P, Proteção Global de Scroll (`scroll-guard.js`), Multi-Formato MTG e PWA bilíngue PT/EN.

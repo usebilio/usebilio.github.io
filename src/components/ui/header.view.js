@@ -116,12 +116,9 @@ export function syncHeaderAndI18n() {
   setText('nav-lbl-decks', 'Decks');
   setText('nav-lbl-opponents', tr('Oponentes', 'Opponents'));
   setText('nav-lbl-performance', 'Performance');
-  setText('nav-lbl-coach', 'Coach');
-  const coachNavBtn = document.getElementById('nav-btn-coach');
-  if (coachNavBtn) {
-    const allowed = canAccessProFeatures();
-    coachNavBtn.classList.toggle('hidden', !allowed);
-    if (!allowed && state.tab === 'coach') state.tab = 'overview';
+  if (state.tab === 'coach') {
+    state.tab = 'performance';
+    state.perfTab = 'coach';
   }
   setText('nav-lbl-history', tr('Histórico', 'History'));
   setText('nav-lbl-life', tr('Vida', 'Life'));
@@ -142,6 +139,17 @@ export function syncHeaderAndI18n() {
     'Encontrou um problema ou tem uma sugestão? Enviar feedback',
     'Found an issue or have a suggestion? Send feedback'
   ));
+  setText('footer-gratitude-quote', tr(
+    '“Isso só é possível pois estou no ombro de gigantes.”',
+    '“This is only possible because I stand on the shoulders of giants.”'
+  ));
+  const gratBody = document.getElementById('footer-gratitude-body');
+  if (gratBody) {
+    gratBody.innerHTML = tr(
+      'Um agradecimento sincero à incrível biblioteca do <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Scryfall</a>, à <strong>Rebell Lily</strong> — que me inspira a ser um jogador melhor — e a todos os membros da comunidade de Magic que compartilham conhecimento e mantêm esse jogo vivo.',
+      'A heartfelt thank you to the incredible <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Scryfall</a> library, to <strong>Rebell Lily</strong> — who inspires me to become a better player — and to every member of the Magic community who shares knowledge and keeps this game alive.'
+    );
+  }
   setText('footer-copyright', tr(
     '© 2026 Matheus Camargo · Bilio · Todos os direitos reservados.',
     '© 2026 Matheus Camargo · Bilio · All rights reserved.'
@@ -161,47 +169,46 @@ export function syncHeaderAndI18n() {
     addBtn.setAttribute('aria-label', tr('Reportar nova partida', 'Report new match'));
   }
 
-  const sndBtn = document.getElementById('btn-sound-toggle');
-  if (sndBtn) {
-    const on = isSoundEnabled();
-    sndBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    sndBtn.setAttribute('data-tip', on
-      ? tr('Som de teclado mecânico: Ligado (clique para desligar)', 'Mechanical keyboard sound: On (click to mute)')
-      : tr('Som de teclado mecânico: Desligado (clique para ativar)', 'Mechanical keyboard sound: Off (click to enable)'));
-    sndBtn.innerHTML = on
-      ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
-      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
-  }
-
-  const darkBtn = document.getElementById('btn-dark-mode-toggle');
-  if (darkBtn) {
-    const darkOn = isDarkTheme(state.theme);
-    darkBtn.setAttribute('aria-pressed', darkOn ? 'true' : 'false');
-    darkBtn.setAttribute('aria-label', darkOn ? tr('Desativar modo escuro', 'Disable dark mode') : tr('Ativar modo escuro', 'Enable dark mode'));
-    darkBtn.setAttribute('data-tip', darkOn
-      ? tr('Modo escuro: Ativado (clique para voltar ao modo claro)', 'Dark mode: On (click to switch to light mode)')
-      : tr('Modo escuro: Desligado (clique para ativar o tema Midnight)', 'Dark mode: Off (click to enable Midnight dark theme)'));
-    darkBtn.classList.toggle('nb-btn-yellow', darkOn);
-    darkBtn.innerHTML = darkOn
-      ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.22" y1="19.78" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.78" y2="4.22"/></svg>'
-      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
-  }
-
   const themeBtn = document.getElementById('btn-theme-menu');
   const themeDrop = document.getElementById('theme-dropdown');
   const activeTheme = getThemeDef(state.theme);
+  const darkActive = isDarkTheme(state.theme);
   if (themeBtn) {
     themeBtn.setAttribute('aria-expanded', state.themeMenuOpen ? 'true' : 'false');
-    themeBtn.setAttribute('data-tip', tr(`Tema ativo: ${activeTheme.pt}. Clique para mudar as cores do app.`, `Active theme: ${activeTheme.en}. Click to switch app colors.`));
+    themeBtn.setAttribute('data-tip', tr(`Tema ativo: ${activeTheme.pt} · Modo Noturno e paletas de cores`, `Active theme: ${activeTheme.en} · Dark Mode & color palettes`));
     themeBtn.classList.toggle('nb-btn-yellow', state.themeMenuOpen);
   }
   if (themeDrop) {
     themeDrop.classList.toggle('hidden', !state.themeMenuOpen);
-    const baseItems = MTG_THEMES.filter(t => t.group === 'default');
+    const baseItems = MTG_THEMES.filter(t => t.group === 'default' && t.key !== 'midnight');
     const guildItems = MTG_THEMES.filter(t => t.group === 'guild');
     const shardItems = MTG_THEMES.filter(t => t.group === 'shard');
     const wedgeItems = MTG_THEMES.filter(t => t.group === 'wedge');
     const isAutoTheme = !hasExplicitThemeChoice();
+    const isLightExplicit = !isAutoTheme && state.theme === 'default';
+    const isDarkExplicit = !isAutoTheme && darkActive;
+
+    const appearanceBar = `
+      <div class="px-2 pt-0.5 pb-1 text-xs font-black uppercase tracking-wider text-muted">${tr('Modo Noturno & Aparência', 'Dark Mode & Appearance')}</div>
+      <div class="grid grid-cols-3 gap-1 px-1 pb-1.5">
+        <button type="button" role="menuitem" data-set-theme="auto"
+          class="nb-pill py-1.5 px-1.5 text-[11px] inline-flex items-center justify-center gap-1 ${isAutoTheme ? 'nb-pill-active' : ''}">
+          <span>${esc(tr('Auto', 'Auto'))}</span>
+        </button>
+        <button type="button" role="menuitem" data-set-theme="default"
+          class="nb-pill py-1.5 px-1.5 text-[11px] inline-flex items-center justify-center gap-1 ${isLightExplicit ? 'nb-pill-active' : ''}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.22" y1="4.22" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.78" y2="19.78"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+          <span>${esc(tr('Claro', 'Light'))}</span>
+        </button>
+        <button type="button" role="menuitem" data-set-theme="midnight"
+          class="nb-pill py-1.5 px-1.5 text-[11px] inline-flex items-center justify-center gap-1 ${isDarkExplicit ? 'nb-pill-active' : ''}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span>${esc(tr('Noturno', 'Dark'))}</span>
+        </button>
+      </div>
+      <div class="border-t border-[#DCCBAE] my-1"></div>
+    `;
+
     const renderThemeRow = t => {
       const active = !isAutoTheme && t.key === state.theme;
       const swatchHtml = t.colors.length
@@ -221,26 +228,10 @@ export function syncHeaderAndI18n() {
         </button>
       `;
     };
-    const autoRow = `
-      <button type="button" role="menuitem" data-set-theme="auto"
-        class="w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 cursor-pointer ${isAutoTheme ? 'bg-[#F1D27A] border-[1.5px] border-[#4E3626]' : 'hover:bg-[#F3ECE0]'}">
-        <span class="inline-flex items-center gap-2 min-w-0">
-          <span class="inline-flex items-center gap-0.5 shrink-0">
-            <span class="w-3.5 h-3.5 rounded-full border border-[#4E3626] inline-block" style="background:#F1D27A"></span>
-            <span class="w-3.5 h-3.5 rounded-full border border-[#4E3626] inline-block" style="background:#53589A"></span>
-            <span class="w-3.5 h-3.5 rounded-full border border-[#4E3626] inline-block" style="background:#161823"></span>
-          </span>
-          <span class="min-w-0">
-            <span class="block text-xs font-extrabold leading-tight truncate">${esc(tr('Automático (Seguir celular)', 'Auto (Match device)'))}</span>
-            <span class="block text-xs font-medium leading-tight truncate ${isAutoTheme ? 'opacity-85' : 'text-muted'}">${esc(tr('Claro de dia · Midnight no modo escuro', 'Laguna in light · Midnight in dark'))}</span>
-          </span>
-        </span>
-        <span class="font-black text-xs shrink-0 ${isAutoTheme ? '' : 'hidden'}">✓</span>
-      </button>
-    `;
     themeDrop.innerHTML = `
-      <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Temas Base', 'Base Themes')}</div>
-      <div class="space-y-0.5">${autoRow}${baseItems.map(renderThemeRow).join('')}</div>
+      ${appearanceBar}
+      <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Tema Clássico', 'Classic Theme')}</div>
+      <div class="space-y-0.5">${baseItems.map(renderThemeRow).join('')}</div>
       <div class="border-t border-[#DCCBAE] my-1"></div>
       <div class="px-2 pt-0.5 pb-0.5 text-xs font-black uppercase tracking-wider text-muted">${tr('Guildas · 2 Cores (Ravnica)', '2-Color Guilds (Ravnica)')}</div>
       <div class="space-y-0.5">${guildItems.map(renderThemeRow).join('')}</div>

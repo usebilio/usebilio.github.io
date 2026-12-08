@@ -15,8 +15,8 @@ export function ddRenderAnalysisTab(deckKey) {
   if (!analysis) {
     return `
       <div class="nb-card p-6 sm:p-8 text-center space-y-3 max-w-xl mx-auto">
-        <span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-[#4E3626] text-[#F1D27A]">PRO · COMMANDER TEMPLATE + KARSTEN</span>
-        <h3 class="text-base font-black">${esc(savedTxt ? tr('Pronto para gerar a Análise PRO desta Decklist!', 'Ready to generate PRO Analysis for this Decklist!') : tr('Cole a Decklist para destravar a Análise PRO', 'Paste a Decklist to unlock PRO Analysis'))}</h3>
+        <span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-[#4E3626] text-[#F1D27A]">COMMANDER TEMPLATE + KARSTEN</span>
+        <h3 class="text-base font-black">${esc(savedTxt ? tr('Pronto para gerar a Análise desta Decklist!', 'Ready to generate Analysis for this Decklist!') : tr('Cole a Decklist para destravar a Análise & Goldfish', 'Paste a Decklist to unlock Analysis & Goldfish'))}</h3>
         <p class="text-xs font-semibold text-muted leading-relaxed">
           ${esc(tr(
             'Calcula Letalidade, Velocidade, Consistência, Interação (0–10), Bracket (B1–B5), Fórmula Frank Karsten, Papel Beatdown, Teoria dos 4 Quadrantes e Simulador Goldfish por Assento.',
@@ -26,7 +26,7 @@ export function ddRenderAnalysisTab(deckKey) {
         <div class="pt-1 flex items-center justify-center gap-2 flex-wrap">
           ${savedTxt ? `
             <button type="button" data-deck-reanalyze-full="${esc(deckKey)}" ${state.deckXrayAnalyzing ? 'disabled' : ''} class="nb-btn nb-btn-yellow px-4 py-2 text-xs">
-              ${esc(state.deckXrayAnalyzing ? tr('Analisando no Scryfall...', 'Analyzing via Scryfall...') : tr('Gerar Análise PRO Agora →', 'Generate PRO Analysis Now →'))}
+              ${esc(state.deckXrayAnalyzing ? tr('Analisando no Scryfall...', 'Analyzing via Scryfall...') : tr('Gerar Análise Agora →', 'Generate Analysis Now →'))}
             </button>
           ` : `
             <button type="button" data-deck-subtab="decklist" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">

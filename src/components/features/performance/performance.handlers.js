@@ -1,8 +1,8 @@
-import { state } from '../../../lib/state/store.js';
+import { state, createEmptyDecklistFilters } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { getFilteredMatches } from '../../../lib/data/matches.repository.js';
 import { showToast } from '../../ui/toast.js';
-import { buildCoachReport, setDeckArchetypeOverride, getArchetypeLabel } from './coach.service.js';
+import { buildCoachReport, setDeckArchetypeOverride, getArchetypeLabel } from './performance-coach.service.js';
 import {
   daUiState,
   saveDeckAnalysisToMeta,
@@ -117,7 +117,14 @@ function chSyncActiveDeckContext() {
   }
 }
 
-export function handleCoachClick(e, { render, scrollToSection }) {
+export function handlePerformanceClick(e, { render, scrollToSection }) {
+  const perfTabBtn = e.target.closest('[data-perf-tab]');
+  if (perfTabBtn) {
+    state.perfTab = perfTabBtn.dataset.perfTab || 'benchmarks';
+    render();
+    return true;
+  }
+
   const secBtn = e.target.closest('[data-coach-sec]');
   if (secBtn) {
     state.coachSection = secBtn.dataset.coachSec || 'all';
@@ -150,6 +157,9 @@ export function handleCoachClick(e, { render, scrollToSection }) {
     if (dk) {
       state.selectedDeck = dk;
       state.deckDetailTab = 'summary';
+      state.decklistSearch = '';
+      state.decklistFiltersOpen = false;
+      state.decklistFilters = createEmptyDecklistFilters();
       state.decklistMenuCard = '';
       state.decklistArtPickerCard = '';
       state.decklistPreviewCard = '';
@@ -160,8 +170,9 @@ export function handleCoachClick(e, { render, scrollToSection }) {
     return true;
   }
 
-  // Decklist Analyzer actions
+  // Decklist Analyzer actions (inside Dedicated Deck Page)
   if (e.target.closest('#btn-da-toggle-editor')) {
+    chSyncActiveDeckContext();
     daUiState.showEditor = !daUiState.showEditor;
     if (daUiState.showEditor && !daUiState.rawText && daUiState.selectedDeckKey) {
       daUiState.rawText = getSavedDecklistText(daUiState.selectedDeckKey);
@@ -171,6 +182,7 @@ export function handleCoachClick(e, { render, scrollToSection }) {
   }
 
   if (e.target.closest('#btn-da-load-sample')) {
+    chSyncActiveDeckContext();
     daUiState.rawText = DA_SAMPLE_DECKLIST;
     daUiState.showEditor = true;
     daUiState.error = '';
@@ -181,6 +193,7 @@ export function handleCoachClick(e, { render, scrollToSection }) {
   }
 
   if (e.target.closest('#btn-da-clear')) {
+    chSyncActiveDeckContext();
     daUiState.rawText = '';
     daUiState.analysis = null;
     daUiState.goldfish = null;
@@ -192,6 +205,7 @@ export function handleCoachClick(e, { render, scrollToSection }) {
   }
 
   if (e.target.closest('#btn-analyze-decklist') || e.target.closest('[data-da-reanalyze]')) {
+    chSyncActiveDeckContext();
     if (!daUiState.rawText && daUiState.selectedDeckKey) {
       daUiState.rawText = getSavedDecklistText(daUiState.selectedDeckKey);
     }
@@ -202,8 +216,14 @@ export function handleCoachClick(e, { render, scrollToSection }) {
   const coachAnalyzeDeckBtn = e.target.closest('[data-coach-analyze-deck]');
   if (coachAnalyzeDeckBtn) {
     const dk = coachAnalyzeDeckBtn.dataset.coachAnalyzeDeck || '';
-    if (dk) selectDeckForAnalyzer(dk);
-    state.coachSection = 'decklist';
+    state.tab = 'decks';
+    if (dk) {
+      state.selectedDeck = dk;
+      selectDeckForAnalyzer(dk);
+      state.deckDetailTab = getSavedDecklistText(dk) ? 'analysis' : 'decklist';
+    } else {
+      state.selectedDeck = null;
+    }
     render();
     return true;
   }
@@ -277,7 +297,7 @@ export function handleCoachClick(e, { render, scrollToSection }) {
   return false;
 }
 
-export function handleCoachInput(e) {
+export function handlePerformanceInput(e) {
   if (e.target.id === 'da-decklist-input') {
     daUiState.rawText = e.target.value;
     saveDecklistText(daUiState.selectedDeckKey || '', e.target.value, { silent: true });
@@ -286,7 +306,7 @@ export function handleCoachInput(e) {
   return false;
 }
 
-export function handleCoachChange(e, { render }) {
+export function handlePerformanceChange(e, { render }) {
   if (e.target.id === 'da-deck-select') {
     selectDeckForAnalyzer(e.target.value || '');
     render();

@@ -35,6 +35,7 @@ function daSimplifyScryfallCard(sc) {
     colorIdentity: Array.isArray(sc.color_identity) ? sc.color_identity : [],
     producedMana: Array.isArray(sc.produced_mana) ? sc.produced_mana : [],
     keywords: Array.isArray(sc.keywords) ? sc.keywords : [],
+    rarity: String(sc.rarity || '').toLowerCase(),
     set: String(sc.set || '').toLowerCase(),
     setName: sc.set_name || '',
     collectorNumber: String(sc.collector_number || ''),

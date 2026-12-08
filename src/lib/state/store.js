@@ -67,6 +67,20 @@ export function toggleDarkModeTheme() {
   return setActiveTheme('midnight');
 }
 
+export function createEmptyDecklistFilters() {
+  return {
+    types: [],
+    roles: [],
+    cmc: [],
+    colors: [],
+    producedMana: [],
+    rarities: [],
+    subtypes: [],
+    keywords: [],
+    customCats: []
+  };
+}
+
 export const state = {
   lang: loadLang(),
   langMenuOpen: false,
@@ -112,6 +126,8 @@ export const state = {
   decklistViewMode: 'visual', // 'visual' | 'text'
   decklistGroupBy: 'type', // 'type' | 'role' | 'custom'
   decklistSearch: '',
+  decklistFiltersOpen: false,
+  decklistFilters: createEmptyDecklistFilters(),
   decklistAssignCard: '',
   decklistMenuCard: '',
   decklistPreviewCard: '',
@@ -141,7 +157,8 @@ export const state = {
   histOrder: 'desc',
   editingMatchId: null,
   confirmDeleteMatchId: null,
-  // Coach tab controls (Admin/Pro gated)
+  // Performance & Coach tab controls (merged in v3.6.0, free for all users)
+  perfTab: 'benchmarks', // 'benchmarks' | 'coach' | 'analyzer'
   coachSection: 'all', // 'all' | 'archetypes' | 'pods' | 'timing' | 'matchups'
   coachShowEditor: false,
   coachSelectedArch: 'all',

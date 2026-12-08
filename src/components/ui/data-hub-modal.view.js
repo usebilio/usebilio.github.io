@@ -30,6 +30,8 @@ import {
   loadAdminMetrics,
   aggregateCommunityMetrics
 } from '../../services/cloud/metrics.cloud.js';
+import { getTotalFriendsBadgeCount } from '../../services/cloud/friends.cloud.js';
+import { isSoundEnabled, toggleSoundEnabled } from '../../services/sound.service.js';
 import { registeredDecks } from '../../lib/decks/deck-style.service.js';
 import { esc, fmtDateDisp } from '../../lib/utils/formatters.js';
 import { renderWithScrollGuard } from '../../app/scroll-guard.js';
@@ -52,6 +54,9 @@ function hubIconSvg(name, size = 14) {
     chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="3" y1="20" x2="21" y2="20"/>',
     refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
     shield: '<path d="M12 3.2L5 6.2v5.4c0 4.6 3 8.4 7 9.6 4-1.2 7-5 7-9.6V6.2L12 3.2z"/><polyline points="9.2 12.2 11.2 14.2 15.2 9.8"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    volumeOn: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+    volumeOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
     close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.msg}</svg>`;
@@ -379,6 +384,8 @@ export function renderDataHubModal() {
   const openFeedbackCount = cloudState.isAdmin
     ? (cloudState.feedbackItems || []).filter(x => x.status !== 'resolved').length
     : 0;
+  const friendsBadgeCount = getTotalFriendsBadgeCount();
+  const totalNavBadge = friendsBadgeCount + openFeedbackCount;
 
   if (btn) {
     btn.classList.toggle('nb-btn-yellow', state.dataHubOpen);
@@ -391,31 +398,31 @@ export function renderDataHubModal() {
         ? tr('Nuvem sincronizada', 'Cloud synced')
         : (cloudState.status === 'syncing' ? tr('Sincronizando...', 'Syncing...') : tr('Offline / erro de sync', 'Offline / sync issue'));
       const initial = (cloudState.user.displayName || cloudState.user.email || 'B').trim()[0].toUpperCase();
-      const adminTip = cloudState.isAdmin && openFeedbackCount > 0
-        ? ` · ${openFeedbackCount} ${tr(openFeedbackCount === 1 ? 'feedback aberto' : 'feedbacks abertos', openFeedbackCount === 1 ? 'open feedback' : 'open feedbacks')}`
+      const notifTip = totalNavBadge > 0
+        ? ` · ${totalNavBadge} ${tr(totalNavBadge === 1 ? 'notificação' : 'notificações', totalNavBadge === 1 ? 'notification' : 'notifications')}`
         : '';
       btn.classList.remove('px-2.5', 'py-2');
       btn.classList.add('px-2', 'py-1.5');
-      btn.setAttribute('data-tip', `${tr('Perfil & Hub de Dados', 'Profile & Data Hub')} · ${cloudState.user.displayName || cloudState.user.email} · ${statusLabel}${adminTip}`);
-      btn.setAttribute('aria-label', tr('Perfil & Hub de Dados', 'Profile & Data Hub'));
+      btn.setAttribute('data-tip', `${tr('Conta, Amigos, Som e Feedback', 'Account, Friends, Sound & Feedback')} · ${cloudState.user.displayName || cloudState.user.email} · ${statusLabel}${notifTip}`);
+      btn.setAttribute('aria-label', tr('Conta, Amigos, Som e Feedback', 'Account, Friends, Sound & Feedback'));
       btn.innerHTML = `
         ${cloudState.user.photoURL
           ? `<img src="${esc(cloudState.user.photoURL)}" alt="" referrerpolicy="no-referrer" class="w-5 h-5 rounded-full border border-[#4E3626] object-cover" />`
           : `<span class="w-5 h-5 rounded-full bg-[#F1D27A] border border-[#4E3626] inline-flex items-center justify-center text-xs font-black">${esc(initial)}</span>`}
         <span class="w-2 h-2 rounded-full border border-[#FCF8F0]" style="background:${dotColor}" aria-hidden="true"></span>
-        ${openFeedbackCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black leading-tight bg-[#D7653A] text-[#FCF8F0] border border-[#4E3626] tabular-nums absolute -top-1.5 -right-1.5">${openFeedbackCount > 99 ? '99+' : openFeedbackCount}</span>` : ''}
+        ${totalNavBadge > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black leading-tight bg-[#D7653A] text-[#FCF8F0] border border-[#4E3626] tabular-nums absolute -top-1.5 -right-1.5">${totalNavBadge > 99 ? '99+' : totalNavBadge}</span>` : ''}
       `;
     } else {
       btn.classList.remove('px-2', 'py-1.5');
       btn.classList.add('px-2.5', 'py-2');
       const showSignInLabel = Boolean(cloudState.configured && cloudState.supportedEnv);
       btn.setAttribute('data-tip', linkedName
-        ? tr(`Perfil & Hub de Dados (Auto-save ativo: ${linkedName})`, `Profile & Data Hub (Auto-save active: ${linkedName})`)
-        : tr('Perfil & Hub de Dados: Entrar com Google, Backup (.json) ou Auto-save', 'Profile & Data Hub: Google Sign-In, Backup (.json), or Auto-save'));
-      btn.setAttribute('aria-label', tr('Perfil & Hub de Dados', 'Profile & Data Hub'));
+        ? tr(`Conta, Amigos, Som e Feedback (Auto-save: ${linkedName})`, `Account, Friends, Sound & Feedback (Auto-save: ${linkedName})`)
+        : tr('Conta, Amigos, Som, Feedback e Login Google', 'Account, Friends, Sound, Feedback & Google Sign-In'));
+      btn.setAttribute('aria-label', tr('Conta, Amigos, Som e Feedback', 'Account, Friends, Sound & Feedback'));
       btn.innerHTML = `
         ${hubIconSvg('user', 15)}
-        ${showSignInLabel ? `<span>${cloudState.status === 'signing_in' ? esc(tr('Entrando...', 'Signing in...')) : esc(tr('Entrar', 'Sign in'))}</span>` : ''}
+        ${showSignInLabel ? `<span>${cloudState.status === 'signing_in' ? esc(tr('Entrando...', 'Signing in...')) : esc(tr('Conta', 'Account'))}</span>` : ''}
         ${linkedName ? '<span class="w-2 h-2 rounded-full bg-[#4A5530] border border-[#FCF8F0] absolute -top-0.5 -right-0.5" aria-hidden="true"></span>' : ''}
       `;
     }
@@ -500,48 +507,79 @@ export function renderDataHubModal() {
     `;
   }
 
-  const activeHubTab = cloudState.isAdmin && (state.dataHubTab === 'feedback' || state.dataHubTab === 'metrics')
-    ? state.dataHubTab
-    : 'account';
+  const soundOn = isSoundEnabled();
+  const validPublicTabs = new Set(['account', 'friends', 'send-feedback']);
+  const validAdminTabs = new Set(['feedback', 'metrics']);
+  const reqTab = state.dataHubTab || 'account';
+  const activeHubTab = validPublicTabs.has(reqTab)
+    ? reqTab
+    : (cloudState.isAdmin && validAdminTabs.has(reqTab) ? reqTab : 'account');
 
   host.classList.remove('hidden');
   renderWithScrollGuard(host, () => {
     host.innerHTML = `
-    <div id="data-hub-backdrop" class="fixed inset-0 z-50 bg-[#4E3626]/50 flex items-center justify-center p-4">
+    <div id="data-hub-backdrop" class="fixed inset-0 z-50 bg-[#4E3626]/50 flex items-center justify-center p-3 sm:p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="data-hub-title"
-        class="nb-card w-full max-w-lg max-h-[90vh] overflow-y-auto scroll-thin p-5 space-y-4">
+        class="nb-card w-full max-w-xl max-h-[90vh] overflow-y-auto scroll-thin p-4 sm:p-5 space-y-4">
         <div class="flex items-start justify-between gap-3 pb-3 border-b-2 border-[#4E3626]">
           <div>
-            <span class="px-2 py-0.5 rounded-md text-xs badge-pop-purple">${cloudState.isAdmin ? 'ADMIN · CLOUD + LOCAL HUB' : (cloudState.user ? 'CLOUD + LOCAL HUB' : `LOCAL HUB · v${BACKUP_SCHEMA_VERSION}`)}</span>
-            <h2 id="data-hub-title" class="text-lg font-black mt-1">${tr('Perfil & Hub de Dados', 'Profile & Data Hub')}</h2>
-            <p class="text-xs font-medium text-muted mt-0.5">${tr('Sua conta Google, sincronização na nuvem e backups locais em .json.', 'Your Google account, cloud sync, and local .json backups.')}</p>
+            <span class="px-2 py-0.5 rounded-md text-xs badge-pop-purple">${cloudState.isAdmin ? 'ADMIN · CENTRAL BILIO' : (cloudState.user ? 'CONTA GOOGLE · CENTRAL BILIO' : `CENTRAL DO JOGADOR · v${BACKUP_SCHEMA_VERSION}`)}</span>
+            <h2 id="data-hub-title" class="text-lg font-black mt-1">${tr('Perfil, Amigos & Configurações', 'Profile, Friends & Settings')}</h2>
+            <p class="text-xs font-medium text-muted mt-0.5">${tr('Login Google, amigos, som, feedback e backups em um só lugar.', 'Google Sign-In, friends, sound, feedback, and backups in one place.')}</p>
           </div>
           <button type="button" id="btn-close-data-hub" class="nb-btn px-2 py-1 text-xs shrink-0 inline-flex items-center justify-center" aria-label="${esc(tr('Fechar', 'Close'))}">${hubIconSvg('close', 14)}</button>
         </div>
 
-        ${cloudState.isAdmin ? `
-          <div class="grid grid-cols-3 gap-1.5">
-            <button type="button" data-hub-tab="account"
-              class="nb-btn ${activeHubTab === 'account' ? 'nb-btn-yellow' : ''} py-2 px-2 text-xs inline-flex items-center justify-center gap-1">
-              ${hubIconSvg('db', 13)}
-              <span class="truncate">${esc(tr('Conta', 'Account'))}</span>
-            </button>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" data-hub-tab="account"
+            class="nb-btn ${activeHubTab === 'account' ? 'nb-btn-yellow' : ''} py-1.5 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+            ${hubIconSvg('user', 13)}
+            <span>${esc(tr('Conta & Som', 'Account & Sound'))}</span>
+          </button>
+          <button type="button" data-hub-tab="friends"
+            class="nb-btn ${activeHubTab === 'friends' ? 'nb-btn-yellow' : ''} py-1.5 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+            ${hubIconSvg('users', 13)}
+            <span>${esc(tr('Amigos', 'Friends'))}</span>
+            ${friendsBadgeCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#D7653A] text-[#FCF8F0] border border-[#4E3626] tabular-nums">${friendsBadgeCount}</span>` : ''}
+          </button>
+          <button type="button" data-hub-tab="send-feedback"
+            class="nb-btn ${activeHubTab === 'send-feedback' ? 'nb-btn-yellow' : ''} py-1.5 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+            ${hubIconSvg('msg', 13)}
+            <span>${esc(tr('Feedback', 'Feedback'))}</span>
+          </button>
+          ${cloudState.isAdmin ? `
             <button type="button" data-hub-tab="feedback"
-              class="nb-btn ${activeHubTab === 'feedback' ? 'nb-btn-yellow' : ''} py-2 px-2 text-xs inline-flex items-center justify-center gap-1">
+              class="nb-btn ${activeHubTab === 'feedback' ? 'nb-btn-yellow' : ''} py-1.5 px-2.5 text-xs inline-flex items-center justify-center gap-1">
               ${hubIconSvg('inbox', 13)}
-              <span class="truncate">${esc(tr('Feedbacks', 'Feedbacks'))}</span>
+              <span>${esc(tr('Inbox', 'Inbox'))}</span>
               ${openFeedbackCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#D7653A] text-[#FCF8F0] border border-[#4E3626] tabular-nums">${openFeedbackCount}</span>` : ''}
             </button>
             <button type="button" data-hub-tab="metrics"
-              class="nb-btn ${activeHubTab === 'metrics' ? 'nb-btn-yellow' : ''} py-2 px-2 text-xs inline-flex items-center justify-center gap-1">
+              class="nb-btn ${activeHubTab === 'metrics' ? 'nb-btn-yellow' : ''} py-1.5 px-2.5 text-xs inline-flex items-center justify-center gap-1">
               ${hubIconSvg('chart', 13)}
-              <span class="truncate">${esc(tr('Métricas', 'Metrics'))}</span>
+              <span>${esc(tr('Métricas', 'Metrics'))}</span>
             </button>
-          </div>
-        ` : ''}
+          ` : ''}
+        </div>
 
-        ${activeHubTab === 'feedback' ? hubRenderAdminFeedbackTab() : (activeHubTab === 'metrics' ? hubRenderAdminMetricsTab() : `
+        ${activeHubTab === 'friends' ? `<div id="hub-friends-slot" class="space-y-3"></div>` : (activeHubTab === 'send-feedback' ? `<div id="hub-feedback-slot" class="space-y-3"></div>` : (activeHubTab === 'feedback' ? hubRenderAdminFeedbackTab() : (activeHubTab === 'metrics' ? hubRenderAdminMetricsTab() : `
         ${cloudCardHtml}
+
+        <!-- Sound Preference Card -->
+        <div class="nb-subtle p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs font-black inline-flex items-center gap-1.5">
+              ${hubIconSvg(soundOn ? 'volumeOn' : 'volumeOff', 14)}
+              <span>${esc(tr('Som de Teclado Mecânico', 'Mechanical Keyboard Sound'))}</span>
+            </div>
+            <p class="text-[11px] font-medium text-muted mt-0.5">${esc(tr('Feedback tátil sonoro ao clicar em botões e contadores.', 'Tactile click sound feedback on buttons and counters.'))}</p>
+          </div>
+          <button type="button" id="btn-sound-toggle" aria-pressed="${soundOn ? 'true' : 'false'}"
+            class="nb-btn ${soundOn ? 'nb-btn-yellow' : ''} px-3 py-1.5 text-xs shrink-0 inline-flex items-center gap-1.5">
+            ${hubIconSvg(soundOn ? 'volumeOn' : 'volumeOff', 13)}
+            <span>${esc(soundOn ? tr('Ligado', 'On') : tr('Desligado', 'Off'))}</span>
+          </button>
+        </div>
 
         <div class="grid grid-cols-2 gap-2.5 text-xs">
           <div class="nb-subtle p-3">
@@ -669,32 +707,56 @@ export function renderDataHubModal() {
             `}
           </div>
         </div>
-        `)}
+        `)))}
       </div>
     </div>
   `;
   }, { contextKey: `hub::${activeHubTab}` });
 }
 
-export function handleDataHubClick(e, { onDataChange }) {
+export function handleDataHubClick(e, { render, onDataChange }) {
   if (e.target.closest('#btn-data-hub') || e.target.closest('#btn-open-cloud-hub')) {
     state.dataHubOpen = !state.dataHubOpen;
     state.resetConfirmStep = 0;
     hubConfirmDeleteFbId = null;
-    if (!cloudState.isAdmin) state.dataHubTab = 'account';
+    if (state.dataHubOpen) {
+      if (!state.dataHubTab) {
+        state.dataHubTab = getTotalFriendsBadgeCount() > 0 ? 'friends' : 'account';
+      } else if (!cloudState.isAdmin && (state.dataHubTab === 'feedback' || state.dataHubTab === 'metrics')) {
+        state.dataHubTab = 'account';
+      }
+    }
     state.formatMenuOpen = false;
     state.langMenuOpen = false;
     state.themeMenuOpen = false;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('#btn-footer-feedback')) {
+    state.dataHubOpen = true;
+    state.dataHubTab = 'send-feedback';
+    render();
+    return true;
+  }
+
+  if (e.target.closest('#btn-sound-toggle')) {
+    const next = toggleSoundEnabled();
     renderDataHubModal();
+    showToast(next
+      ? tr('Som de teclado mecânico ativado!', 'Mechanical keyboard sound enabled!')
+      : tr('Som de teclado mecânico desativado.', 'Mechanical keyboard sound muted.'));
     return true;
   }
 
   const hubTabBtn = e.target.closest('[data-hub-tab]');
   if (hubTabBtn) {
-    const reqTab = hubTabBtn.dataset.hubTab;
-    state.dataHubTab = cloudState.isAdmin && (reqTab === 'feedback' || reqTab === 'metrics') ? reqTab : 'account';
+    const reqTab = hubTabBtn.dataset.hubTab || 'account';
+    const allowed = new Set(['account', 'friends', 'send-feedback']);
+    if (cloudState.isAdmin) { allowed.add('feedback'); allowed.add('metrics'); }
+    state.dataHubTab = allowed.has(reqTab) ? reqTab : 'account';
     hubConfirmDeleteFbId = null;
-    renderDataHubModal();
+    render();
     if (state.dataHubTab === 'metrics') loadAdminMetrics();
     return true;
   }

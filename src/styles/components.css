@@ -707,3 +707,35 @@ body[data-theme="midnight"] .bilio-brand-logo .logo-pill {
   transform: translateX(20px);
   background: var(--t-ink);
 }
+
+/* Mobile Edge-Swipe Back Indicator (PWA / iOS / Android) */
+html, body {
+  overscroll-behavior-x: contain;
+}
+.bilio-edge-back-indicator {
+  position: fixed;
+  left: 0;
+  top: 50%;
+  z-index: 90;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 2px solid var(--t-border);
+  background: var(--t-surface);
+  color: var(--t-ink);
+  box-shadow: 3px 3px 0 var(--t-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-56px, -50%, 0);
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.bilio-edge-back-indicator.is-visible {
+  opacity: 0.96;
+}
+.bilio-edge-back-indicator.is-ready {
+  background: var(--t-accent);
+  color: var(--t-btn-ink, var(--t-ink));
+}

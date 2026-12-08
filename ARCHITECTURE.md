@@ -1,4 +1,4 @@
-# Bilio — Architecture Guide (v3.4.0)
+# Bilio — Architecture Guide (v3.8.0)
 
 Bilio is a **zero-build, modular ES-module web application & PWA** designed to run natively on **GitHub Pages** (`index.html` + `src/app/main.js`) and also bundle into a **single-file standalone offline HTML** via `scripts/build-standalone.py`.
 
@@ -14,7 +14,8 @@ All configuration/static assets stay at the repository root, and all application
     ├── app/                          # Entry point, routing & layout wiring (thin, no business logic)
     │   ├── main.js                   # App bootstrap, global render/event delegation
     │   ├── tabs.registry.js          # Tab registry & navigation wiring
-    │   └── scroll-guard.js           # Global scroll position preservation
+    │   ├── scroll-guard.js           # Global scroll position preservation
+    │   └── history-nav.js            # Mobile swipe-back gesture & browser History API routing
     │
     ├── components/
     │   ├── ui/                       # Generic reusable UI components (header, toast, tooltip, modals, deck cards)
@@ -22,8 +23,7 @@ All configuration/static assets stay at the repository root, and all application
     │       ├── overview/
     │       ├── decks/                # Garage + Dedicated Deck Page (deck-detail*, deck-trajectory, decks.*)
     │       ├── opponents/
-    │       ├── performance/
-    │       ├── coach/                # PRO Coach & standalone Decklist Analyzer
+    │       ├── performance/          # Sua Performance (Benchmarks) + Sala de Treinamento (Coach & Arquétipos)
     │       ├── history/
     │       ├── life-counter/
     │       ├── report/

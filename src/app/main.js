@@ -10,6 +10,7 @@ import { renderActiveTab } from './tabs.registry.js';
 import { initTooltipSystem, normalizeNativeTitles } from '../components/ui/tooltip.js';
 import { initSoundSystem } from '../services/sound.service.js';
 import { renderWithScrollGuard } from './scroll-guard.js';
+import { initHistoryNavigation, syncHistoryNav } from './history-nav.js';
 import { initTableScrollbars } from '../components/ui/hscroll-table.js';
 import { syncHeaderAndI18n, handleHeaderClick, handleHeaderKeydown, repositionOpenHeaderDropdowns } from '../components/ui/header.view.js';
 import { initFilterSelects, syncFilterControls, bindFilterInputs, handleFilterClick } from '../components/ui/filters-bar.view.js';
@@ -22,6 +23,7 @@ import {
   handleFeedbackChange
 } from '../components/ui/feedback-modal.view.js';
 import {
+  isMatchShareModalOpen,
   closeMatchShareModal,
   handleMatchShareClick
 } from '../components/ui/match-share-modal.view.js';
@@ -29,7 +31,7 @@ import { renderKPIs } from '../components/features/overview/overview.view.js';
 import { handleOverviewClick } from '../components/features/overview/overview.handlers.js';
 import { handleDecksClick, handleDecksInput, handleDecksChange } from '../components/features/decks/decks.handlers.js';
 import { handleOpponentsClick, handleOpponentsInput } from '../components/features/opponents/opponents.handlers.js';
-import { handleCoachClick, handleCoachInput, handleCoachChange } from '../components/features/coach/coach.handlers.js';
+import { handlePerformanceClick, handlePerformanceInput, handlePerformanceChange } from '../components/features/performance/performance.handlers.js';
 import { handleHistoryClick, handleHistoryInput } from '../components/features/history/history.handlers.js';
 import {
   handleLifeCounterClick,
@@ -41,7 +43,7 @@ import {
 } from '../components/features/life-counter/life-counter.handlers.js';
 import { handleReportClick, handleReportInput, handleReportChange } from '../components/features/report/report.handlers.js';
 import { renderRecapModal } from '../components/features/recap/recap.view.js';
-import { closeRecapModal, handleRecapClick, handleRecapKeydown } from '../components/features/recap/recap.handlers.js';
+import { isRecapModalOpen, closeRecapModal, handleRecapClick, handleRecapKeydown } from '../components/features/recap/recap.handlers.js';
 import { renderFriendsModal } from '../components/features/friends/friends.view.js';
 import {
   closeFriendsModal,
@@ -122,7 +124,7 @@ function render(preserveFocusId = null) {
       root,
       () => { root.innerHTML = renderActiveTab(state.tab, filtered); },
       {
-        contextKey: `${state.tab}::${state.format}::${state.tab === 'decks' ? (state.selectedDeck || '__garage__') : ''}::${state.tab === 'decks' ? (state.deckDetailTab || 'summary') : ''}`,
+        contextKey: `${state.tab}::${state.format}::${state.tab === 'decks' ? (state.selectedDeck || '__garage__') : (state.tab === 'performance' ? (state.perfTab || 'benchmarks') : '')}::${state.tab === 'decks' ? (state.deckDetailTab || 'summary') : ''}`,
         preserveWindow: true
       }
     );
@@ -134,6 +136,7 @@ function render(preserveFocusId = null) {
 
   normalizeNativeTitles(document);
   requestAnimationFrame(initTableScrollbars);
+  syncHistoryNav();
 
   if (preserveFocusId) {
     const el = document.getElementById(preserveFocusId);
@@ -227,21 +230,25 @@ initTooltipSystem({
 bindFilterInputs(render);
 
 document.addEventListener('click', e => {
-  if (handleMatchShareClick(e)) return;
-  if (handleRecapClick(e)) return;
-  if (handleFriendsClick(e, ctx)) return;
-  if (handleFeedbackClick(e)) return;
-  if (handleDataHubClick(e, ctx)) return;
-  if (handleHeaderClick(e, ctx)) return;
-  if (e.target.closest('a[href]')) return;
-  if (handleFilterClick(e, ctx)) return;
-  if (handleOverviewClick(e, ctx)) return;
-  if (handleDecksClick(e, ctx)) return;
-  if (handleOpponentsClick(e, ctx)) return;
-  if (handleCoachClick(e, ctx)) return;
-  if (handleHistoryClick(e, ctx)) return;
-  if (handleLifeCounterClick(e, ctx)) return;
-  handleReportClick(e, ctx);
+  try {
+    if (handleMatchShareClick(e)) return;
+    if (handleRecapClick(e)) return;
+    if (handleFriendsClick(e, ctx)) return;
+    if (handleFeedbackClick(e)) return;
+    if (handleDataHubClick(e, ctx)) return;
+    if (handleHeaderClick(e, ctx)) return;
+    if (e.target.closest('a[href]')) return;
+    if (handleFilterClick(e, ctx)) return;
+    if (handleOverviewClick(e, ctx)) return;
+    if (handleDecksClick(e, ctx)) return;
+    if (handleOpponentsClick(e, ctx)) return;
+    if (handlePerformanceClick(e, ctx)) return;
+    if (handleHistoryClick(e, ctx)) return;
+    if (handleLifeCounterClick(e, ctx)) return;
+    handleReportClick(e, ctx);
+  } finally {
+    queueMicrotask(syncHistoryNav);
+  }
 });
 
 document.addEventListener('input', e => {
@@ -252,7 +259,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'quick-search') { state.quickSearch = e.target.value; render('quick-search'); return; }
   if (handleDecksInput(e, ctx)) return;
   if (handleOpponentsInput(e, ctx)) return;
-  if (handleCoachInput(e)) return;
+  if (handlePerformanceInput(e)) return;
   if (handleHistoryInput(e, ctx)) return;
   handleReportInput(e);
 });
@@ -261,7 +268,7 @@ document.addEventListener('change', e => {
   if (handleFeedbackChange(e)) return;
   if (handleDataHubChange(e, ctx)) return;
   if (handleDecksChange(e, ctx)) return;
-  if (handleCoachChange(e, ctx)) return;
+  if (handlePerformanceChange(e, ctx)) return;
   if (handleLifeCounterChange(e, ctx)) return;
   handleReportChange(e, ctx);
 });
@@ -283,3 +290,13 @@ window.addEventListener('resize', () => {
 rebuildMatches();
 initFilterSelects();
 render();
+initHistoryNavigation({
+  render,
+  isMatchShareOpen: isMatchShareModalOpen,
+  closeMatchShare: closeMatchShareModal,
+  isRecapOpen: isRecapModalOpen,
+  closeRecap: closeRecapModal,
+  closeFeedback: closeFeedbackModal,
+  closeFriends: closeFriendsModal,
+  closeLifeOverlays: closeLifeCounterOverlays
+});

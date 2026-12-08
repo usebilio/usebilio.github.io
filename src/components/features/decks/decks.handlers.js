@@ -1,4 +1,4 @@
-import { state } from '../../../lib/state/store.js';
+import { state, createEmptyDecklistFilters } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { getFilteredMatches } from '../../../lib/data/matches.repository.js';
 import { MANA_ORDER } from '../../../lib/constants/mana-identity.data.js';
@@ -309,6 +309,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckRenameEditor = false;
     state.showDeckXrayAnalyzer = false;
     state.decklistSearch = '';
+    state.decklistFiltersOpen = false;
+    state.decklistFilters = createEmptyDecklistFilters();
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
     state.decklistPreviewCard = '';
@@ -364,6 +366,36 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     return true;
   }
 
+  if (e.target.closest('#btn-dl-toggle-filters')) {
+    state.decklistFiltersOpen = !state.decklistFiltersOpen;
+    render();
+    return true;
+  }
+
+  const dlFilterBtn = e.target.closest('[data-dl-filter-axis][data-dl-filter-val]');
+  if (dlFilterBtn) {
+    const axis = dlFilterBtn.dataset.dlFilterAxis || '';
+    const val = dlFilterBtn.dataset.dlFilterVal || '';
+    if (!state.decklistFilters || typeof state.decklistFilters !== 'object') {
+      state.decklistFilters = createEmptyDecklistFilters();
+    }
+    if (axis && val && Array.isArray(state.decklistFilters[axis])) {
+      const cur = state.decklistFilters[axis];
+      const idx = cur.indexOf(val);
+      if (idx >= 0) cur.splice(idx, 1);
+      else cur.push(val);
+      render();
+    }
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-clear-filters]')) {
+    state.decklistFilters = createEmptyDecklistFilters();
+    state.decklistSearch = '';
+    render();
+    return true;
+  }
+
   if (e.target.closest('[data-dl-clear-search]')) {
     state.decklistSearch = '';
     render();
@@ -392,6 +424,9 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     const dk = delCatBtn.dataset.deckKey || state.selectedDeck || '';
     const cat = delCatBtn.dataset.dlDelCat || '';
     if (dk && cat && removeDeckCustomCategory(dk, cat)) {
+      if (state.decklistFilters && Array.isArray(state.decklistFilters.customCats)) {
+        state.decklistFilters.customCats = state.decklistFilters.customCats.filter(c => c !== cat);
+      }
       render();
       showToast(tr(`Categoria "${cat}" removida.`, `Category "${cat}" removed.`));
     }
@@ -565,6 +600,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckRenameEditor = false;
     state.showDeckXrayAnalyzer = false;
     state.decklistSearch = '';
+    state.decklistFiltersOpen = false;
+    state.decklistFilters = createEmptyDecklistFilters();
     state.decklistAssignCard = '';
     state.decklistPreviewCard = '';
     state.deckXrayError = '';
@@ -616,11 +653,12 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 
   const openCoachAnalyzerBtn = e.target.closest('[data-deck-open-coach-analyzer]');
   if (openCoachAnalyzerBtn) {
-    const dk = openCoachAnalyzerBtn.dataset.deckOpenCoachAnalyzer || '';
+    const dk = openCoachAnalyzerBtn.dataset.deckOpenCoachAnalyzer || state.selectedDeck || '';
     if (dk) {
       selectDeckForAnalyzer(dk);
-      state.tab = 'coach';
-      state.coachSection = 'decklist';
+      state.selectedDeck = dk;
+      state.tab = 'decks';
+      state.deckDetailTab = 'analysis';
       render();
     }
     return true;
@@ -802,6 +840,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckRenameEditor = false;
     state.showDeckXrayAnalyzer = false;
     state.decklistSearch = '';
+    state.decklistFiltersOpen = false;
+    state.decklistFilters = createEmptyDecklistFilters();
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
     state.decklistPreviewCard = '';

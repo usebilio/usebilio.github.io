@@ -1,4 +1,4 @@
-import { getActiveFormat } from '../../../lib/state/store.js';
+import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { isEn, tr, fmtRecord, fmtNum } from '../../../services/i18n.service.js';
 import { deckDisplayName, getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
 import { esc, fmtPct, wrClass } from '../../../lib/utils/formatters.js';
@@ -13,8 +13,43 @@ import {
   deltaTxtCls,
   computePerformanceModel
 } from './performance.service.js';
+import { renderCoach } from './performance-coach.view.js';
+
+function perfSubNavHtml(activeSub) {
+  const tabs = [
+    {
+      k: 'benchmarks',
+      l: tr('Sua Performance', 'Your Performance'),
+      svg: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>'
+    },
+    {
+      k: 'coach',
+      l: tr('Sala de Treinamento', 'Training Room'),
+      svg: '<circle cx="12" cy="12" r="9.5"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/>'
+    }
+  ];
+  return `
+    <div class="nb-card-sm p-2 flex items-center gap-1.5 flex-wrap" role="tablist" aria-label="${esc(tr('Sub-seções de Performance', 'Performance sections'))}">
+      ${tabs.map(t => `
+        <button type="button" role="tab" aria-selected="${activeSub === t.k ? 'true' : 'false'}"
+          data-perf-tab="${t.k}"
+          class="nb-btn px-3.5 py-2 text-xs inline-flex items-center gap-1.5 ${activeSub === t.k ? 'nb-btn-yellow' : ''}">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${t.svg}</svg>
+          <span>${esc(t.l)}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
 
 export function renderPerformance(filtered) {
+  const perfTab = state.perfTab === 'coach' ? 'coach' : 'benchmarks';
+  const navHtml = perfSubNavHtml(perfTab);
+
+  if (perfTab === 'coach') {
+    return `<div class="space-y-4">${navHtml}${renderCoach(filtered)}</div>`;
+  }
+
   const activeFmt = getActiveFormat();
 
   const referenceBlockHtml = `
@@ -80,7 +115,7 @@ export function renderPerformance(filtered) {
   `;
 
   if (!filtered.length) {
-    return `${renderEmptyState()}${referenceBlockHtml}`;
+    return `<div class="space-y-4">${navHtml}${renderEmptyState()}${referenceBlockHtml}</div>`;
   }
 
   const { sAll, s1v1, s3p, s4p, effDecks, usedMin5, insights, seatMap, seatTotalLogged } = computePerformanceModel(filtered);
@@ -215,6 +250,7 @@ export function renderPerformance(filtered) {
 
   return `
     <div class="space-y-5">
+      ${navHtml}
       <div class="grid grid-cols-1 ${activeFmt.cmdFormat || s4p.total ? 'lg:grid-cols-2' : ''} gap-4">
         ${gauge1v1Html}
         ${(activeFmt.cmdFormat || s4p.total) ? gauge4pHtml : ''}

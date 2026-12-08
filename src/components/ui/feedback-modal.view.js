@@ -5,7 +5,7 @@ import { esc } from '../../lib/utils/formatters.js';
 import { renderWithScrollGuard } from '../../app/scroll-guard.js';
 import { showToast, copyTextToClipboard } from './toast.js';
 
-const FB_APP_VERSION = '3.5.2';
+const FB_APP_VERSION = '3.8.0';
 const FB_COOLDOWN_MS = 30000;
 
 const fbModalState = {
@@ -87,11 +87,16 @@ export function renderFeedbackModal() {
     navBtn.setAttribute('aria-label', tr('Enviar feedback ou reportar problema', 'Send feedback or report an issue'));
   }
 
-  if (!state.feedbackOpen) {
+  const hubSlot = document.getElementById('hub-feedback-slot');
+  const embeddedMode = Boolean(hubSlot && state.dataHubOpen && state.dataHubTab === 'send-feedback');
+
+  if (!state.feedbackOpen && !embeddedMode) {
     host.classList.add('hidden');
     host.innerHTML = '';
     return;
   }
+
+  if (embeddedMode) fbPrefillContact();
 
   const vp = fbViewportString();
   const ctxSummary = `v${FB_APP_VERSION} · ${state.tab} · ${state.format} · ${state.theme} · ${vp}`;
@@ -102,6 +107,96 @@ export function renderFeedbackModal() {
     { key: 'suggestion', icon: 'spark', pt: 'Sugestão', en: 'Suggestion' },
     { key: 'other', icon: 'feedback', pt: 'Outro', en: 'Other' }
   ];
+
+  const innerBodyHtml = fbModalState.submitted ? `
+    <div class="py-4 text-center space-y-3">
+      <div class="w-12 h-12 mx-auto rounded-full bg-[#C8CF7A] border-2 border-[#4E3626] inline-flex items-center justify-center text-[#263117]">
+        ${fbIconSvg('check', 24)}
+      </div>
+      <div class="space-y-1">
+        <h3 class="text-lg font-black">${esc(tr('Feedback enviado!', 'Feedback sent!'))}</h3>
+        <p class="text-xs font-semibold text-muted leading-relaxed">
+          ${esc(tr('Obrigado por ajudar a melhorar o Bilio. Sua mensagem foi salva com segurança.', 'Thank you for helping improve Bilio. Your message has been safely recorded.'))}
+        </p>
+      </div>
+      <div class="flex items-center justify-center gap-2 pt-2">
+        <button type="button" id="btn-feedback-send-another" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">
+          ${esc(tr('Enviar outro', 'Send another'))}
+        </button>
+      </div>
+    </div>
+  ` : `
+    <div class="space-y-3.5">
+      <div class="space-y-1.5">
+        <span class="block text-xs font-black uppercase tracking-wider text-muted">${esc(tr('Tipo de mensagem', 'Category'))}</span>
+        <div class="grid grid-cols-3 gap-1.5">
+          ${cats.map(c => `
+            <button type="button" data-fb-cat="${c.key}"
+              class="nb-btn ${fbModalState.category === c.key ? 'nb-btn-yellow' : ''} py-2 px-1.5 text-xs inline-flex items-center justify-center gap-1">
+              ${fbIconSvg(c.icon, 13)}
+              <span class="truncate">${esc(tr(c.pt, c.en))}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <label for="feedback-message-input" class="text-xs font-black uppercase tracking-wider text-muted">${esc(tr('Mensagem *', 'Message *'))}</label>
+          <span id="feedback-char-count" class="text-xs font-mono font-bold text-muted tabular-nums">${msgLen}/1200</span>
+        </div>
+        <textarea id="feedback-message-input" rows="4" maxlength="1200"
+          placeholder="${esc(tr('Descreva o que aconteceu, em qual tela estava ou qual sugestão você gostaria de ver no Bilio...', 'Describe what happened, which screen you were on, or what feature you would like to see in Bilio...'))}"
+          class="w-full px-3 py-2 text-xs font-semibold bg-[#FCF8F0] leading-relaxed resize-y">${esc(fbModalState.message)}</textarea>
+      </div>
+
+      <div class="space-y-1">
+        <label for="feedback-contact-input" class="block text-xs font-black uppercase tracking-wider text-muted">${esc(tr('Seu nome ou contato (opcional)', 'Your name or contact (optional)'))}</label>
+        <input id="feedback-contact-input" type="text" maxlength="100" value="${esc(fbModalState.contact)}"
+          placeholder="${esc(tr('Ex.: João, @seuinsta ou e-mail (para retorno)', 'E.g., Alex, @handle, or email (for follow-up)'))}"
+          class="w-full px-3 py-2 text-xs font-bold bg-[#FCF8F0]" />
+      </div>
+
+      <label class="nb-subtle p-2.5 flex items-start gap-2.5 cursor-pointer select-none">
+        <input id="feedback-include-ctx" type="checkbox" ${fbModalState.includeContext ? 'checked' : ''} class="mt-0.5 accent-[#4E3626] w-4 h-4 shrink-0 cursor-pointer" />
+        <span class="min-w-0 space-y-0.5">
+          <span class="block text-xs font-extrabold leading-tight">${esc(tr('Anexar contexto técnico automaticamente', 'Attach technical context automatically'))}</span>
+          <span class="block text-xs font-mono text-muted truncate">${esc(ctxSummary)}</span>
+        </span>
+      </label>
+
+      ${fbModalState.errorText ? `
+        <div class="p-2.5 rounded-xl bg-[#F6DFD7] border-[1.5px] border-[#4E3626] text-xs space-y-2">
+          <div class="font-extrabold text-[#4E2216] inline-flex items-center gap-1.5">
+            ${fbIconSvg('alert', 14)}
+            <span>${esc(fbModalState.errorText)}</span>
+          </div>
+          <button type="button" id="btn-copy-feedback-fallback" class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1 bg-[#FCF8F0]">
+            ${fbIconSvg('copy', 12)}
+            <span>${esc(tr('Copiar mensagem para enviar manualmente', 'Copy message to send manually'))}</span>
+          </button>
+        </div>
+      ` : ''}
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        ${!embeddedMode ? `<button type="button" id="btn-close-feedback" class="nb-btn px-3.5 py-2 text-xs">${esc(tr('Cancelar', 'Cancel'))}</button>` : ''}
+        <button type="button" id="btn-submit-feedback" ${fbModalState.submitting ? 'disabled' : ''}
+          class="nb-btn nb-btn-green px-4 py-2 text-xs inline-flex items-center gap-1.5 ${fbModalState.submitting ? 'opacity-60 cursor-wait' : ''}">
+          ${fbIconSvg('send', 13)}
+          <span>${esc(fbModalState.submitting ? tr('Enviando...', 'Sending...') : tr('Enviar Feedback', 'Send Feedback'))}</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  if (embeddedMode && !state.feedbackOpen) {
+    host.classList.add('hidden');
+    host.innerHTML = '';
+    renderWithScrollGuard(hubSlot, () => {
+      hubSlot.innerHTML = innerBodyHtml;
+    }, { contextKey: `fb-hub::${fbModalState.submitted ? 'done' : 'form'}` });
+    return;
+  }
 
   host.classList.remove('hidden');
   renderWithScrollGuard(host, () => {
@@ -122,96 +217,7 @@ export function renderFeedbackModal() {
             ${fbIconSvg('close', 14)}
           </button>
         </div>
-
-        ${fbModalState.submitted ? `
-          <div class="py-4 text-center space-y-3">
-            <div class="w-12 h-12 mx-auto rounded-full bg-[#C8CF7A] border-2 border-[#4E3626] inline-flex items-center justify-center text-[#263117]">
-              ${fbIconSvg('check', 24)}
-            </div>
-            <div class="space-y-1">
-              <h3 class="text-lg font-black">${esc(tr('Feedback enviado!', 'Feedback sent!'))}</h3>
-              <p class="text-xs font-semibold text-muted leading-relaxed">
-                ${esc(tr('Obrigado por ajudar a melhorar o Bilio. Sua mensagem foi salva com segurança.', 'Thank you for helping improve Bilio. Your message has been safely recorded.'))}
-              </p>
-            </div>
-            <div class="grid grid-cols-2 gap-2 pt-2">
-              <button type="button" id="btn-feedback-send-another" class="nb-btn py-2 text-xs">
-                ${esc(tr('Enviar outro', 'Send another'))}
-              </button>
-              <button type="button" id="btn-close-feedback" class="nb-btn nb-btn-yellow py-2 text-xs">
-                ${esc(tr('Voltar ao app', 'Back to app'))}
-              </button>
-            </div>
-          </div>
-        ` : `
-          <div class="space-y-3.5">
-            <!-- Category Selector -->
-            <div class="space-y-1.5">
-              <span class="block text-xs font-black uppercase tracking-wider text-muted">${esc(tr('Tipo de mensagem', 'Category'))}</span>
-              <div class="grid grid-cols-3 gap-1.5">
-                ${cats.map(c => `
-                  <button type="button" data-fb-cat="${c.key}"
-                    class="nb-btn ${fbModalState.category === c.key ? 'nb-btn-yellow' : ''} py-2 px-1.5 text-xs inline-flex items-center justify-center gap-1">
-                    ${fbIconSvg(c.icon, 13)}
-                    <span class="truncate">${esc(tr(c.pt, c.en))}</span>
-                  </button>
-                `).join('')}
-              </div>
-            </div>
-
-            <!-- Message Textarea -->
-            <div class="space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <label for="feedback-message-input" class="text-xs font-black uppercase tracking-wider text-muted">${esc(tr('Mensagem *', 'Message *'))}</label>
-                <span id="feedback-char-count" class="text-xs font-mono font-bold text-muted tabular-nums">${msgLen}/1200</span>
-              </div>
-              <textarea id="feedback-message-input" rows="4" maxlength="1200"
-                placeholder="${esc(tr('Descreva o que aconteceu, em qual tela estava ou qual sugestão você gostaria de ver no Bilio...', 'Describe what happened, which screen you were on, or what feature you would like to see in Bilio...'))}"
-                class="w-full px-3 py-2 text-xs font-semibold bg-[#FCF8F0] leading-relaxed resize-y">${esc(fbModalState.message)}</textarea>
-            </div>
-
-            <!-- Optional Contact -->
-            <div class="space-y-1">
-              <label for="feedback-contact-input" class="block text-xs font-black uppercase tracking-wider text-muted">${esc(tr('Seu nome ou contato (opcional)', 'Your name or contact (optional)'))}</label>
-              <input id="feedback-contact-input" type="text" maxlength="100" value="${esc(fbModalState.contact)}"
-                placeholder="${esc(tr('Ex.: João, @seuinsta ou e-mail (para retorno)', 'E.g., Alex, @handle, or email (for follow-up)'))}"
-                class="w-full px-3 py-2 text-xs font-bold bg-[#FCF8F0]" />
-            </div>
-
-            <!-- Auto Technical Context Toggle -->
-            <label class="nb-subtle p-2.5 flex items-start gap-2.5 cursor-pointer select-none">
-              <input id="feedback-include-ctx" type="checkbox" ${fbModalState.includeContext ? 'checked' : ''} class="mt-0.5 accent-[#4E3626] w-4 h-4 shrink-0 cursor-pointer" />
-              <span class="min-w-0 space-y-0.5">
-                <span class="block text-xs font-extrabold leading-tight">${esc(tr('Anexar contexto técnico automaticamente', 'Attach technical context automatically'))}</span>
-                <span class="block text-xs font-mono text-muted truncate">${esc(ctxSummary)}</span>
-              </span>
-            </label>
-
-            ${fbModalState.errorText ? `
-              <div class="p-2.5 rounded-xl bg-[#F6DFD7] border-[1.5px] border-[#4E3626] text-xs space-y-2">
-                <div class="font-extrabold text-[#4E2216] inline-flex items-center gap-1.5">
-                  ${fbIconSvg('alert', 14)}
-                  <span>${esc(fbModalState.errorText)}</span>
-                </div>
-                <button type="button" id="btn-copy-feedback-fallback" class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1 bg-[#FCF8F0]">
-                  ${fbIconSvg('copy', 12)}
-                  <span>${esc(tr('Copiar mensagem para enviar manualmente', 'Copy message to send manually'))}</span>
-                </button>
-              </div>
-            ` : ''}
-
-            <div class="flex items-center justify-end gap-2 pt-1">
-              <button type="button" id="btn-close-feedback" class="nb-btn px-3.5 py-2 text-xs">
-                ${esc(tr('Cancelar', 'Cancel'))}
-              </button>
-              <button type="button" id="btn-submit-feedback" ${fbModalState.submitting ? 'disabled' : ''}
-                class="nb-btn nb-btn-green px-4 py-2 text-xs inline-flex items-center gap-1.5 ${fbModalState.submitting ? 'opacity-60 cursor-wait' : ''}">
-                ${fbIconSvg('send', 13)}
-                <span>${esc(fbModalState.submitting ? tr('Enviando...', 'Sending...') : tr('Enviar Feedback', 'Send Feedback'))}</span>
-              </button>
-            </div>
-          </div>
-        `}
+        ${innerBodyHtml}
       </div>
     </div>
   `;
@@ -278,12 +284,13 @@ async function fbHandleSubmit() {
 }
 
 export function handleFeedbackClick(e) {
-  if (e.target.closest('#btn-feedback-modal') || e.target.closest('#btn-footer-feedback')) {
+  if (e.target.closest('#btn-feedback-modal')) {
     if (state.feedbackOpen) closeFeedbackModal();
     else openFeedbackModal();
     return true;
   }
-  if (!state.feedbackOpen) return false;
+  const isActive = state.feedbackOpen || (state.dataHubOpen && state.dataHubTab === 'send-feedback');
+  if (!isActive) return false;
 
   if (e.target.closest('#btn-close-feedback') || e.target.id === 'feedback-backdrop') {
     closeFeedbackModal();
@@ -323,7 +330,8 @@ export function handleFeedbackClick(e) {
 }
 
 export function handleFeedbackInput(e) {
-  if (!state.feedbackOpen) return false;
+  const isActive = state.feedbackOpen || (state.dataHubOpen && state.dataHubTab === 'send-feedback');
+  if (!isActive) return false;
   if (e.target.id === 'feedback-message-input') {
     fbModalState.message = e.target.value;
     const counter = document.getElementById('feedback-char-count');
@@ -338,7 +346,8 @@ export function handleFeedbackInput(e) {
 }
 
 export function handleFeedbackChange(e) {
-  if (!state.feedbackOpen) return false;
+  const isActive = state.feedbackOpen || (state.dataHubOpen && state.dataHubTab === 'send-feedback');
+  if (!isActive) return false;
   if (e.target.id === 'feedback-include-ctx') {
     fbModalState.includeContext = Boolean(e.target.checked);
     return true;

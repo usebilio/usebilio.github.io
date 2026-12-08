@@ -509,16 +509,19 @@ export function renderFriendsModal() {
   const host = document.getElementById('friends-modal');
   if (!host) return;
 
-  if (!state.friendsOpen) {
-    host.classList.add('hidden');
-    host.innerHTML = '';
-    return;
-  }
-
   const isSignedIn = Boolean(cloudState.user);
   const badgeCount = getTotalFriendsBadgeCount();
   const friendsCount = getAcceptedFriends().length;
   const activeTab = state.friendsTab || 'notifications';
+
+  const hubSlot = document.getElementById('hub-friends-slot');
+  const embeddedMode = Boolean(hubSlot && state.dataHubOpen && state.dataHubTab === 'friends');
+
+  if (!state.friendsOpen && !embeddedMode) {
+    host.classList.add('hidden');
+    host.innerHTML = '';
+    return;
+  }
 
   let contentHtml = '';
   if (!isSignedIn) {
@@ -529,6 +532,36 @@ export function renderFriendsModal() {
     contentHtml = frRenderCodeTab();
   } else {
     contentHtml = frRenderNotificationsTab();
+  }
+
+  const subTabsHtml = isSignedIn ? `
+    <div class="flex items-center gap-1.5 flex-wrap pb-2.5 border-b border-[#DCCBAE]">
+      <button type="button" data-fr-tab="notifications"
+        class="nb-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5 ${activeTab === 'notifications' ? 'nb-pill-active' : ''}">
+        ${frIcon('bell', 12)}
+        <span>${esc(tr('Notificações', 'Notifications'))}</span>
+        ${badgeCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#D7653A] text-[#FCF8F0] tabular-nums">${badgeCount}</span>` : ''}
+      </button>
+      <button type="button" data-fr-tab="friends"
+        class="nb-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5 ${activeTab === 'friends' ? 'nb-pill-active' : ''}">
+        ${frIcon('users', 12)}
+        <span>${esc(tr('Meus Amigos', 'My Friends'))} (${friendsCount})</span>
+      </button>
+      <button type="button" data-fr-tab="code"
+        class="nb-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5 ${activeTab === 'code' ? 'nb-pill-active' : ''}">
+        ${frIcon('userPlus', 12)}
+        <span>${esc(tr('Meu Código / +Add', 'My Code / +Add'))}</span>
+      </button>
+    </div>
+  ` : '';
+
+  if (embeddedMode && !state.friendsOpen) {
+    host.classList.add('hidden');
+    host.innerHTML = '';
+    renderWithScrollGuard(hubSlot, () => {
+      hubSlot.innerHTML = `<div class="space-y-3">${subTabsHtml}${contentHtml}</div>`;
+    }, { contextKey: `friends-hub::${activeTab}` });
+    return;
   }
 
   host.classList.remove('hidden');

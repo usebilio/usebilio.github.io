@@ -171,7 +171,6 @@ export function renderDeckDetailPage(activeDeckObj) {
                 class="nb-btn px-3.5 py-2 text-xs inline-flex items-center gap-1.5 ${subTab === 'analysis' ? 'nb-btn-yellow' : ''}">
                 ${ddIcon('compass', 14)}
                 <span>${esc(tr('Análise & Goldfish', 'Analysis & Goldfish'))}</span>
-                <span class="px-1 py-0.2 rounded text-[9px] font-black bg-[#4E3626] text-[#F1D27A] leading-none">PRO</span>
               </button>
             ` : ''}
           </div>
@@ -259,7 +258,7 @@ export function renderDeckDetailPage(activeDeckObj) {
             `}
           </div>
 
-          <!-- Right Column: Power Snapshot (PRO) + Commander & Decklist Meta + Rivals + Folder Style -->
+          <!-- Right Column: Power Snapshot + Commander & Decklist Meta + Rivals + Folder Style -->
           <div class="lg:col-span-5 space-y-4">
             ${isPro ? (savedAnalysis ? `
               <div class="space-y-2">
@@ -278,7 +277,6 @@ export function renderDeckDetailPage(activeDeckObj) {
               <div class="nb-card p-4 flex items-center justify-between gap-2 flex-wrap">
                 <div>
                   <div class="flex items-center gap-1.5">
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-[#4E3626] text-[#F1D27A]">PRO</span>
                     <span class="text-xs font-black">${esc(tr('Notas da Decklist & Bracket', 'Decklist Scores & Bracket'))}</span>
                   </div>
                   <p class="text-[11px] font-semibold text-muted mt-0.5">${esc(tr('Adicione a lista na aba Decklist para calcular as 4 notas e o Bracket.', 'Add your list in the Decklist tab to score the 4 pillars and Bracket.'))}</p>

@@ -160,6 +160,10 @@ export async function openMatchShareModal(matchId) {
   return true;
 }
 
+export function isMatchShareModalOpen() {
+  return Boolean(msModalState.open);
+}
+
 export function closeMatchShareModal() {
   if (!msModalState.open) return false;
   msModalState.open = false;
