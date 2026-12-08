@@ -3,14 +3,44 @@
 > Documento oficial de histórico de versões e decisões do projeto **Bilio** (`https://usebilio.github.io`).
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
-## Versão Base Estável (Ponto de Restauração)
-- **Versão:** `v3.5.2` (Commit `1ae492537e` em `usebilio/usebilio.github.io`)
-- **Arquitetura:** Zero-build modular ES Modules (Caminho 1 — `87` módulos JS, `0` erros em `scripts/validate-arch.py`)
+## Versão Atual & Ponto de Restauração
+- **Versão Atual em Produção:** `v3.8.3` (`usebilio/usebilio.github.io` · `88` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
+- **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
 
 ---
 
+## Registro de Sessões
+
+### 2026-12-08 — Fechamento do Dia (`v3.5.2` → `v3.8.3`)
+- **Publicação atômica no GitHub Pages:** `v3.8.3` publicada ao vivo em `usebilio/usebilio.github.io` (`107` arquivos limpos, `88` módulos JS, `0` erros).
+- **Decisões de produto consolidadas:** todos os antigos recursos PRO foram liberados gratuitamente para 100% dos jogadores (apenas Inbox/Métricas Admin permanecem restritos ao Admin); topo reduzido de 15 para 10 botões; Analisador de Decklist passou a viver exclusivamente dentro de cada deck.
+- **Entregas do dia:**
+  - `v3.5.2`: auditoria geral, hardening de imports ES Modules, criação do ponto de restauração `.rar` e skill persistente `bilio-project` + regra `"Chega por hoje"`.
+  - `v3.6.0` → `v3.6.1`: PRO liberado para todos, Performance unificada (`Sua Performance` + `Sala de Treinamento`), Modo Noturno em `Temas`, Central `Conta` unificando Perfil/Google, Som, Amigos e Feedback.
+  - `v3.6.2`: dedicatória bilíngue no rodapé (*“Isso só é possível pois estou no ombro de gigantes.”* — Scryfall, Rebell Lily e comunidade).
+  - `v3.7.0` → `v3.7.1`: painel expansível de filtros combináveis na Decklist (Tipo, Função, MV, Cor, Raridade, Mana Produzida, Subtipos/Tribos, Keywords, Minhas Categorias) + busca com sintaxe estilo Scryfall (`t:`, `o:`, `mv<=`, `r:`, `kw:`, `p:`, `-`).
+  - `v3.8.0`: navegação Voltar nativa (`src/app/history-nav.js` via `History API` + gesto edge-swipe da borda esquerda com indicador flutuante `←`).
+  - `v3.8.1`: explicações bilíngues por hover rápido (`260ms`) e toque longo (`420ms`, acima do dedo) em todas as 48 métricas e categorias da análise do deck.
+  - `v3.8.2`: **Zona de Comando** separada e destacada no topo da Decklist (Comandante ou dupla Partner) nos modos Imagens e Texto, com detecção automática pelos dados do deck.
+  - `v3.8.3`: abertura de decks e trocas de tela sempre no cabeçalho (`resetWindowOnContextChange: true` em `scroll-guard.js`), mantendo a trava de scroll em ações dentro da mesma página.
+- **Pendências / próximos passos:** testar todas as novidades no celular em `https://usebilio.github.io` e revogar o token temporário do GitHub nas configurações da conta.
+
+---
+
 ## Histórico de Versões
+
+### `v3.8.3` — Abertura de Páginas & Decks Sempre no Cabeçalho
+- `src/app/scroll-guard.js` + `src/app/main.js`: adicionado `resetWindowOnContextChange: true` para resetar `window.scrollTo(0, 0)` automaticamente sempre que o contexto de tela muda (ex.: clicar em um deck lá embaixo na Garagem, abrir um deck pela Visão Geral / Sala de Treinamento ou trocar de sub-aba), mantendo a preservação de scroll intacta em todas as interações dentro da mesma tela.
+
+### `v3.8.2` — Zona de Comando Separada na Decklist (Comandante / Partners)
+- O(s) comandante(s) do deck agora ficam **destacados e separados em uma seção própria no topo (`Zona de Comando`)**, acima de **`Restante do Deck`**, tanto no modo **Imagens** quanto no modo **Texto** (`src/components/features/decks/deck-detail-cards.view.js` + `partitionDeckCardsForDisplay()` em `src/lib/deck-analysis/deck-grouping.js`).
+- **Detecção automática inteligente (`isDeckCommanderCard`):** mesmo quando a decklist é colada sem o cabeçalho `Commander` / `Comandante` (ou `*CMDR*`), o Bilio identifica automaticamente o comandante ou dupla **Partner** a partir dos dados do deck, sem misturá-lo nas Criaturas.
+
+### `v3.8.1` — Explicações por Hover & Segurar o Dedo nas Análises do Deck
+- Adicionadas explicações bilíngues (PT/EN) em todas as categorias de análise do deck: **Poder da Decklist**, **Letalidade**, **Velocidade**, **Consistência**, **Interação**, **Bracket Recomendado**, **Game Changers (`GC x/3`)**, **Curva / Screw / Flood / Avg MV / Ramp Travado**, **Equilíbrio de Cores**, **Fórmula Frank Karsten**, **Papel na Mesa (*Who's the Beatdown?*)**, **Teoria dos 4 Quadrantes**, **Pacotes Hipergeométricos (`Mão 7`, `Até T4`, `1 Mull.`)**, **Curva de Mana (`Threshold MV`)** e **Assentos do Goldfish**.
+- Melhorias em `src/components/ui/tooltip.js` e `src/styles/components.css`: resposta rápida no hover (`260ms` via `data-tip-fast`), suporte aprimorado a **segurar o dedo (`420ms` long-press)** com posicionamento acima do dedo para não tampar a leitura e bloqueio do menu nativo de seleção de texto (`.tip-pressable` + `contextmenu`).
 
 ### `v3.8.0` — Gesto de Voltar no Celular & Histórico de Navegação Nativo
 - Novo módulo `src/app/history-nav.js` integrando o Bilio com a API `window.history` (`pushState` / `popstate`) e gesto **edge-swipe da borda esquerda** (com indicador visual flutuante `←` compatível com Modo Claro e Modo Noturno).

@@ -226,38 +226,63 @@ export function renderDeckPowerCard(analysis, {
       key: 'lethality',
       code: tr('LETALIDADE', 'LETHALITY'),
       score: Number(analysis.power.lethality) || 0,
-      color: '#D7653A'
+      color: '#D7653A',
+      tip: tr(
+        '<strong>Letalidade (0–10)</strong><br/>Mede a capacidade do deck de encerrar a partida: presença de combos de 2 cartas, finalizadores de alto impacto, Game Changers e pressão natural do comandante.<br/><span class="opacity-75">Toque para expandir as cartas detectadas.</span>',
+        '<strong>Lethality (0–10)</strong><br/>Measures how decisively the deck closes games: 2-card combos, high-impact finishers, Game Changers, and natural commander threat.<br/><span class="opacity-75">Tap to expand detected cards.</span>'
+      )
     },
     {
       key: 'speed',
       code: tr('VELOCIDADE', 'SPEED'),
       score: Number(analysis.power.speed) || 0,
-      color: '#E2A64B'
+      color: '#E2A64B',
+      tip: tr(
+        '<strong>Velocidade (0–10)</strong><br/>Mede o quão cedo o deck desenvolve o plano: custo médio de mana (Avg MV) das mágicas e volume de aceleração barata (ramp de custo ≤ 2 como Sol Ring, Signets e dorks).<br/><span class="opacity-75">Toque para ver o ramp detectado.</span>',
+        '<strong>Speed (0–10)</strong><br/>Measures how fast the deck deploys its game plan: average mana value (Avg MV) and density of cheap ramp (≤ 2 MV rocks, dorks, and land ramp).<br/><span class="opacity-75">Tap to view detected ramp.</span>'
+      )
     },
     {
       key: 'consistency',
       code: tr('CONSISTÊNCIA', 'CONSISTENCY'),
       score: Number(analysis.power.consistency) || 0,
-      color: '#C8CF7A'
+      color: '#C8CF7A',
+      tip: tr(
+        '<strong>Consistência (0–10)</strong><br/>Mede a confiabilidade da lista jogo após jogo: probabilidade de jogar na curva, base de terrenos vs. fórmula de Frank Karsten, tutores e motores de compra (Card Draw).<br/><span class="opacity-75">Toque para ver tutores e compras.</span>',
+        '<strong>Consistency (0–10)</strong><br/>Measures game-to-game reliability: on-curve cast probability, land count vs. Frank Karsten math, tutors, and card draw engines.<br/><span class="opacity-75">Tap to view tutors & draw.</span>'
+      )
     },
     {
       key: 'interaction',
       code: tr('INTERAÇÃO', 'INTERACTION'),
       score: Number(analysis.power.interaction) || 0,
-      color: '#CBE0E6'
+      color: '#CBE0E6',
+      tip: tr(
+        '<strong>Interação (0–10)</strong><br/>Mede o quanto o deck responde e controla a mesa: remoções pontuais, anulações, proteções, remoções globais (Board Wipes), interações gratuitas e peças de Stax.<br/><span class="opacity-75">Toque para ver as cartas de interação.</span>',
+        '<strong>Interaction (0–10)</strong><br/>Measures how well the deck disrupts and protects: spot removal, counterspells, protection, board wipes, free interaction, and Stax pieces.<br/><span class="opacity-75">Tap to view interaction cards.</span>'
+      )
     }
   ];
 
   const gcCount = Array.isArray(analysis.bracket.gameChangers) ? analysis.bracket.gameChangers.length : 0;
   const comboCount = Array.isArray(analysis.bracket.combos) ? analysis.bracket.combos.length : 0;
+  const overallTip = tr(
+    '<strong>Poder da Decklist (0–10)</strong><br/>Nota composta pelos 4 pilares (Letalidade, Velocidade, Consistência e Interação) calculada sobre as 99 cartas reais + comandante. Clique em qualquer nota abaixo para ver as cartas que compõem o cálculo.',
+    '<strong>Decklist Power (0–10)</strong><br/>Composite score from all 4 pillars (Lethality, Speed, Consistency, Interaction) calculated from your actual 99 cards + commander. Click any pillar below to inspect the exact cards.'
+  );
   const bracketTip = tr(
-    `Calculado com base nos 4 pilares (${analysis.power.overall.toFixed(1)}/10), ${gcCount} Game Changer(s), ${comboCount} combo(s) de 2 cartas e MV médio ${Number(analysis.avgMv || 0).toFixed(2)}.`,
-    `Computed from the 4 power pillars (${analysis.power.overall.toFixed(1)}/10), ${gcCount} Game Changer(s), ${comboCount} 2-card combo(s), and ${Number(analysis.avgMv || 0).toFixed(2)} avg MV.`
+    `<strong>Bracket Recomendado (B1–B5)</strong><br/>Classificação de mesa de Commander: B1 (Exibição) · B2 (Precon/Core) · B3 (Upgraded) · B4 (Otimizado) · B5 (cEDH).<br/>Este deck: ${analysis.power.overall.toFixed(1)}/10, ${gcCount} Game Changer(s), ${comboCount} combo(s) de 2 cartas e MV médio ${Number(analysis.avgMv || 0).toFixed(2)}.`,
+    `<strong>Recommended Bracket (B1–B5)</strong><br/>Commander power tier: B1 (Exhibition) · B2 (Core/Precon) · B3 (Upgraded) · B4 (Optimized) · B5 (cEDH).<br/>This list: ${analysis.power.overall.toFixed(1)}/10, ${gcCount} Game Changer(s), ${comboCount} 2-card combo(s), and ${Number(analysis.avgMv || 0).toFixed(2)} avg MV.`
+  );
+  const gcTip = tr(
+    `<strong>Game Changers (GC ${gcCount}/3)</strong><br/>Cartas da lista oficial de altíssimo impacto em Commander (ex.: Rhystic Study, Cyclonic Rift, Demonic Tutor). Mesas Bracket 3 costumam limitar até 3 Game Changers; acima disso o deck sobe naturalmente para Bracket 4–5.`,
+    `<strong>Game Changers (GC ${gcCount}/3)</strong><br/>High-impact Commander staples from the official Game Changers list (e.g. Rhystic Study, Cyclonic Rift, Demonic Tutor). Bracket 3 tables typically cap at 3 Game Changers; higher counts naturally push the deck into Bracket 4–5.`
   );
 
   return `
     <div class="rounded-xl bg-[#FCF8F0] border-2 border-[#4E3626] p-3.5 space-y-3 shadow-[2px_2px_0_#4E3626]">
-      <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#DCCBAE]">
+      <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#DCCBAE] cursor-help tip-pressable"
+        data-tip="${esc(overallTip)}" data-tip-fast="1">
         <div class="text-[10px] font-black uppercase tracking-widest text-muted">
           ${esc(tr('PODER DA DECKLIST (CLIQUE NA NOTA)', 'DECKLIST POWER (CLICK A SCORE)'))}
         </div>
@@ -272,8 +297,9 @@ export function renderDeckPowerCard(analysis, {
           return `
             <div class="space-y-1.5">
               <button type="button" data-dp-toggle-pillar="${esc(`${scopeId}:${p.key}`)}"
+                data-tip="${esc(p.tip)}" data-tip-fast="1"
                 aria-expanded="${isOpen ? 'true' : 'false'}"
-                class="w-full text-left px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${isOpen ? 'bg-[#F3ECE0] border-[#4E3626]' : 'bg-transparent border-transparent hover:bg-[#F3ECE0]/70 hover:border-[#DCCBAE]'}">
+                class="w-full text-left px-2 py-1.5 rounded-lg border transition-colors cursor-pointer tip-pressable ${isOpen ? 'bg-[#F3ECE0] border-[#4E3626]' : 'bg-transparent border-transparent hover:bg-[#F3ECE0]/70 hover:border-[#DCCBAE]'}">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-black tracking-wider font-mono text-[#4E3626] inline-flex items-center gap-1.5">
                     <span>${esc(p.code)}</span>
@@ -294,17 +320,22 @@ export function renderDeckPowerCard(analysis, {
       <!-- Recommended Bracket Footer (Commander Template Style) -->
       <div class="pt-2.5 border-t-2 border-[#DCCBAE] flex items-center justify-between gap-2 flex-wrap">
         <div class="space-y-0.5">
-          <div class="text-[10px] font-black uppercase tracking-widest text-muted">
+          <div class="text-[10px] font-black uppercase tracking-widest text-muted cursor-help tip-pressable"
+            data-tip="${esc(bracketTip)}" data-tip-fast="1">
             ${esc(tr('BRACKET RECOMENDADO', 'RECOMMENDED BRACKET'))}
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="px-2 py-0.5 rounded-md text-xs font-black border border-[#4E3626]" style="${dpBracketBadgeStyle(analysis.bracket.num)}">
+            <span class="px-2 py-0.5 rounded-md text-xs font-black border border-[#4E3626] cursor-help tip-pressable"
+              style="${dpBracketBadgeStyle(analysis.bracket.num)}"
+              data-tip="${esc(bracketTip)}" data-tip-fast="1">
               ${esc(analysis.bracket.label)}
             </span>
-            <span class="inline-flex items-center justify-center text-muted cursor-help" data-tip="${esc(bracketTip)}">
+            <span class="inline-flex items-center justify-center text-muted cursor-help tip-pressable"
+              data-tip="${esc(bracketTip)}" data-tip-fast="1">
               ${dpIcon('help', 14)}
             </span>
-            <span class="text-[10px] font-extrabold text-muted tabular-nums">
+            <span class="text-[10px] font-extrabold text-muted tabular-nums cursor-help tip-pressable underline decoration-dotted underline-offset-2"
+              data-tip="${esc(gcTip)}" data-tip-fast="1">
               GC ${gcCount}/3
             </span>
           </div>
@@ -321,23 +352,27 @@ export function renderDeckPowerCard(analysis, {
 
       ${showCompactLandbase && analysis.landbase ? `
         <div class="grid grid-cols-4 gap-1.5 pt-2 border-t border-[#DCCBAE] text-center">
-          <div class="px-1.5 py-1 rounded bg-[#F3ECE0] border border-[#DCCBAE] cursor-help"
-            data-tip="${esc(tr(`Cast na Curva (${pct(analysis.landbase.onCurveProb)}): chance matemática de ter mana suficiente (terrenos + ramp barato) até o turno-chave (MV ${analysis.threshold || 4}).`, `On-Curve Cast (${pct(analysis.landbase.onCurveProb)}): mathematical chance of having enough mana (lands + cheap ramp) by your key turn (MV ${analysis.threshold || 4}).`))}">
+          <div class="px-1.5 py-1 rounded bg-[#F3ECE0] border border-[#DCCBAE] cursor-help tip-pressable"
+            data-tip="${esc(tr(`<strong>Cast na Curva (${pct(analysis.landbase.onCurveProb)})</strong><br/>Chance matemática de ter mana suficiente (terrenos + ramp barato) até o turno-chave (MV ${analysis.threshold || 4}).`, `<strong>On-Curve Cast (${pct(analysis.landbase.onCurveProb)})</strong><br/>Mathematical chance of having enough mana (lands + cheap ramp) by your key turn (MV ${analysis.threshold || 4}).`))}"
+            data-tip-fast="1">
             <div class="text-[9px] font-black uppercase text-muted">${esc(tr('Curva', 'Curve'))}</div>
             <div class="text-xs font-black tabular-nums">${pct(analysis.landbase.onCurveProb)}</div>
           </div>
-          <div class="px-1.5 py-1 rounded bg-[#F3ECE0] border border-[#DCCBAE] cursor-help"
-            data-tip="${esc(tr(`Mana Screw / Zicar de Mana (${pct(analysis.landbase.manaScrewProb)}): chance de ver menos de 2 terrenos até o Turno 3 (nas 9 primeiras cartas). Ideal manter abaixo de 12%.`, `Mana Screw (${pct(analysis.landbase.manaScrewProb)}): chance of seeing fewer than 2 lands by Turn 3 (first 9 cards). Ideally keep under 12%.`))}">
+          <div class="px-1.5 py-1 rounded bg-[#F3ECE0] border border-[#DCCBAE] cursor-help tip-pressable"
+            data-tip="${esc(tr(`<strong>Mana Screw / Zicar de Mana (${pct(analysis.landbase.manaScrewProb)})</strong><br/>Chance de ver menos de 2 terrenos até o Turno 3 (nas 9 primeiras cartas). Ideal manter abaixo de 12%.`, `<strong>Mana Screw (${pct(analysis.landbase.manaScrewProb)})</strong><br/>Chance of seeing fewer than 2 lands by Turn 3 (first 9 cards). Ideally keep under 12%.`))}"
+            data-tip-fast="1">
             <div class="text-[9px] font-black uppercase text-muted">Screw</div>
             <div class="text-xs font-black tabular-nums ${analysis.landbase.manaScrewProb >= 0.12 ? 'text-[#D7653A]' : ''}">${pct(analysis.landbase.manaScrewProb)}</div>
           </div>
-          <div class="px-1.5 py-1 rounded bg-[#F3ECE0] border border-[#DCCBAE] cursor-help"
-            data-tip="${esc(tr(`Mana Flood / Floodar de Mana (${pct(analysis.landbase.manaFloodProb)}): chance de comprar 6 ou mais terrenos já até o Turno 4 (nas 11 primeiras cartas). Em decks de curva pesada ou com muito compra, 14–18% costuma ser saudável.`, `Mana Flood (${pct(analysis.landbase.manaFloodProb)}): chance of drawing 6+ lands by Turn 4 (first 11 cards). In heavier curves or high-draw decks, 14–18% is often healthy.`))}">
+          <div class="px-1.5 py-1 rounded bg-[#F3ECE0] border border-[#DCCBAE] cursor-help tip-pressable"
+            data-tip="${esc(tr(`<strong>Mana Flood / Floodar de Mana (${pct(analysis.landbase.manaFloodProb)})</strong><br/>Chance de comprar 6 ou mais terrenos já até o Turno 4 (nas 11 primeiras cartas). Em decks de curva pesada ou com muita compra, 14–18% costuma ser saudável.`, `<strong>Mana Flood (${pct(analysis.landbase.manaFloodProb)})</strong><br/>Chance of drawing 6+ lands by Turn 4 (first 11 cards). In heavier curves or high-draw decks, 14–18% is often healthy.`))}"
+            data-tip-fast="1">
             <div class="text-[9px] font-black uppercase text-muted">Flood</div>
             <div class="text-xs font-black tabular-nums ${analysis.landbase.manaFloodProb >= 0.14 ? 'text-[#D7653A]' : ''}">${pct(analysis.landbase.manaFloodProb)}</div>
           </div>
-          <div class="px-1.5 py-1 rounded bg-[#F3ECE0] border border-[#DCCBAE] cursor-help"
-            data-tip="${esc(tr(`Custo Médio de Mana (${Number(analysis.avgMv || 0).toFixed(2)}): média do valor de mana (CMC) das suas mágicas, sem contar os terrenos.`, `Average Mana Value (${Number(analysis.avgMv || 0).toFixed(2)}): average mana cost (CMC) of your non-land spells.`))}">
+          <div class="px-1.5 py-1 rounded bg-[#F3ECE0] border border-[#DCCBAE] cursor-help tip-pressable"
+            data-tip="${esc(tr(`<strong>Custo Médio de Mana (${Number(analysis.avgMv || 0).toFixed(2)})</strong><br/>Média do valor de mana (CMC) das suas mágicas, sem contar os terrenos. Quanto menor, mais rápido o deck tende a rodar.`, `<strong>Average Mana Value (${Number(analysis.avgMv || 0).toFixed(2)})</strong><br/>Average mana cost (CMC) of your non-land spells. Lower averages usually mean faster, smoother turns.`))}"
+            data-tip-fast="1">
             <div class="text-[9px] font-black uppercase text-muted">Avg MV</div>
             <div class="text-xs font-black tabular-nums">${Number(analysis.avgMv || 0).toFixed(2)}</div>
           </div>

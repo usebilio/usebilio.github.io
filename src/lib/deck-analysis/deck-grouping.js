@@ -1,13 +1,60 @@
 import { tr } from '../../services/i18n.service.js';
 import { MANA_ORDER } from '../constants/mana-identity.data.js';
+import { getDeckCommanderInfo } from '../decks/deck-style.service.js';
 import { classifyCardRoles } from './card-classifier.js';
 import { getDeckCardCategories } from '../../services/decklist-storage.service.js';
 
 const PRODUCED_MANA_ORDER = [...MANA_ORDER, 'C'];
 const RARITY_ALIASES = { c: 'common', u: 'uncommon', r: 'rare', m: 'mythic', s: 'special', b: 'bonus' };
 
-function daScryfallTypeGroupKey(card) {
-  if (card.isCommander) return 'commander';
+function normCmdName(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[’‘\u0060]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function resolveDeckCommanderTargets(deckKey) {
+  if (!deckKey) return [];
+  const info = getDeckCommanderInfo(deckKey);
+  if (!info) return [];
+  const rawParts = [];
+  if (info.cmd1) rawParts.push(info.cmd1);
+  if (info.partner && info.cmd2) rawParts.push(info.cmd2);
+
+  const targets = [];
+  for (const raw of rawParts) {
+    for (const piece of String(raw).split(/\s*(?:\/\/|&|\+|\/)\s*/)) {
+      const clean = normCmdName(piece);
+      if (clean && !targets.includes(clean)) targets.push(clean);
+    }
+  }
+  return targets;
+}
+
+export function isDeckCommanderCard(card, deckKey = '') {
+  if (!card) return false;
+  if (card.isCommander) return true;
+  if (!deckKey) return false;
+  const targets = resolveDeckCommanderTargets(deckKey);
+  if (!targets.length) return false;
+
+  const full = normCmdName(card.name);
+  const front = full.includes(' // ') ? normCmdName(full.split(' // ')[0]) : full;
+  const isLegendary = /\blegendary\b/i.test(String(card.typeLine || ''));
+
+  for (const t of targets) {
+    if (full === t || front === t) return true;
+    if (isLegendary && t.length >= 4 && (full.startsWith(`${t},`) || full.startsWith(`${t} `) || front.startsWith(`${t},`) || front.startsWith(`${t} `))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function daScryfallTypeGroupKey(card, deckKey = '') {
+  if (isDeckCommanderCard(card, deckKey)) return 'commander';
   const tl = String(card.typeLine || '').toLowerCase();
   if (/\bland\b/.test(tl)) return 'land';
   if (/\bcreature\b/.test(tl)) return 'creature';
@@ -20,9 +67,9 @@ function daScryfallTypeGroupKey(card) {
   return 'other';
 }
 
-export function getCardTypeFilterKeys(card) {
+export function getCardTypeFilterKeys(card, deckKey = '') {
   const keys = [];
-  if (card.isCommander) keys.push('commander');
+  if (isDeckCommanderCard(card, deckKey)) keys.push('commander');
   const tl = `${String(card.typeLine || '')} ${String(card.backTypeLine || '')}`.toLowerCase();
   if (/\bcreature\b/.test(tl)) keys.push('creature');
   if (/\bplaneswalker\b/.test(tl)) keys.push('planeswalker');
@@ -36,8 +83,8 @@ export function getCardTypeFilterKeys(card) {
   return keys;
 }
 
-function daPrimaryRoleGroupKey(card) {
-  if (card.isCommander) return 'commander';
+function daPrimaryRoleGroupKey(card, deckKey = '') {
+  if (isDeckCommanderCard(card, deckKey)) return 'commander';
   const m = card.meta || classifyCardRoles(card);
   if (m.isLand) return 'land';
   if (m.roles.includes('tutor')) return 'tutor';
@@ -220,7 +267,7 @@ export function buildDecklistFilterFacets(cards, { deckKey = '', filters = null 
 
   for (const c of list) {
     const qty = Number(c.qty) || 1;
-    for (const tk of getCardTypeFilterKeys(c)) inc(typeCounts, tk, qty);
+    for (const tk of getCardTypeFilterKeys(c, deckKey)) inc(typeCounts, tk, qty);
     for (const rk of getCardRoleFilterKeys(c)) inc(roleCounts, rk, qty);
     inc(cmcCounts, getCardCmcBucket(c), qty);
     for (const ck of getCardColorFilterKeys(c)) inc(colorCounts, ck, qty);
@@ -348,7 +395,7 @@ export function filterDeckCards(cards, { deckKey = '', search = '', filters = nu
   return (Array.isArray(cards) ? cards : []).filter(c => {
     if (tokens.length && !tokens.every(t => evalScryfallToken(c, t))) return false;
     if (fTypes.length) {
-      const keys = getCardTypeFilterKeys(c);
+      const keys = getCardTypeFilterKeys(c, deckKey);
       if (!fTypes.some(t => keys.includes(t))) return false;
     }
     if (fRoles.length) {
@@ -381,8 +428,9 @@ export function filterDeckCards(cards, { deckKey = '', search = '', filters = nu
   });
 }
 
-export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', search = '', filters = null } = {}) {
-  const filtered = filterDeckCards(cards, { deckKey, search, filters });
+export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', search = '', filters = null, excludeCommanders = false } = {}) {
+  const filtered = filterDeckCards(cards, { deckKey, search, filters })
+    .filter(c => !excludeCommanders || !isDeckCommanderCard(c, deckKey));
 
   const typeOrder = [
     ['commander', tr('Comandante', 'Commander')],
@@ -418,7 +466,7 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
   if (groupBy === 'custom') {
     const { map, list } = getDeckCardCategories(deckKey);
     for (const c of filtered) {
-      if (c.isCommander) {
+      if (isDeckCommanderCard(c, deckKey)) {
         pushTo('__commander__', tr('Comandante', 'Commander'), c);
         continue;
       }
@@ -426,7 +474,7 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
       if (customCat) {
         pushTo(`custom:${customCat}`, customCat, c);
       } else {
-        const tk = daScryfallTypeGroupKey(c);
+        const tk = daScryfallTypeGroupKey(c, deckKey);
         const lbl = (typeOrder.find(x => x[0] === tk) || [tk, tk])[1];
         pushTo(`auto:${tk}`, `${lbl} (${tr('Auto', 'Auto')})`, c);
       }
@@ -448,7 +496,7 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
   const orderSpec = groupBy === 'role' ? roleOrder : typeOrder;
   const labelMap = Object.fromEntries(orderSpec);
   for (const c of filtered) {
-    const k = groupBy === 'role' ? daPrimaryRoleGroupKey(c) : daScryfallTypeGroupKey(c);
+    const k = groupBy === 'role' ? daPrimaryRoleGroupKey(c, deckKey) : daScryfallTypeGroupKey(c, deckKey);
     pushTo(k, labelMap[k] || k, c);
   }
   const ordered = orderSpec
@@ -456,4 +504,27 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
     .map(([k]) => buckets.get(k));
   ordered.forEach(g => g.cards.sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name)));
   return ordered;
+}
+
+export function partitionDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', search = '', filters = null } = {}) {
+  const filtered = filterDeckCards(cards, { deckKey, search, filters });
+  const commanders = filtered
+    .filter(c => isDeckCommanderCard(c, deckKey))
+    .sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
+  const groups = groupDeckCardsForDisplay(filtered, {
+    groupBy,
+    deckKey,
+    search: '',
+    filters: null,
+    excludeCommanders: true
+  });
+  const commanderCount = commanders.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
+  const mainCount = groups.reduce((acc, g) => acc + g.count, 0);
+  return {
+    commanders,
+    commanderCount,
+    groups,
+    mainCount,
+    shownCount: commanderCount + mainCount
+  };
 }

@@ -2,7 +2,7 @@ import { state } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
 import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories } from '../../../services/decklist-storage.service.js';
-import { groupDeckCardsForDisplay, countActiveDecklistFilters } from '../../../lib/deck-analysis/deck-grouping.js';
+import { partitionDeckCardsForDisplay, countActiveDecklistFilters } from '../../../lib/deck-analysis/deck-grouping.js';
 import { esc } from '../../../lib/utils/formatters.js';
 import {
   ddIcon,
@@ -11,6 +11,139 @@ import {
   ddRenderArtPickerModal
 } from './deck-detail-modals.view.js';
 import { ddRenderDecklistFiltersBar } from './deck-detail-filters.view.js';
+
+function crownSvg(size = 14) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><path d="M3.5 17.5L5.2 7.5L9.6 11.8L12 6.2L14.4 11.8L18.8 7.5L20.5 17.5H3.5z"/><line x1="4.5" y1="20" x2="19.5" y2="20"/></svg>`;
+}
+
+function renderVisualCardTile(c, { deckKey, catMap, customCats, forceCommanderBadge = false }) {
+  const customCat = catMap[c.name.toLowerCase()] || '';
+  const isAssigning = state.decklistAssignCard === c.name;
+  const isMenuOpen = state.decklistMenuCard === c.name;
+  const showCmd = forceCommanderBadge || Boolean(c.isCommander);
+  return `
+    <div class="space-y-1.5 flex flex-col">
+      <div class="relative group">
+        <button type="button" data-dl-preview-card="${esc(c.name)}" class="block w-full text-left cursor-pointer bg-transparent border-0 p-0">
+          ${c.imageNormal
+            ? `<img src="${esc(c.imageNormal)}" alt="${esc(c.name)}" loading="lazy" class="w-full rounded-xl border-2 border-[#4E3626] shadow-[2px_2px_0_#4E3626] aspect-[488/680] object-cover bg-[#F3ECE0] transition-transform group-hover:-translate-y-0.5" />`
+            : `<div class="w-full rounded-xl border-2 border-[#4E3626] bg-[#FCF8F0] aspect-[488/680] p-3 flex flex-col justify-between text-xs"><div class="font-black leading-snug">${esc(c.name)}</div><div class="text-[10px] font-bold text-muted">${esc(c.typeLine || '')}</div></div>`}
+        </button>
+        <div class="absolute top-1.5 left-1.5 flex items-center gap-1 pointer-events-none">
+          ${c.qty > 1 ? `<span class="px-1.5 py-0.5 rounded-md bg-[#4E3626] text-[#F1D27A] text-[11px] font-black tabular-nums border border-[#FCF8F0]">×${c.qty}</span>` : ''}
+          ${showCmd ? `<span class="px-1.5 py-0.5 rounded-md badge-pop-yellow text-[10px] font-black">★ CMD</span>` : ''}
+        </div>
+        <button type="button" data-dl-card-menu="${esc(c.name)}"
+          aria-label="${esc(tr(`Opções e arte de ${c.name}`, `Art & options for ${c.name}`))}"
+          data-tip="${esc(tr('Opções da carta (Trocar arte / Categorizar)', 'Card options (Change art / Categorize)'))}"
+          class="absolute top-1.5 right-1.5 z-10 w-7 h-6 rounded-lg flex items-center justify-center cursor-pointer transition shadow-sm border ${isMenuOpen ? 'bg-[#F1D27A] text-[#4E3626] border-[#4E3626]' : 'bg-[#161823]/85 text-[#FCF8F0] border-[#FCF8F0]/40 hover:bg-[#53589A]'}">
+          ${ddIcon('dots', 14)}
+        </button>
+        ${isMenuOpen ? `
+          <div data-dl-menu-box="1" class="absolute top-9 right-1.5 z-30 w-44 nb-card-sm p-1.5 space-y-1 shadow-lg">
+            <button type="button" data-dl-open-art="${esc(c.name)}"
+              class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
+              ${ddIcon('image', 12)}
+              <span>${esc(tr('Trocar arte / edição', 'Change art / edition'))}</span>
+            </button>
+            <button type="button" data-dl-assign-card="${esc(c.name)}"
+              class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
+              ${ddIcon('tag', 12)}
+              <span>${esc(tr('Categorizar carta', 'Categorize card'))}</span>
+            </button>
+            <button type="button" data-dl-preview-card="${esc(c.name)}"
+              class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
+              ${ddIcon('eye', 12)}
+              <span>${esc(tr('Ampliar carta', 'Zoom card'))}</span>
+            </button>
+          </div>
+        ` : ''}
+      </div>
+      <div class="flex items-center justify-between gap-1 px-0.5">
+        <span class="text-[11px] font-extrabold truncate" title="${esc(c.name)}${c.set ? ` (${c.set.toUpperCase()} #${c.collectorNumber})` : ''}">${esc(c.name)}</span>
+        <button type="button" data-dl-assign-card="${esc(c.name)}"
+          data-tip="${esc(tr('Categorizar esta carta', 'Assign category to this card'))}"
+          class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/60 shrink-0 cursor-pointer ${customCat ? 'badge-pop-purple' : 'bg-[#FCF8F0] text-muted hover:bg-[#F1D27A]'}">
+          ${customCat ? esc(customCat) : ddIcon('tag', 10)}
+        </button>
+      </div>
+      ${isAssigning ? ddRenderCardCategoryPicker(deckKey, c, customCats, customCat) : ''}
+    </div>
+  `;
+}
+
+function renderTextCardRow(c, { deckKey, catMap, customCats, forceCommanderBadge = false }) {
+  const customCat = catMap[c.name.toLowerCase()] || '';
+  const isAssigning = state.decklistAssignCard === c.name;
+  const showCmd = forceCommanderBadge || Boolean(c.isCommander);
+  return `
+    <div class="py-1.5 space-y-1.5">
+      <div class="flex items-center justify-between gap-1.5 text-xs">
+        <button type="button" data-dl-preview-card="${esc(c.name)}"
+          class="min-w-0 flex-1 text-left inline-flex items-center gap-1.5 group cursor-pointer">
+          <span class="font-black text-muted tabular-nums w-4 shrink-0">${c.qty}</span>
+          ${showCmd ? `<span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-yellow font-black shrink-0">★ CMD</span>` : ''}
+          <span class="font-extrabold truncate group-hover:underline">${esc(c.name)}</span>
+        </button>
+        <div class="flex items-center gap-1 shrink-0">
+          ${c.manaCost ? `<span class="text-[10px] font-mono font-bold text-muted">${esc(c.manaCost.replace(/[{}]/g, ''))}</span>` : ''}
+          <button type="button" data-dl-assign-card="${esc(c.name)}"
+            data-tip="${esc(tr('Categorizar esta carta', 'Assign category'))}"
+            class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 cursor-pointer ${customCat ? 'badge-pop-purple' : 'bg-[#F3ECE0] text-muted hover:bg-[#F1D27A]'}">
+            ${customCat ? esc(customCat) : ddIcon('tag', 10)}
+          </button>
+          <button type="button" data-dl-open-art="${esc(c.name)}"
+            aria-label="${esc(tr(`Trocar arte de ${c.name}`, `Change art for ${c.name}`))}"
+            data-tip="${esc(tr('Trocar arte / edição', 'Change art / edition'))}"
+            class="px-1 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] text-muted hover:bg-[#F1D27A] cursor-pointer">
+            ${ddIcon('dots', 11)}
+          </button>
+        </div>
+      </div>
+      ${isAssigning ? ddRenderCardCategoryPicker(deckKey, c, customCats, customCat) : ''}
+    </div>
+  `;
+}
+
+function renderCommanderZone(commanders, commanderCount, { viewMode, deckKey, catMap, customCats }) {
+  if (!Array.isArray(commanders) || !commanders.length) return '';
+  const isPartner = commanders.length > 1;
+  const heading = isPartner
+    ? tr('Comandantes (Partner)', 'Commanders (Partner)')
+    : tr('Comandante', 'Commander');
+
+  return `
+    <section id="dl-commander-zone" class="nb-folder">
+      <div class="nb-folder-tab" style="background:#F1D27A"></div>
+      <div class="nb-folder-body p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap pb-2 border-b-2 border-[#DCCBAE]">
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-[#F1D27A] text-[#4E3626] border-[1.5px] border-[#4E3626] inline-flex items-center justify-center shrink-0">
+              ${crownSvg(14)}
+            </span>
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-black uppercase tracking-wide">${esc(heading)}</h3>
+                <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${commanderCount}</span>
+              </div>
+              <p class="text-[11px] font-semibold text-muted">${esc(tr('Zona de Comando · separado do restante da decklist', 'Command Zone · separated from the rest of the decklist'))}</p>
+            </div>
+          </div>
+        </div>
+
+        ${viewMode === 'visual' ? `
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+            ${commanders.map(c => renderVisualCardTile(c, { deckKey, catMap, customCats, forceCommanderBadge: true })).join('')}
+          </div>
+        ` : `
+          <div class="divide-y divide-[#DCCBAE] max-w-2xl">
+            ${commanders.map(c => renderTextCardRow(c, { deckKey, catMap, customCats, forceCommanderBadge: true })).join('')}
+          </div>
+        `}
+      </div>
+    </section>
+  `;
+}
 
 export function ddRenderDecklistTab(deckKey) {
   const savedTxt = getSavedDecklistText(deckKey);
@@ -63,9 +196,10 @@ export function ddRenderDecklistTab(deckKey) {
   const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
   const activeFilterCount = countActiveDecklistFilters(state.decklistFilters);
   const hasAnyFilter = activeFilterCount > 0 || Boolean(String(state.decklistSearch || '').trim());
-  const groups = cards.length
-    ? groupDeckCardsForDisplay(cards, { groupBy, deckKey, search: state.decklistSearch, filters: state.decklistFilters })
-    : [];
+  const part = cards.length
+    ? partitionDeckCardsForDisplay(cards, { groupBy, deckKey, search: state.decklistSearch, filters: state.decklistFilters })
+    : { commanders: [], commanderCount: 0, groups: [], mainCount: 0, shownCount: 0 };
+  const { commanders, commanderCount, groups, mainCount, shownCount } = part;
   const totalLoaded = cards.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
 
   return `
@@ -165,128 +299,66 @@ export function ddRenderDecklistTab(deckKey) {
           <div class="text-sm font-black text-[#D7653A]">${esc(cache.error)}</div>
           <button type="button" data-dl-reload="${esc(deckKey)}" class="nb-btn nb-btn-yellow px-4 py-1.5 text-xs">${esc(tr('Tentar novamente', 'Retry'))}</button>
         </div>
-      ` : (groups.length ? `
+      ` : (shownCount > 0 ? `
         <div class="text-xs font-bold text-muted flex items-center justify-between gap-2 flex-wrap px-1">
-          <span>${esc(tr(`Exibindo ${groups.reduce((a, g) => a + g.count, 0)} de ${totalLoaded} cartas em ${groups.length} grupo(s)`, `Showing ${groups.reduce((a, g) => a + g.count, 0)} of ${totalLoaded} cards across ${groups.length} group(s)`))}</span>
+          <span>${esc(tr(
+            commanderCount > 0
+              ? `Exibindo ${shownCount} de ${totalLoaded} cartas (${commanderCount} comandante${commanderCount > 1 ? 's' : ''} + ${mainCount} no deck)`
+              : `Exibindo ${shownCount} de ${totalLoaded} cartas em ${groups.length} grupo(s)`,
+            commanderCount > 0
+              ? `Showing ${shownCount} of ${totalLoaded} cards (${commanderCount} commander${commanderCount > 1 ? 's' : ''} + ${mainCount} in deck)`
+              : `Showing ${shownCount} of ${totalLoaded} cards across ${groups.length} group(s)`
+          ))}</span>
           <span>${esc(tr('Clique em qualquer carta para ampliar ou categorizar', 'Click any card to zoom or categorize'))}</span>
         </div>
 
-        ${viewMode === 'visual' ? `
-          <!-- VISUAL SCRYFALL GALLERY -->
-          <div class="space-y-5">
-            ${groups.map(g => `
-              <section class="space-y-2.5">
-                <div class="flex items-center gap-2 pb-1.5 border-b-2 border-[#DCCBAE]">
-                  <h3 class="text-sm font-black">${esc(g.label)}</h3>
-                  <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${g.count}</span>
-                </div>
-                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                  ${g.cards.map(c => {
-                    const customCat = catMap[c.name.toLowerCase()] || '';
-                    const isAssigning = state.decklistAssignCard === c.name;
-                    const isMenuOpen = state.decklistMenuCard === c.name;
-                    return `
-                      <div class="space-y-1.5 flex flex-col">
-                        <div class="relative group">
-                          <button type="button" data-dl-preview-card="${esc(c.name)}" class="block w-full text-left cursor-pointer bg-transparent border-0 p-0">
-                            ${c.imageNormal
-                              ? `<img src="${esc(c.imageNormal)}" alt="${esc(c.name)}" loading="lazy" class="w-full rounded-xl border-2 border-[#4E3626] shadow-[2px_2px_0_#4E3626] aspect-[488/680] object-cover bg-[#F3ECE0] transition-transform group-hover:-translate-y-0.5" />`
-                              : `<div class="w-full rounded-xl border-2 border-[#4E3626] bg-[#FCF8F0] aspect-[488/680] p-3 flex flex-col justify-between text-xs"><div class="font-black leading-snug">${esc(c.name)}</div><div class="text-[10px] font-bold text-muted">${esc(c.typeLine || '')}</div></div>`}
-                          </button>
-                          <div class="absolute top-1.5 left-1.5 flex items-center gap-1 pointer-events-none">
-                            ${c.qty > 1 ? `<span class="px-1.5 py-0.5 rounded-md bg-[#4E3626] text-[#F1D27A] text-[11px] font-black tabular-nums border border-[#FCF8F0]">×${c.qty}</span>` : ''}
-                            ${c.isCommander ? `<span class="px-1.5 py-0.5 rounded-md badge-pop-yellow text-[10px] font-black">★ CMD</span>` : ''}
-                          </div>
-                          <button type="button" data-dl-card-menu="${esc(c.name)}"
-                            aria-label="${esc(tr(`Opções e arte de ${c.name}`, `Art & options for ${c.name}`))}"
-                            data-tip="${esc(tr('Opções da carta (Trocar arte / Categorizar)', 'Card options (Change art / Categorize)'))}"
-                            class="absolute top-1.5 right-1.5 z-10 w-7 h-6 rounded-lg flex items-center justify-center cursor-pointer transition shadow-sm border ${isMenuOpen ? 'bg-[#F1D27A] text-[#4E3626] border-[#4E3626]' : 'bg-[#161823]/85 text-[#FCF8F0] border-[#FCF8F0]/40 hover:bg-[#53589A]'}">
-                            ${ddIcon('dots', 14)}
-                          </button>
-                          ${isMenuOpen ? `
-                            <div data-dl-menu-box="1" class="absolute top-9 right-1.5 z-30 w-44 nb-card-sm p-1.5 space-y-1 shadow-lg">
-                              <button type="button" data-dl-open-art="${esc(c.name)}"
-                                class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
-                                ${ddIcon('image', 12)}
-                                <span>${esc(tr('Trocar arte / edição', 'Change art / edition'))}</span>
-                              </button>
-                              <button type="button" data-dl-assign-card="${esc(c.name)}"
-                                class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
-                                ${ddIcon('tag', 12)}
-                                <span>${esc(tr('Categorizar carta', 'Categorize card'))}</span>
-                              </button>
-                              <button type="button" data-dl-preview-card="${esc(c.name)}"
-                                class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
-                                ${ddIcon('eye', 12)}
-                                <span>${esc(tr('Ampliar carta', 'Zoom card'))}</span>
-                              </button>
-                            </div>
-                          ` : ''}
-                        </div>
-                        <div class="flex items-center justify-between gap-1 px-0.5">
-                          <span class="text-[11px] font-extrabold truncate" title="${esc(c.name)}${c.set ? ` (${c.set.toUpperCase()} #${c.collectorNumber})` : ''}">${esc(c.name)}</span>
-                          <button type="button" data-dl-assign-card="${esc(c.name)}"
-                            data-tip="${esc(tr('Categorizar esta carta', 'Assign category to this card'))}"
-                            class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/60 shrink-0 cursor-pointer ${customCat ? 'badge-pop-purple' : 'bg-[#FCF8F0] text-muted hover:bg-[#F1D27A]'}">
-                            ${customCat ? esc(customCat) : ddIcon('tag', 10)}
-                          </button>
-                        </div>
-                        ${isAssigning ? ddRenderCardCategoryPicker(deckKey, c, customCats, customCat) : ''}
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              </section>
-            `).join('')}
-          </div>
-        ` : `
-          <!-- COMPACT TEXT MODE (Moxfield-style multi-column cards) -->
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
-            ${groups.map(g => `
-              <section class="nb-folder">
-                <div class="nb-folder-tab" style="background:#53589A"></div>
-                <div class="nb-folder-body p-3.5 space-y-2">
-                  <div class="flex items-center justify-between gap-2 pb-1.5 border-b-2 border-[#DCCBAE]">
-                    <h3 class="text-xs font-black uppercase tracking-wide">${esc(g.label)}</h3>
-                    <span class="px-1.5 py-0.2 rounded text-[11px] badge-pop-yellow tabular-nums">${g.count}</span>
+        ${renderCommanderZone(commanders, commanderCount, { viewMode, deckKey, catMap, customCats })}
+
+        ${groups.length ? `
+          ${commanderCount > 0 ? `
+            <div class="flex items-center gap-2 pt-1">
+              <span class="text-xs font-black uppercase tracking-wider text-muted">
+                ${esc(tr(`Restante do Deck (${mainCount})`, `Main Deck (${mainCount})`))}
+              </span>
+              <div class="flex-1 border-t-2 border-[#DCCBAE]"></div>
+            </div>
+          ` : ''}
+
+          ${viewMode === 'visual' ? `
+            <!-- VISUAL SCRYFALL GALLERY -->
+            <div id="dl-main-deck-cards" class="space-y-5">
+              ${groups.map(g => `
+                <section class="space-y-2.5">
+                  <div class="flex items-center gap-2 pb-1.5 border-b-2 border-[#DCCBAE]">
+                    <h3 class="text-sm font-black">${esc(g.label)}</h3>
+                    <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${g.count}</span>
                   </div>
-                  <div class="divide-y divide-[#DCCBAE]">
-                    ${g.cards.map(c => {
-                      const customCat = catMap[c.name.toLowerCase()] || '';
-                      const isAssigning = state.decklistAssignCard === c.name;
-                      return `
-                        <div class="py-1.5 space-y-1.5">
-                          <div class="flex items-center justify-between gap-1.5 text-xs">
-                            <button type="button" data-dl-preview-card="${esc(c.name)}"
-                              class="min-w-0 flex-1 text-left inline-flex items-center gap-1.5 group cursor-pointer">
-                              <span class="font-black text-muted tabular-nums w-4 shrink-0">${c.qty}</span>
-                              <span class="font-extrabold truncate group-hover:underline">${esc(c.name)}</span>
-                            </button>
-                            <div class="flex items-center gap-1 shrink-0">
-                              ${c.manaCost ? `<span class="text-[10px] font-mono font-bold text-muted">${esc(c.manaCost.replace(/[{}]/g, ''))}</span>` : ''}
-                              <button type="button" data-dl-assign-card="${esc(c.name)}"
-                                data-tip="${esc(tr('Categorizar esta carta', 'Assign category'))}"
-                                class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 cursor-pointer ${customCat ? 'badge-pop-purple' : 'bg-[#F3ECE0] text-muted hover:bg-[#F1D27A]'}">
-                                ${customCat ? esc(customCat) : ddIcon('tag', 10)}
-                              </button>
-                              <button type="button" data-dl-open-art="${esc(c.name)}"
-                                aria-label="${esc(tr(`Trocar arte de ${c.name}`, `Change art for ${c.name}`))}"
-                                data-tip="${esc(tr('Trocar arte / edição', 'Change art / edition'))}"
-                                class="px-1 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] text-muted hover:bg-[#F1D27A] cursor-pointer">
-                                ${ddIcon('dots', 11)}
-                              </button>
-                            </div>
-                          </div>
-                          ${isAssigning ? ddRenderCardCategoryPicker(deckKey, c, customCats, customCat) : ''}
-                        </div>
-                      `;
-                    }).join('')}
+                  <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                    ${g.cards.map(c => renderVisualCardTile(c, { deckKey, catMap, customCats })).join('')}
                   </div>
-                </div>
-              </section>
-            `).join('')}
-          </div>
-        `}
+                </section>
+              `).join('')}
+            </div>
+          ` : `
+            <!-- COMPACT TEXT MODE (Moxfield-style multi-column cards) -->
+            <div id="dl-main-deck-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+              ${groups.map(g => `
+                <section class="nb-folder">
+                  <div class="nb-folder-tab" style="background:#53589A"></div>
+                  <div class="nb-folder-body p-3.5 space-y-2">
+                    <div class="flex items-center justify-between gap-2 pb-1.5 border-b-2 border-[#DCCBAE]">
+                      <h3 class="text-xs font-black uppercase tracking-wide">${esc(g.label)}</h3>
+                      <span class="px-1.5 py-0.2 rounded text-[11px] badge-pop-yellow tabular-nums">${g.count}</span>
+                    </div>
+                    <div class="divide-y divide-[#DCCBAE]">
+                      ${g.cards.map(c => renderTextCardRow(c, { deckKey, catMap, customCats })).join('')}
+                    </div>
+                  </div>
+                </section>
+              `).join('')}
+            </div>
+          `}
+        ` : ''}
       ` : `
         <div class="nb-card p-6 text-center space-y-2.5">
           <div class="text-sm font-black">${esc(tr('Nenhuma carta corresponde aos filtros selecionados', 'No cards match your selected filters'))}</div>

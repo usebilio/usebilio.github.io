@@ -17,9 +17,9 @@ Before making any code change in this repository, ALWAYS read `CHANGELOG.md` and
 
 ## 2. Product & Security Invariants
 - **Privacy:** NEVER commit personal match data, player names, or local backup files into this public repository (`index.html` must start blank-first for new users).
-- **Free vs. PRO boundary (`canAccessProFeatures()`):**
-  - Free for all users: Dedicated Deck Page (`Resumo` + `Decklist & Cartas` with Scryfall Visual/Text modes, automatic `(SET) NUM` + manual `⋯` Art Picker, Custom Categories) and Match Share Card PNG (`1080x1350`).
-  - Strictly PRO / Admin: `Análise & Goldfish` sub-tab, Power Card / Bracket Pills, and `Bilio Coach PRO`.
+- **Feature Access (`canAccessProFeatures()`, updated in `v3.6.0`):**
+  - Free for all users: every player feature is unlocked (`canAccessProFeatures()` returns `true`), including Dedicated Deck Page (`Resumo`, `Decklist & Cartas` with Scryfall filters/syntax & art picker, `Análise & Goldfish`), `Sua Performance`, `Sala de Treinamento`, and Match Share Card PNG (`1080x1350`).
+  - Strictly Admin (`cloudState.isAdmin`): Feedback Inbox and Admin Metrics inside the unified Account Hub modal.
 - **UI & Events:**
   - Zero emojis in UI (use minimalist inline Bilio SVGs).
   - Never use `onclick="event.stopPropagation()"` on modal or popover wrappers (it blocks delegated `document` click handlers); use `data-*-close="backdrop"` with `e.target === el`.

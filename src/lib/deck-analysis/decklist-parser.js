@@ -46,9 +46,9 @@ export function parseDecklistText(rawText) {
       section = 'skip';
       continue;
     }
-    if (/^commander\b/i.test(line)) {
+    if (/^(?:commanders?|comandantes?)\b/i.test(line)) {
       section = 'commander';
-      const inline = line.replace(/^commander\s*:?\s*/i, '').trim();
+      const inline = line.replace(/^(?:commanders?|comandantes?)\s*:?\s*/i, '').trim();
       if (inline) {
         const cleaned = inline.replace(/^\d+x?\s+/i, '').trim();
         const spec = daExtractPrintSpec(cleaned);
@@ -59,7 +59,7 @@ export function parseDecklistText(rawText) {
       }
       continue;
     }
-    if (/^(?:deck|mainboard|main\s*deck)\b/i.test(line)) {
+    if (/^(?:deck|mainboard|main\s*deck|lista|cartas)\b/i.test(line)) {
       section = 'main';
       continue;
     }
@@ -68,7 +68,7 @@ export function parseDecklistText(rawText) {
     const qtyMatch = line.match(/^(\d+)\s*x?\s+(.+)$/i);
     const qty = qtyMatch ? Math.max(1, Math.min(99, parseInt(qtyMatch[1], 10))) : 1;
     const rawName = qtyMatch ? qtyMatch[2].trim() : line;
-    const hasCmdTag = /\*CMDR\*|#commander|\bcommander\b/i.test(rawName);
+    const hasCmdTag = /\*CMDR\*|#commander|#comandante|\bcommander\b|\bcomandante\b/i.test(rawName);
     const spec = daExtractPrintSpec(rawName);
 
     if (!spec.name || spec.name.length < 2) continue;

@@ -67,6 +67,72 @@ function darQuadrantLabel(key) {
   return map[key] || key;
 }
 
+function darQuadrantTip(key) {
+  const map = {
+    developing: tr(
+      '<strong>Desenvolvimento (T1–3)</strong><br/>Avalia cartas que constroem sua base nos primeiros turnos: ramp barato, compras iniciais e peças de setup para não ficar para trás no início.',
+      '<strong>Developing (T1–3)</strong><br/>Measures early-game setup cards: cheap ramp, early draw, and board builders that get your engine online.'
+    ),
+    parity: tr(
+      '<strong>Paridade (Mesa travada)</strong><br/>Avalia cartas que quebram empates quando ninguém domina a mesa: motores de compra recorrente, sinergia contínua e geração de valor.',
+      '<strong>Parity (Board stall)</strong><br/>Measures cards that break deadlocks when no one is ahead: repeatable draw engines, synergy pieces, and sustained value.'
+    ),
+    winning: tr(
+      '<strong>Na Frente (Fechamento)</strong><br/>Avalia cartas que convertem vantagem em vitória definitiva: finalizadores, combos, proteções de mesa e efeitos que fecham o jogo.',
+      '<strong>Winning (Closing)</strong><br/>Measures cards that convert a lead into a win: finishers, combos, board protection, and game-ending payoffs.'
+    ),
+    behind: tr(
+      '<strong>Atrás (Recuperação)</strong><br/>Avalia cartas que viram partidas quando você está pressionado: remoções globais (Board Wipes), respostas rápidas e peças de estabilização.',
+      '<strong>Behind (Catch-up)</strong><br/>Measures comeback tools when you are under pressure: board wipes, instant-speed answers, and stabilization cards.'
+    )
+  };
+  return map[key] || '';
+}
+
+function darPackageTip(pkg) {
+  const key = String(pkg.key || pkg.label || '').toLowerCase();
+  if (key.includes('ramp')) {
+    return tr(
+      '<strong>Pacote de Ramp</strong><br/>Cartas que aceleram sua mana (pedras, dorks, busca de terrenos ou tesouros) para jogar ameaças antes da curva natural.',
+      '<strong>Ramp Package</strong><br/>Cards that accelerate your mana (rocks, dorks, land search, or treasures) to deploy threats ahead of schedule.'
+    );
+  }
+  if (key.includes('draw')) {
+    return tr(
+      '<strong>Pacote de Card Draw</strong><br/>Motores e mágicas que repõem sua mão (compras ou impulso) para manter gás do meio para o fim da partida.',
+      '<strong>Card Draw Package</strong><br/>Engines and spells that refill your hand (draw or impulse) so you do not run out of gas.'
+    );
+  }
+  if (key.includes('wipe')) {
+    return tr(
+      '<strong>Remoções Globais (Board Wipes)</strong><br/>Cartas que limpam a mesa inteira quando os oponentes saem na frente.',
+      '<strong>Board Wipes</strong><br/>Mass removal spells that reset the board when opponents pull ahead.'
+    );
+  }
+  if (key.includes('inter') || key.includes('remov')) {
+    return tr(
+      '<strong>Interação & Remoção</strong><br/>Remoções pontuais, anulações e proteções para parar combos e ameaças adversárias ou defender seu plano.',
+      '<strong>Interaction & Removal</strong><br/>Spot removal, counterspells, and protection to disrupt opponents or safeguard your win condition.'
+    );
+  }
+  if (key.includes('tutor')) {
+    return tr(
+      '<strong>Pacote de Tutores</strong><br/>Cartas que buscam peças específicas no grimório, aumentando drasticamente a consistência de achar combos ou respostas.',
+      '<strong>Tutor Package</strong><br/>Cards that search your library for specific pieces, dramatically raising consistency for combos or silver bullets.'
+    );
+  }
+  if (key.includes('land') || key.includes('terr')) {
+    return tr(
+      '<strong>Base de Terrenos</strong><br/>Total de terrenos (e MDFCs) responsáveis por garantir drops consistentes de mana nos primeiros turnos.',
+      '<strong>Land Base</strong><br/>Total lands (and MDFCs) ensuring reliable mana drops through the early turns.'
+    );
+  }
+  return tr(
+    `<strong>${pkg.label}</strong><br/>Chance hipergeométrica exata de ver pelo menos 1 carta deste pacote na mão inicial, até o Turno 4 ou usando 1 mulligan.`,
+    `<strong>${pkg.label}</strong><br/>Exact hypergeometric probability of seeing at least 1 card from this package in your opening 7, by Turn 4, or with 1 mulligan.`
+  );
+}
+
 function darRenderLiteratureCard(a) {
   if (!a || (!a.roleProfile && !a.quadrants)) return '';
   const role = darBeatdownMeta(a.roleProfile?.key || 'pivot');
@@ -98,7 +164,9 @@ function darRenderLiteratureCard(a) {
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div class="lg:col-span-5 nb-subtle p-3.5 space-y-2.5">
+          <div class="lg:col-span-5 nb-subtle p-3.5 space-y-2.5 cursor-help tip-pressable"
+            data-tip="${esc(tr('<strong>Quem é o Beatdown? (Mike Flores)</strong><br/>Conceito clássico de Magic: em toda mesa existe um agressor (que precisa vencer rápido) e um controle (que vence se o jogo atrasar). Conhecer seu papel evita trocas ruins.', '<strong>Who’s the Beatdown? (Mike Flores)</strong><br/>Classic MTG theory: every pod has an aggressor (who must close fast) and a control deck (who wins long games). Knowing your role avoids bad trades.'))}"
+            data-tip-fast="1">
             <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Papel na Mesa ("Who’s the Beatdown?")', 'Table Role ("Who’s the Beatdown?")'))}</div>
             <div class="flex items-center gap-2 flex-wrap">
               <span class="px-2.5 py-1 rounded-md text-xs font-black border border-[#4E3626]" style="background:${role.bg};color:${role.fg};">
@@ -111,7 +179,9 @@ function darRenderLiteratureCard(a) {
           ${q ? `
             <div class="lg:col-span-7 space-y-2">
               <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Teoria dos 4 Quadrantes (0–10)', 'Quadrant Theory (0–10)'))}</span>
+                <span class="text-[10px] font-black uppercase tracking-wider text-muted cursor-help tip-pressable"
+                  data-tip="${esc(tr('<strong>Teoria dos 4 Quadrantes</strong><br/>Avalia como sua decklist performa nos 4 estados possíveis de uma partida: Desenvolvimento (início), Paridade (empate), Na Frente (fechar o jogo) e Atrás (recuperação).', '<strong>Quadrant Theory</strong><br/>Evaluates how your deck performs in all 4 game states: Developing (early), Parity (stalled), Winning (closing), and Behind (catching up).'))}"
+                  data-tip-fast="1">${esc(tr('Teoria dos 4 Quadrantes (0–10)', 'Quadrant Theory (0–10)'))}</span>
                 <span class="text-[11px] font-extrabold text-muted">
                   ${esc(tr('Forte:', 'Strong:'))} <strong class="text-[#4E3626]">${esc(darQuadrantLabel(q.strongestKey))}</strong> · ${esc(tr('Atenção:', 'Watch:'))} <strong class="text-[#D7653A]">${esc(darQuadrantLabel(q.weakestKey))}</strong>
                 </span>
@@ -122,7 +192,8 @@ function darRenderLiteratureCard(a) {
                   const cnt = Number(row.data?.count) || 0;
                   const isWeak = row.key === q.weakestKey && sc < 5.8;
                   return `
-                    <div class="nb-subtle p-2.5 space-y-1 text-xs">
+                    <div class="nb-subtle p-2.5 space-y-1 text-xs cursor-help tip-pressable"
+                      data-tip="${esc(darQuadrantTip(row.key))}" data-tip-fast="1">
                       <div class="flex items-center justify-between gap-1">
                         <span class="font-black text-[11px]">${esc(darQuadrantLabel(row.key))}</span>
                         <span class="font-black font-mono tabular-nums ${isWeak ? 'text-[#D7653A]' : ''}">${sc.toFixed(1)} <span class="text-[10px] font-bold text-muted">(${cnt})</span></span>
@@ -159,8 +230,14 @@ function darRenderGoldfishCard() {
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
             <div class="inline-flex items-center gap-1 mr-1">
-              <button type="button" data-da-gf-seat="early" class="nb-pill px-2 py-1 text-[11px] ${seat === 'early' ? 'nb-pill-active' : ''}">${esc(tr('1º–2º a jogar', '1st–2nd seat'))}</button>
-              <button type="button" data-da-gf-seat="late" class="nb-pill px-2 py-1 text-[11px] ${seat === 'late' ? 'nb-pill-active' : ''}">${esc(tr('3º–4º a jogar', '3rd–4th seat'))}</button>
+              <button type="button" data-da-gf-seat="early"
+                data-tip="${esc(tr('<strong>1º–2º a jogar</strong><br/>Nos primeiros assentos você dita o ritmo: mãos com ramp rápido e desenvolvimento ativo são priorizadas.', '<strong>1st–2nd seat</strong><br/>In early seats you set the pace: hands with fast ramp and active development are prioritized.'))}"
+                data-tip-fast="1"
+                class="nb-pill px-2 py-1 text-[11px] tip-pressable ${seat === 'early' ? 'nb-pill-active' : ''}">${esc(tr('1º–2º a jogar', '1st–2nd seat'))}</button>
+              <button type="button" data-da-gf-seat="late"
+                data-tip="${esc(tr('<strong>3º–4º a jogar</strong><br/>Nos últimos assentos você começa atrás no tempo: mãos com interação barata ou aceleração extra ganham muito valor (regra PVDDR / Reid Duke).', '<strong>3rd–4th seat</strong><br/>In late seats you start behind on tempo: hands with cheap interaction or extra ramp gain huge value (PVDDR / Reid Duke rule).'))}"
+                data-tip-fast="1"
+                class="nb-pill px-2 py-1 text-[11px] tip-pressable ${seat === 'late' ? 'nb-pill-active' : ''}">${esc(tr('3º–4º a jogar', '3rd–4th seat'))}</button>
             </div>
             <button type="button" id="btn-da-gf-deal" ${daUiState.goldfishLoading ? 'disabled' : ''} class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">
               ${esc(daUiState.goldfishLoading ? tr('Carregando 99 cartas...', 'Loading 99 cards...') : (gf ? tr('Nova mão (7)', 'New Hand (7)') : tr('Puxar 7 cartas', 'Draw 7 cards')))}
@@ -279,26 +356,30 @@ export function renderDeckAnalysisResultsHtml(a, {
           <!-- Landbase Intelligence Metrics -->
           ${a.landbase ? `
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              <div class="nb-subtle p-2.5 text-center cursor-help"
-                data-tip="${esc(tr(`Chance matemática de ter mana suficiente (terrenos + ramp barato) até o turno-chave MV ${a.threshold}.`, `Mathematical probability of having enough mana (lands + cheap ramp) by key turn MV ${a.threshold}.`))}">
+              <div class="nb-subtle p-2.5 text-center cursor-help tip-pressable"
+                data-tip="${esc(tr(`<strong>Cast na Curva (${pct(a.landbase.onCurveProb)})</strong><br/>Chance matemática de ter mana suficiente (terrenos + ramp barato) até o turno-chave MV ${a.threshold}.`, `<strong>On-Curve Cast (${pct(a.landbase.onCurveProb)})</strong><br/>Mathematical probability of having enough mana (lands + cheap ramp) by key turn MV ${a.threshold}.`))}"
+                data-tip-fast="1">
                 <div class="text-[10px] font-black uppercase text-muted">${esc(tr('Cast na Curva', 'On-Curve Cast'))}</div>
                 <div class="text-lg font-black tabular-nums mt-0.5">${pct(a.landbase.onCurveProb)}</div>
                 <div class="text-[10px] font-bold text-muted">Threshold MV ${a.threshold}</div>
               </div>
-              <div class="nb-subtle p-2.5 text-center cursor-help"
-                data-tip="${esc(tr('Mana Screw (zicar de mana): chance de ver menos de 2 terrenos até o Turno 3 (9 cartas vistas). Ideal abaixo de 12%.', 'Mana Screw: probability of seeing fewer than 2 lands by Turn 3 (9 cards seen). Ideally under 12%.'))}">
+              <div class="nb-subtle p-2.5 text-center cursor-help tip-pressable"
+                data-tip="${esc(tr('<strong>Mana Screw (Zicar de Mana)</strong><br/>Chance de ver menos de 2 terrenos até o Turno 3 (9 cartas vistas). Ideal manter abaixo de 12%.', '<strong>Mana Screw</strong><br/>Probability of seeing fewer than 2 lands by Turn 3 (9 cards seen). Ideally keep under 12%.'))}"
+                data-tip-fast="1">
                 <div class="text-[10px] font-black uppercase text-muted">Mana Screw</div>
                 <div class="text-lg font-black tabular-nums mt-0.5 ${a.landbase.manaScrewProb >= 0.12 ? 'text-[#D7653A]' : ''}">${pct(a.landbase.manaScrewProb)}</div>
                 <div class="text-[10px] font-bold text-muted">${esc(tr('<2 terrenos T3', '<2 lands by T3'))}</div>
               </div>
-              <div class="nb-subtle p-2.5 text-center cursor-help"
-                data-tip="${esc(tr('Mana Flood (floodar de mana): chance de comprar 6 ou mais terrenos já até o Turno 4 (11 cartas vistas). Em decks de curva pesada ou com muito compra, 14–18% pode ser saudável.', 'Mana Flood: probability of drawing 6+ lands by Turn 4 (11 cards seen). In heavy-curve or high-draw lists, 14–18% can be healthy.'))}">
+              <div class="nb-subtle p-2.5 text-center cursor-help tip-pressable"
+                data-tip="${esc(tr('<strong>Mana Flood (Floodar de Mana)</strong><br/>Chance de comprar 6 ou mais terrenos já até o Turno 4 (11 cartas vistas). Em decks de curva pesada ou com muita compra, 14–18% pode ser saudável.', '<strong>Mana Flood</strong><br/>Probability of drawing 6+ lands by Turn 4 (11 cards seen). In heavy-curve or high-draw lists, 14–18% can be healthy.'))}"
+                data-tip-fast="1">
                 <div class="text-[10px] font-black uppercase text-muted">Mana Flood</div>
                 <div class="text-lg font-black tabular-nums mt-0.5 ${a.landbase.manaFloodProb >= 0.14 ? 'text-[#D7653A]' : ''}">${pct(a.landbase.manaFloodProb)}</div>
                 <div class="text-[10px] font-bold text-muted">${esc(tr('6+ terrenos T4', '6+ lands by T4'))}</div>
               </div>
-              <div class="nb-subtle p-2.5 text-center cursor-help"
-                data-tip="${esc(tr('Ramp Travado: chance de abrir mão com ramp mas apenas 0 ou 1 terreno — você tem aceleração na mão, mas não consegue conjurá-la.', 'Ramp Brick: chance of opening a hand with ramp but only 0–1 lands, leaving ramp stuck in hand.'))}">
+              <div class="nb-subtle p-2.5 text-center cursor-help tip-pressable"
+                data-tip="${esc(tr('<strong>Ramp Travado</strong><br/>Chance de abrir mão com ramp mas apenas 0 ou 1 terreno — você tem aceleração na mão, mas não consegue conjurá-la.', '<strong>Ramp Brick</strong><br/>Chance of opening a hand with ramp but only 0–1 lands, leaving ramp stuck in hand.'))}"
+                data-tip-fast="1">
                 <div class="text-[10px] font-black uppercase text-muted">${esc(tr('Ramp Travado', 'Ramp Brick'))}</div>
                 <div class="text-lg font-black tabular-nums mt-0.5">${pct(a.landbase.rampHotGarbage)}</div>
                 <div class="text-[10px] font-bold text-muted">${esc(tr('ramp s/ terreno', 'ramp w/ ≤1 land'))}</div>
@@ -309,7 +390,9 @@ export function renderDeckAnalysisResultsHtml(a, {
           <!-- Color Pip vs Mana Source Balance -->
           ${a.landbase && Array.isArray(a.landbase.colorBalance) && a.landbase.colorBalance.length ? `
             <div class="space-y-1.5 pt-2 border-t border-[#DCCBAE]">
-              <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Equilíbrio de Cores (Fontes vs. Símbolos de Mana)', 'Color Balance (Mana Sources vs. Spell Pips)'))}</div>
+              <div class="text-[11px] font-black uppercase tracking-wider text-muted cursor-help tip-pressable inline-block"
+                data-tip="${esc(tr('<strong>Equilíbrio de Cores</strong><br/>Compara quantas fontes produzem cada cor (terrenos + pedras) com a proporção de símbolos coloridos exigidos pelas suas mágicas.', '<strong>Color Balance</strong><br/>Compares how many mana sources produce each color against the share of colored pips across your spells.'))}"
+                data-tip-fast="1">${esc(tr('Equilíbrio de Cores (Fontes vs. Símbolos de Mana)', 'Color Balance (Mana Sources vs. Spell Pips)'))}</div>
               <div class="flex items-center gap-2 flex-wrap">
                 ${a.landbase.colorBalance.map(cb => {
                   const stCls = cb.status === 'short' ? 'badge-loss' : (cb.status === 'extra' ? 'badge-win' : 'badge-neutral');
@@ -333,7 +416,9 @@ export function renderDeckAnalysisResultsHtml(a, {
           ${a.karsten ? `
             <div class="pt-2 border-t border-[#DCCBAE] space-y-1.5 text-xs">
               <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Fórmula Frank Karsten (Terrenos & Cor por Turno)', 'Frank Karsten Math (Lands & Color by Turn)'))}</span>
+                <span class="text-[11px] font-black uppercase tracking-wider text-muted cursor-help tip-pressable"
+                  data-tip="${esc(tr('<strong>Fórmula de Frank Karsten</strong><br/>Referência matemática de construção de decks em Magic: calcula o número ideal de terrenos pelo custo médio e verifica se você tem fontes coloridas suficientes para atingir 90% de consistência nos turnos 1–4.', '<strong>Frank Karsten Formula</strong><br/>The gold-standard MTG mana model: recommends land count from your avg MV and checks whether you have enough colored sources for 90% consistency on turns 1–4.'))}"
+                  data-tip-fast="1">${esc(tr('Fórmula Frank Karsten (Terrenos & Cor por Turno)', 'Frank Karsten Math (Lands & Color by Turn)'))}</span>
                 <span class="px-2 py-0.2 rounded text-[11px] font-black tabular-nums ${a.karsten.landDelta <= -2 ? 'badge-loss' : (a.karsten.landDelta >= 3 ? 'badge-pop-yellow' : 'badge-win')}">
                   ${esc(tr(`Alvo Karsten: ${a.karsten.recommendedLands} terrenos (${a.karsten.landDelta >= 0 ? '+' : ''}${a.karsten.landDelta})`, `Karsten Target: ${a.karsten.recommendedLands} lands (${a.karsten.landDelta >= 0 ? '+' : ''}${a.karsten.landDelta})`))}
                 </span>
@@ -372,21 +457,28 @@ export function renderDeckAnalysisResultsHtml(a, {
               ${(a.packages || []).map(p => {
                 const stCls = p.status === 'good' ? 'badge-win' : (p.status === 'warn' ? 'badge-pop-yellow' : 'badge-loss');
                 return `
-                  <div class="nb-subtle p-3 space-y-1.5 text-xs">
+                  <div class="nb-subtle p-3 space-y-1.5 text-xs cursor-help tip-pressable"
+                    data-tip="${esc(darPackageTip(p))}" data-tip-fast="1">
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-black">${esc(p.label)}</span>
                       <span class="px-1.5 py-0.2 rounded font-black tabular-nums ${stCls}">${p.count} / ${p.target}</span>
                     </div>
                     <div class="grid grid-cols-3 gap-1 text-center pt-1">
-                      <div class="p-1.5 rounded bg-[#FCF8F0] border border-[#DCCBAE]">
+                      <div class="p-1.5 rounded bg-[#FCF8F0] border border-[#DCCBAE]"
+                        data-tip="${esc(tr('<strong>Mão 7</strong><br/>Chance exata de abrir pelo menos 1 carta deste pacote nas 7 cartas iniciais.', '<strong>Open 7</strong><br/>Exact probability of seeing at least 1 card from this package in your opening 7.'))}"
+                        data-tip-fast="1">
                         <div class="text-[10px] font-bold text-muted">${esc(tr('Mão 7', 'Open 7'))}</div>
                         <div class="font-black tabular-nums">${pct(p.pOpen)}</div>
                       </div>
-                      <div class="p-1.5 rounded bg-[#FCF8F0] border border-[#DCCBAE]">
+                      <div class="p-1.5 rounded bg-[#FCF8F0] border border-[#DCCBAE]"
+                        data-tip="${esc(tr('<strong>Até T4</strong><br/>Chance acumulada de comprar pelo menos 1 carta deste pacote até o Turno 4 (11 cartas vistas).', '<strong>By T4</strong><br/>Cumulative probability of drawing at least 1 card from this package by Turn 4 (11 cards seen).'))}"
+                        data-tip-fast="1">
                         <div class="text-[10px] font-bold text-muted">${esc(tr('Até T4', 'By T4'))}</div>
                         <div class="font-black tabular-nums">${pct(p.pTurn4)}</div>
                       </div>
-                      <div class="p-1.5 rounded bg-[#FCF8F0] border border-[#DCCBAE]">
+                      <div class="p-1.5 rounded bg-[#FCF8F0] border border-[#DCCBAE]"
+                        data-tip="${esc(tr('<strong>1 Mulligan</strong><br/>Chance combinada de achar ao menos 1 carta usando o 1º mulligan grátis do Commander.', '<strong>1 Mulligan</strong><br/>Combined odds of finding at least 1 card using Commander’s free first mulligan.'))}"
+                        data-tip-fast="1">
                         <div class="text-[10px] font-bold text-muted">${esc(tr('1 Mull.', '1 Mull.'))}</div>
                         <div class="font-black tabular-nums">${pct(p.pMull1)}</div>
                       </div>
@@ -401,7 +493,9 @@ export function renderDeckAnalysisResultsHtml(a, {
         <div class="nb-folder lg:col-span-5">
           <div class="nb-folder-tab" style="background:#F1D27A"></div>
           <div class="nb-folder-body p-4 space-y-3">
-            <div>
+            <div class="cursor-help tip-pressable"
+              data-tip="${esc(tr(`<strong>Curva de Mana & Operational Threshold (MV ${a.threshold})</strong><br/>Mostra a distribuição de custo das suas mágicas comparada à curva ideal. O Threshold (★) é o custo-chave em que o deck precisa ter mana garantida para rodar com força máxima.`, `<strong>Mana Curve & Operational Threshold (MV ${a.threshold})</strong><br/>Compares your spell cost distribution against the target curve. The Threshold (★) is the key mana cost where your deck must operate reliably.`))}"
+              data-tip-fast="1">
               <h4 class="text-sm font-black">${esc(tr('Curva de Mana vs. Ideal (Threshold MV ' + a.threshold + ')', 'Mana Curve vs. Target (Threshold MV ' + a.threshold + ')'))}</h4>
               <p class="text-xs font-semibold text-muted">${esc(tr(`Média: ${Number(a.avgMv || 0).toFixed(2)} MV em ${a.nonLands} mágicas`, `Average: ${Number(a.avgMv || 0).toFixed(2)} MV across ${a.nonLands} spells`))}</p>
             </div>

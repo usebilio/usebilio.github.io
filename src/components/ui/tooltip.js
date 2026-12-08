@@ -1,7 +1,8 @@
 import { esc } from '../../lib/utils/formatters.js';
 
 const TIP_HOVER_DELAY_MS = 1500;
-const TIP_LONG_PRESS_MS = 500;
+const TIP_FAST_HOVER_DELAY_MS = 260;
+const TIP_LONG_PRESS_MS = 420;
 const TIP_INTERACTIVE_SEL = 'button, a, input, select, [data-jump-deck], [data-jump-rival], [data-click-month], [data-click-pod], [data-filter-ecmd], [data-heatmap-deck], [data-select-deck], [data-select-player]';
 
 let tooltipEl = null;
@@ -15,24 +16,39 @@ let lastTouchTime = 0;
 let suppressNextClick = false;
 let initialized = false;
 
-function positionTooltipAt(x, y) {
+function positionTooltipAt(x, y, { isTouch = false } = {}) {
   if (!tooltipEl) return;
   const pad = 12;
   const rect = tooltipEl.getBoundingClientRect();
-  let left = x + pad;
-  let top = y + pad;
-  if (left + rect.width > window.innerWidth - 8) left = x - rect.width - pad;
-  if (top + rect.height > window.innerHeight - 8) top = y - rect.height - pad;
-  tooltipEl.style.left = Math.max(8, left) + 'px';
-  tooltipEl.style.top = Math.max(8, top) + 'px';
+  let left;
+  let top;
+  if (isTouch) {
+    // Center near finger horizontally and place ABOVE finger so the thumb never covers the explanation
+    left = x - rect.width / 2;
+    top = y - rect.height - 24;
+    if (top < 10) top = y + 24;
+    const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+    left = Math.max(8, Math.min(maxLeft, left));
+    const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+    top = Math.max(8, Math.min(maxTop, top));
+  } else {
+    left = x + pad;
+    top = y + pad;
+    if (left + rect.width > window.innerWidth - 8) left = x - rect.width - pad;
+    if (top + rect.height > window.innerHeight - 8) top = y - rect.height - pad;
+    left = Math.max(8, left);
+    top = Math.max(8, top);
+  }
+  tooltipEl.style.left = Math.round(left) + 'px';
+  tooltipEl.style.top = Math.round(top) + 'px';
 }
 
-function showTooltipAt(x, y, html) {
+function showTooltipAt(x, y, html, opts = {}) {
   if (!tooltipEl) return;
   tooltipEl.innerHTML = html;
   tooltipEl.classList.remove('hidden');
   tipVisible = true;
-  positionTooltipAt(x, y);
+  positionTooltipAt(x, y, opts);
 }
 
 export function hideTooltip() {
@@ -88,11 +104,12 @@ export function initTooltipSystem({ onEscape } = {}) {
       if (target.hasAttribute('data-tip-instant')) {
         showTooltipAt(tipLastPos.x, tipLastPos.y, target.getAttribute('data-tip'));
       } else {
+        const delay = target.hasAttribute('data-tip-fast') ? TIP_FAST_HOVER_DELAY_MS : TIP_HOVER_DELAY_MS;
         tipTimer = setTimeout(() => {
           if (tipTarget === target && document.contains(target)) {
             showTooltipAt(tipLastPos.x, tipLastPos.y, target.getAttribute('data-tip'));
           }
-        }, TIP_HOVER_DELAY_MS);
+        }, delay);
       }
     } else if (tipVisible) {
       positionTooltipAt(e.clientX, e.clientY);
@@ -109,10 +126,17 @@ export function initTooltipSystem({ onEscape } = {}) {
     }
   });
 
+  document.addEventListener('contextmenu', e => {
+    if (Date.now() - lastTouchTime < 900 && resolveTipTarget(e.target)) {
+      e.preventDefault();
+    }
+  });
+
   document.addEventListener('touchstart', e => {
     lastTouchTime = Date.now();
     clearTimeout(touchTimer);
     const t = e.touches[0];
+    if (!t) return;
     touchStartPos = { x: t.clientX, y: t.clientY };
     const target = resolveTipTarget(e.target);
     if (!target) {
@@ -126,19 +150,20 @@ export function initTooltipSystem({ onEscape } = {}) {
       } else {
         hideTooltip();
         tipTarget = target;
-        showTooltipAt(t.clientX, t.clientY, target.getAttribute('data-tip'));
+        showTooltipAt(t.clientX, t.clientY, target.getAttribute('data-tip'), { isTouch: true });
       }
     } else {
       touchTimer = setTimeout(() => {
+        if (!document.contains(target)) return;
         tipTarget = target;
         suppressNextClick = true;
-        showTooltipAt(touchStartPos.x, touchStartPos.y, target.getAttribute('data-tip'));
+        showTooltipAt(touchStartPos.x, touchStartPos.y, target.getAttribute('data-tip'), { isTouch: true });
       }, TIP_LONG_PRESS_MS);
     }
   }, { passive: true });
 
   document.addEventListener('touchmove', e => {
-    if (!touchStartPos) return;
+    if (!touchStartPos || !e.touches[0]) return;
     const t = e.touches[0];
     if (Math.hypot(t.clientX - touchStartPos.x, t.clientY - touchStartPos.y) > 10) {
       clearTimeout(touchTimer);

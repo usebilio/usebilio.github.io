@@ -125,7 +125,8 @@ function render(preserveFocusId = null) {
       () => { root.innerHTML = renderActiveTab(state.tab, filtered); },
       {
         contextKey: `${state.tab}::${state.format}::${state.tab === 'decks' ? (state.selectedDeck || '__garage__') : (state.tab === 'performance' ? (state.perfTab || 'benchmarks') : '')}::${state.tab === 'decks' ? (state.deckDetailTab || 'summary') : ''}`,
-        preserveWindow: true
+        preserveWindow: true,
+        resetWindowOnContextChange: true
       }
     );
   }

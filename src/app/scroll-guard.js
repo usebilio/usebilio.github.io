@@ -113,7 +113,11 @@ function sgRestoreScrolledDescendants(root, snap) {
  *   scroll resets cleanly instead of forcing the old tab's scroll offset onto the new view.
  * @param {boolean} [opts.preserveWindow=false] - Also preserve `window.scrollX/Y` on same context.
  */
-export function renderWithScrollGuard(root, updateFn, { contextKey = 'default', preserveWindow = false } = {}) {
+export function renderWithScrollGuard(root, updateFn, {
+  contextKey = 'default',
+  preserveWindow = false,
+  resetWindowOnContextChange = false
+} = {}) {
   if (!root || typeof updateFn !== 'function') {
     if (typeof updateFn === 'function') updateFn();
     return;
@@ -135,6 +139,10 @@ export function renderWithScrollGuard(root, updateFn, { contextKey = 'default', 
       if (window.scrollX !== winX || window.scrollY !== winY) {
         window.scrollTo(winX, winY);
       }
+    }
+  } else if (prevCtx !== undefined && resetWindowOnContextChange && typeof window !== 'undefined') {
+    if (window.scrollX !== 0 || window.scrollY !== 0) {
+      window.scrollTo(0, 0);
     }
   }
 }
