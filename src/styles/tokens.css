@@ -7,6 +7,16 @@
   box-sizing: border-box;
 }
 
+/* Prevent mobile browsers (Chrome Android / Samsung Internet) from force-inverting colors */
+html {
+  color-scheme: only light;
+  background-color: #F3ECE0;
+}
+html[data-theme="midnight"] {
+  color-scheme: dark;
+  background-color: #0D0F17;
+}
+
 /* Default: Sun-Washed Laguna */
 body {
   --t-bg: #F3ECE0;
@@ -41,6 +51,7 @@ body {
 }
 
 /* Midnight Periwinkle — Retro Dark Mode (#53589A · #B8CEE2 · #161823) */
+html[data-theme="midnight"] body,
 body[data-theme="midnight"] {
   color-scheme: dark;
   --t-bg: #0D0F17;

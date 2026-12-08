@@ -278,14 +278,14 @@ textarea:focus {
 /* Theme propagation across Tailwind arbitrary hex utilities in views */
 body[data-theme] .border-\[\#4E3626\] { border-color: var(--t-border) !important; }
 body[data-theme] .text-\[\#4E3626\] { color: var(--t-ink) !important; }
-body[data-theme] .bg-\[\#F1D27A\] { background-color: var(--t-accent) !important; color: var(--t-accent-ink); }
+body[data-theme] .bg-\[\#F1D27A\] { background-color: var(--t-accent) !important; color: var(--t-accent-ink) !important; }
 body[data-theme] .bg-\[\#F3ECE0\] { background-color: var(--t-elevated, var(--t-bg)) !important; }
 body[data-theme] .bg-\[\#FCF8F0\] { background-color: var(--t-surface) !important; }
 body[data-theme] .bg-\[\#F6EDD6\] { background-color: var(--t-sel) !important; }
 body[data-theme] .border-\[\#DCCBAE\] { border-color: var(--t-divider) !important; }
 body[data-theme] .divide-\[\#DCCBAE\] > :not([hidden]) ~ :not([hidden]) { border-color: var(--t-divider) !important; }
 body[data-theme] .hover\:bg-\[\#F3ECE0\]:hover { background-color: var(--t-elevated, var(--t-bg)) !important; }
-body[data-theme] .hover\:bg-\[\#F1D27A\]:hover { background-color: var(--t-accent) !important; color: var(--t-accent-ink); }
+body[data-theme] .hover\:bg-\[\#F1D27A\]:hover { background-color: var(--t-accent) !important; color: var(--t-accent-ink) !important; }
 
 /* ==========================================================================
    MIDNIGHT PERIWINKLE DARK MODE POLISH (#53589A · #B8CEE2 · #161823)
@@ -379,6 +379,39 @@ body[data-theme="midnight"] .border-\[\#4E3626\]\/70 {
 }
 body[data-theme="midnight"] .bg-\[\#DCCBAE\] {
   background-color: var(--t-divider) !important;
+}
+body[data-theme="midnight"] .border-\[\#F3ECE0\],
+body[data-theme="midnight"] .border-\[\#FCF8F0\] {
+  border-color: var(--t-divider) !important;
+}
+body[data-theme="midnight"] .bg-\[\#E2A64B\] {
+  background-color: #53589A !important;
+  color: #F2F6FB !important;
+}
+body[data-theme="midnight"] .bg-\[\#C8CF7A\] {
+  background-color: #2B5342 !important;
+  color: #B2EAB0 !important;
+}
+body[data-theme="midnight"] .bg-\[\#D7653A\] {
+  background-color: #8C3645 !important;
+  color: #F7F9FC !important;
+}
+/* Harmonize Overview KPI folder tabs & icon boxes to pure Midnight palette (#53589A / #B8CEE2 / #161823) */
+body[data-theme="midnight"] #kpi-strip .nb-folder-tab {
+  background-color: #53589A !important;
+}
+body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(2n) .nb-folder-tab {
+  background-color: #B8CEE2 !important;
+}
+body[data-theme="midnight"] #kpi-strip .nb-icon-box {
+  background-color: #53589A !important;
+  color: #F2F6FB !important;
+  border-color: #B8CEE2 !important;
+}
+body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(2n) .nb-icon-box {
+  background-color: #B8CEE2 !important;
+  color: #161823 !important;
+  border-color: #53589A !important;
 }
 body[data-theme="midnight"] .shadow-\[2px_2px_0_\#4E3626\] {
   box-shadow: 2px 2px 0 var(--t-shadow) !important;
