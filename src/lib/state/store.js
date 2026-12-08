@@ -1,0 +1,197 @@
+import { STORAGE_KEYS, readString, writeString } from '../../services/storage/storage.service.js';
+import { getFormatDef, loadFormat, saveFormat } from '../config/formats.config.js';
+import { loadTheme, saveTheme, applyTheme, prefersSystemDark } from '../config/themes.config.js';
+
+const DEFAULT_LANG = 'pt';
+
+function loadLang() {
+  const raw = readString(STORAGE_KEYS.LANG, DEFAULT_LANG);
+  return (raw === 'en' || raw === 'pt') ? raw : DEFAULT_LANG;
+}
+
+export function saveLang(lang) {
+  writeString(STORAGE_KEYS.LANG, lang);
+}
+
+function loadPlayerName() {
+  return readString(STORAGE_KEYS.PLAYER_NAME, '').trim();
+}
+
+export function savePlayerName(name) {
+  const clean = String(name || '').trim().slice(0, 40);
+  state.playerName = clean;
+  writeString(STORAGE_KEYS.PLAYER_NAME, clean);
+  return clean;
+}
+
+function todayIsoLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export let activeFormatKey = loadFormat();
+
+export function getActiveFormat() {
+  return getFormatDef(activeFormatKey);
+}
+
+export function setActiveFormat(nextKey) {
+  activeFormatKey = nextKey;
+  state.format = nextKey;
+  saveFormat(nextKey);
+}
+
+let lastLightThemeKey = 'default';
+
+export function setActiveTheme(nextKey, { explicit = true } = {}) {
+  if (nextKey === 'auto') {
+    saveTheme('auto');
+    const resolved = prefersSystemDark() ? 'midnight' : 'default';
+    const def = applyTheme(resolved);
+    if (def.key !== 'midnight') lastLightThemeKey = def.key;
+    state.theme = def.key;
+    return def;
+  }
+  const def = applyTheme(nextKey);
+  if (def.key !== 'midnight') lastLightThemeKey = def.key;
+  state.theme = def.key;
+  saveTheme(def.key, { explicit });
+  return def;
+}
+
+export function toggleDarkModeTheme() {
+  if (state.theme === 'midnight') {
+    return setActiveTheme(lastLightThemeKey || 'default');
+  }
+  lastLightThemeKey = state.theme || 'default';
+  return setActiveTheme('midnight');
+}
+
+export const state = {
+  lang: loadLang(),
+  langMenuOpen: false,
+  theme: loadTheme(),
+  themeMenuOpen: false,
+  playerName: loadPlayerName(),
+  editingPlayerName: false,
+  format: activeFormatKey,
+  formatMenuOpen: false,
+  dataHubOpen: false,
+  dataHubTab: 'account', // 'account' | 'feedback' | 'metrics' (admin-only tabs)
+  dataHubFeedbackFilter: 'open', // 'open' | 'resolved' | 'all'
+  adminMetricsSearch: '',
+  adminMetricsFormat: 'all',
+  adminMetricsSort: 'decks', // 'decks' | 'wins' | 'wr' | 'games'
+  feedbackOpen: false,
+  friendsOpen: false,
+  friendsTab: 'notifications', // 'notifications' | 'friends' | 'code'
+  friendsExpandedUid: '',
+  friendsCodeInput: '',
+  friendsRemoveConfirmUid: '',
+  pendingInviteCode: '',
+  resetConfirmStep: 0,
+  tab: 'overview',
+  showFilters: false,
+  onlyFavorites: false,
+  quickSearch: '',
+  month: 'all',
+  deck: 'all',
+  player: 'all',
+  pod: 'all',
+  origin: 'all',
+  enemyCmdFilter: '',
+  // Overview tab controls
+  monthlyChartMode: 'wr',
+  // Decks tab controls
+  deckView: 'cards',
+  deckMinGames: 0,
+  deckSort: 'games',
+  deckSearch: '',
+  selectedDeck: null,
+  deckDetailTab: 'summary', // 'summary' | 'decklist' | 'analysis'
+  decklistViewMode: 'visual', // 'visual' | 'text'
+  decklistGroupBy: 'type', // 'type' | 'role' | 'custom'
+  decklistSearch: '',
+  decklistAssignCard: '',
+  decklistMenuCard: '',
+  decklistPreviewCard: '',
+  decklistArtPickerCard: '',
+  decklistArtPickerLoading: false,
+  decklistArtPickerError: '',
+  decklistArtPickerPrints: [],
+  showDeckCustomizer: false,
+  showDeckMetaEditor: false,
+  showDeckCmdEditor: false,
+  showDeckRenameEditor: false,
+  showDeckXrayAnalyzer: false,
+  deckXrayDecklistDraft: '',
+  deckXrayAnalyzing: false,
+  deckXrayError: '',
+  expandedPowerPillar: '', // '' | 'lethality' | 'speed' | 'consistency' | 'interaction'
+  cmdDraft: null,
+  showNewDeckForm: false,
+  newDeckDraft: null,
+  // Opponents tab controls
+  oppSubTab: 'players',
+  oppSearch: '',
+  selectedPlayer: null,
+  // History tab controls
+  histSearch: '',
+  histRes: 'all',
+  histOrder: 'desc',
+  editingMatchId: null,
+  confirmDeleteMatchId: null,
+  // Coach tab controls (Admin/Pro gated)
+  coachSection: 'all', // 'all' | 'archetypes' | 'pods' | 'timing' | 'matchups'
+  coachShowEditor: false,
+  coachSelectedArch: 'all',
+  // Report tab form state
+  report: {
+    date: todayIsoLocal(),
+    monthIdx: new Date().getMonth(),
+    year: String(new Date().getFullYear()),
+    deck: '',
+    borrowed: false,
+    res: 'V',
+    ordem: '',
+    turns: '',
+    opponents: Array.from({ length: getFormatDef(activeFormatKey).defaultOpps || 3 }, () => ({ cmd: '', player: '', winner: false, friendUid: '' })),
+    sendToFriends: true,
+    notes: '',
+    showPasteBox: false,
+    pasteText: ''
+  }
+};
+
+export function resetProfileFilters() {
+  state.month = 'all';
+  state.deck = 'all';
+  state.player = 'all';
+  state.pod = 'all';
+  state.origin = 'all';
+  state.onlyFavorites = false;
+  state.quickSearch = '';
+  state.enemyCmdFilter = '';
+  state.selectedDeck = null;
+  state.deckDetailTab = 'summary';
+  state.decklistSearch = '';
+  state.decklistAssignCard = '';
+  state.decklistPreviewCard = '';
+  state.selectedPlayer = null;
+  state.showDeckCustomizer = false;
+  state.showDeckMetaEditor = false;
+  state.showDeckCmdEditor = false;
+  state.showDeckRenameEditor = false;
+  state.showDeckXrayAnalyzer = false;
+  state.deckXrayDecklistDraft = '';
+  state.deckXrayAnalyzing = false;
+  state.deckXrayError = '';
+  state.expandedPowerPillar = '';
+  state.cmdDraft = null;
+  state.showNewDeckForm = false;
+  state.newDeckDraft = null;
+  state.deckSearch = '';
+  state.oppSearch = '';
+  state.histSearch = '';
+  state.histRes = 'all';
+}

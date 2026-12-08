@@ -1,0 +1,211 @@
+import { STORAGE_KEYS, readJson, writeJson } from './storage/storage.service.js';
+import { deckMeta, saveDeckMeta, pruneDeckMetaEntry } from '../lib/decks/deck-style.service.js';
+import { classifyCardRoles } from '../lib/deck-analysis/card-classifier.js';
+
+const DA_DRAFT_KEY = '__draft__';
+
+function daLoadSavedDecklists() {
+  const raw = readJson(STORAGE_KEYS.DECKLISTS, {});
+  return (raw && typeof raw === 'object') ? raw : {};
+}
+
+export function getAllSavedDecklists() {
+  const map = daLoadSavedDecklists();
+  const out = {};
+  for (const [k, v] of Object.entries(map)) {
+    if (!k || k === DA_DRAFT_KEY || typeof v !== 'string' || !v.trim()) continue;
+    out[k] = v.slice(0, 24000);
+  }
+  return out;
+}
+
+export function replaceAllSavedDecklists(nextMap, { merge = true } = {}) {
+  const cur = merge ? daLoadSavedDecklists() : {};
+  if (nextMap && typeof nextMap === 'object') {
+    for (const [k, v] of Object.entries(nextMap)) {
+      if (!k || k === DA_DRAFT_KEY || typeof v !== 'string' || !v.trim()) continue;
+      cur[k] = v.slice(0, 24000);
+    }
+  }
+  writeJson(STORAGE_KEYS.DECKLISTS, cur, { silent: true });
+}
+
+export function clearAllSavedDecklists() {
+  writeJson(STORAGE_KEYS.DECKLISTS, {}, { silent: true });
+}
+
+export function getSavedDecklistText(deckKey) {
+  const clean = String(deckKey || '').trim() || DA_DRAFT_KEY;
+  const map = daLoadSavedDecklists();
+  return typeof map[clean] === 'string' ? map[clean] : '';
+}
+
+export function saveDecklistText(deckKey, rawText, { silent = false } = {}) {
+  const clean = String(deckKey || '').trim() || DA_DRAFT_KEY;
+  const map = daLoadSavedDecklists();
+  if (String(rawText || '').trim()) {
+    map[clean] = String(rawText).slice(0, 24000);
+  } else {
+    delete map[clean];
+  }
+  writeJson(STORAGE_KEYS.DECKLISTS, map, { silent: silent || clean === DA_DRAFT_KEY });
+}
+
+
+// ============================================================================
+// Dedicated Deck Page — Resolved Card Cache & Custom Card Categories
+// ============================================================================
+export const daDeckCardsCache = new Map(); // deckKey -> { rawHash, cards (with meta), notFound, loading, error }
+
+export function getDeckCardsCacheEntry(deckKey) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return null;
+  return daDeckCardsCache.get(clean) || null;
+}
+
+export function setDeckCardsCacheEntry(deckKey, rawText, cards, notFound = []) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return null;
+  const classified = (Array.isArray(cards) ? cards : []).map(c => (c.meta ? c : { ...c, meta: classifyCardRoles(c) }));
+  const entry = {
+    rawHash: String(rawText || '').trim(),
+    cards: classified,
+    notFound: Array.isArray(notFound) ? notFound : [],
+    loading: false,
+    error: ''
+  };
+  daDeckCardsCache.set(clean, entry);
+  return entry;
+}
+
+export function invalidateDeckCardsCache(deckKey) {
+  const clean = String(deckKey || '').trim();
+  if (clean) daDeckCardsCache.delete(clean);
+}
+
+
+export function getDeckCardPrints(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const meta = clean && deckMeta[clean] ? deckMeta[clean] : null;
+  return (meta && meta.cardPrints && typeof meta.cardPrints === 'object') ? { ...meta.cardPrints } : {};
+}
+
+export function setDeckCardPrint(deckKey, cardName, printObj) {
+  const clean = String(deckKey || '').trim();
+  const cKey = String(cardName || '').trim().toLowerCase();
+  if (!clean || !cKey || !printObj || !printObj.imageNormal) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  if (!deckMeta[clean].cardPrints || typeof deckMeta[clean].cardPrints !== 'object') {
+    deckMeta[clean].cardPrints = {};
+  }
+  const saved = {
+    set: String(printObj.set || '').toLowerCase(),
+    setName: String(printObj.setName || '').slice(0, 64),
+    collectorNumber: String(printObj.collectorNumber || '').slice(0, 20),
+    artist: String(printObj.artist || '').slice(0, 64),
+    imageNormal: String(printObj.imageNormal),
+    imageSmall: String(printObj.imageSmall || printObj.imageNormal),
+    scryfallUri: String(printObj.scryfallUri || '')
+  };
+  deckMeta[clean].cardPrints[cKey] = saved;
+  saveDeckMeta();
+
+  // Immediately patch live deck card cache so the new artwork renders in 0ms
+  const cacheEntry = daDeckCardsCache.get(clean);
+  if (cacheEntry && Array.isArray(cacheEntry.cards)) {
+    cacheEntry.cards = cacheEntry.cards.map(c => {
+      if (String(c.name || '').toLowerCase() !== cKey) return c;
+      return {
+        ...c,
+        set: saved.set || c.set,
+        setName: saved.setName || c.setName,
+        collectorNumber: saved.collectorNumber || c.collectorNumber,
+        artist: saved.artist || c.artist,
+        imageNormal: saved.imageNormal,
+        imageSmall: saved.imageSmall,
+        scryfallUri: saved.scryfallUri || c.scryfallUri,
+        isCustomArt: true
+      };
+    });
+  }
+  return true;
+}
+
+export function clearDeckCardPrint(deckKey, cardName) {
+  const clean = String(deckKey || '').trim();
+  const cKey = String(cardName || '').trim().toLowerCase();
+  if (!clean || !cKey || !deckMeta[clean] || !deckMeta[clean].cardPrints) return false;
+  if (!deckMeta[clean].cardPrints[cKey]) return false;
+  delete deckMeta[clean].cardPrints[cKey];
+  if (!Object.keys(deckMeta[clean].cardPrints).length) delete deckMeta[clean].cardPrints;
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
+export function getDeckCardCategories(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const meta = clean && deckMeta[clean] ? deckMeta[clean] : null;
+  const map = (meta && meta.cardCategories && typeof meta.cardCategories === 'object') ? { ...meta.cardCategories } : {};
+  const listSet = new Set(Array.isArray(meta?.customCategoryList) ? meta.customCategoryList.filter(Boolean) : []);
+  Object.values(map).forEach(cat => { if (cat) listSet.add(cat); });
+  return { map, list: Array.from(listSet) };
+}
+
+export function addDeckCustomCategory(deckKey, categoryName) {
+  const clean = String(deckKey || '').trim();
+  const cat = String(categoryName || '').trim().slice(0, 32);
+  if (!clean || !cat) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  const cur = Array.isArray(deckMeta[clean].customCategoryList) ? deckMeta[clean].customCategoryList.slice() : [];
+  if (!cur.some(x => x.toLowerCase() === cat.toLowerCase())) {
+    cur.push(cat);
+    deckMeta[clean].customCategoryList = cur;
+    saveDeckMeta();
+  }
+  return true;
+}
+
+export function removeDeckCustomCategory(deckKey, categoryName) {
+  const clean = String(deckKey || '').trim();
+  const cat = String(categoryName || '').trim();
+  if (!clean || !cat || !deckMeta[clean]) return false;
+  if (Array.isArray(deckMeta[clean].customCategoryList)) {
+    deckMeta[clean].customCategoryList = deckMeta[clean].customCategoryList.filter(x => x !== cat);
+    if (!deckMeta[clean].customCategoryList.length) delete deckMeta[clean].customCategoryList;
+  }
+  if (deckMeta[clean].cardCategories && typeof deckMeta[clean].cardCategories === 'object') {
+    for (const [cardKey, val] of Object.entries(deckMeta[clean].cardCategories)) {
+      if (val === cat) delete deckMeta[clean].cardCategories[cardKey];
+    }
+    if (!Object.keys(deckMeta[clean].cardCategories).length) delete deckMeta[clean].cardCategories;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
+export function setDeckCardCategory(deckKey, cardName, categoryName) {
+  const clean = String(deckKey || '').trim();
+  const cKey = String(cardName || '').trim().toLowerCase();
+  const cat = String(categoryName || '').trim().slice(0, 32);
+  if (!clean || !cKey) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  if (!deckMeta[clean].cardCategories || typeof deckMeta[clean].cardCategories !== 'object') {
+    deckMeta[clean].cardCategories = {};
+  }
+  if (!cat) {
+    delete deckMeta[clean].cardCategories[cKey];
+    if (!Object.keys(deckMeta[clean].cardCategories).length) delete deckMeta[clean].cardCategories;
+  } else {
+    deckMeta[clean].cardCategories[cKey] = cat;
+    const curList = Array.isArray(deckMeta[clean].customCategoryList) ? deckMeta[clean].customCategoryList : [];
+    if (!curList.some(x => x.toLowerCase() === cat.toLowerCase())) {
+      deckMeta[clean].customCategoryList = [...curList, cat];
+    }
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
