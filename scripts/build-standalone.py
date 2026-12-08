@@ -21,7 +21,7 @@ import re
 import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ENTRY = os.path.normpath(os.path.join(ROOT, 'src', 'main.js'))
+ENTRY = os.path.normpath(os.path.join(ROOT, 'src', 'app', 'main.js'))
 INDEX_HTML = os.path.join(ROOT, 'index.html')
 LOGO_SVG = os.path.join(ROOT, 'logo.svg')
 DEFAULT_OUT = os.path.join(ROOT, 'dist', 'commander-match-tracker-standalone.html')
@@ -133,13 +133,14 @@ def build_bundle(out_path, seed_path=None):
     html = re.sub(r'\s*<link rel="apple-touch-icon"[^>]*>\n?', '\n', html)
     html = html.replace('href="./logo.svg"', f'href="{logo_uri}"')
     html = re.sub(
-        r'\s*<link rel="stylesheet" href="\./src/styles/tokens\.css"\s*/>\s*\n\s*<link rel="stylesheet" href="\./src/styles/components\.css"\s*/>',
+        r'\s*<link rel="stylesheet" href="\./src/styles/tokens\.css(?:\?[^"]*)?"\s*/>\s*\n\s*<link rel="stylesheet" href="\./src/styles/components\.css(?:\?[^"]*)?"\s*/>',
         f'\n  <style id="cmt-base-style">\n{bundled_css}\n  </style>',
         html
     )
-    html = html.replace(
-        '<script type="module" src="./src/main.js"></script>',
-        f'<script id="cmt-app-script">\n{bundled_js}\n  </script>'
+    html = re.sub(
+        r'<script type="module" src="\./src/app/main\.js(?:\?[^"]*)?"></script>',
+        lambda _: f'<script id="cmt-app-script">\n{bundled_js}\n  </script>',
+        html
     )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)

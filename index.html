@@ -3,14 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
   <meta name="theme-color" content="#F1D27A" />
+  <script>(function(){try{var s=localStorage.getItem('cmt_theme_v1')||'';var ex=localStorage.getItem('cmt_theme_explicit_v1')==='1';var isAuto=!s||s==='auto'||(s==='default'&&!ex);var dark=isAuto?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches):(s==='midnight');var t=isAuto?(dark?'midnight':'default'):s;var r=document.documentElement;if(t&&t!=='default')r.setAttribute('data-theme',t);r.style.colorScheme=dark?'dark':'only light';var cs=document.querySelector('meta[name="color-scheme"]');if(cs)cs.setAttribute('content',dark?'dark':'only light');var tc=document.querySelector('meta[name="theme-color"]');if(tc&&dark)tc.setAttribute('content','#161823');}catch(_){}})();</script>
   <title>Bilio — Commander (EDH)</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./logo.svg" />
   <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png" />
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
-  <link rel="stylesheet" href="./src/styles/tokens.css" />
-  <link rel="stylesheet" href="./src/styles/components.css" />
+  <link rel="stylesheet" href="./src/styles/tokens.css?v=3.5.0" />
+  <link rel="stylesheet" href="./src/styles/components.css?v=3.5.0" />
 </head>
 <body class="antialiased min-h-screen overflow-x-hidden">
   <!-- Floating Neo-Brutalist Tooltip -->
@@ -32,6 +35,9 @@
   <!-- Friends Hub & Match Invites Modals -->
   <div id="friends-modal" class="hidden"></div>
   <div id="friends-invite-modal" class="hidden"></div>
+
+  <!-- Match Share Card Modal -->
+  <div id="match-share-modal" class="hidden"></div>
 
   <!-- Decorative Top Accent Bar (Adapts to Active MTG Theme) -->
   <div class="w-full h-2.5 flex border-b-2 border-[#4E3626]">
@@ -262,6 +268,6 @@
     </footer>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/app/main.js?v=3.5.0"></script>
 </body>
 </html>
