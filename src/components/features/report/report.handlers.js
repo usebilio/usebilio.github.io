@@ -1,7 +1,7 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { getFormatPendingMatches, removePendingMatchById } from '../../../lib/data/matches.repository.js';
-import { getFriendByUid } from '../../../services/cloud/friends.cloud.js';
+import { getFriendByUid, resolveFriendByUidOrName } from '../../../services/cloud/friends.cloud.js';
 import { deckDisplayName } from '../../../lib/decks/deck-style.service.js';
 import { todayIso } from '../../../lib/utils/formatters.js';
 import { showToast, copyTextToClipboard } from '../../ui/toast.js';
@@ -185,7 +185,7 @@ export function handleReportClick(e, { render, onDataChange }) {
   return false;
 }
 
-export function handleReportInput(e) {
+export function handleReportInput(e, { render } = {}) {
   if (e.target.id === 'rep-deck') { state.report.deck = e.target.value; updateReportPreviewLive(); return true; }
   if (e.target.id === 'rep-turns') {
     state.report.turns = e.target.value;
@@ -202,10 +202,13 @@ export function handleReportInput(e) {
     const opp = state.report.opponents[idx];
     if (opp) {
       opp[e.target.dataset.oppField] = e.target.value;
-      if (e.target.dataset.oppField === 'player' && opp.friendUid) {
-        const linked = getFriendByUid(opp.friendUid);
-        if (!linked || linked.displayName.trim().toLowerCase() !== e.target.value.trim().toLowerCase()) {
-          opp.friendUid = '';
+      if (e.target.dataset.oppField === 'player') {
+        const prevUid = opp.friendUid || '';
+        const matched = resolveFriendByUidOrName('', e.target.value);
+        opp.friendUid = matched ? matched.uid : '';
+        if (opp.friendUid !== prevUid && typeof render === 'function') {
+          render(`rep-opp-player-${idx}`);
+          return true;
         }
       }
       updateReportPreviewLive();

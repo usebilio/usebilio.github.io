@@ -3,6 +3,7 @@ import { tr } from '../../../services/i18n.service.js';
 import { signInWithGoogle } from '../../../services/cloud/firebase.service.js';
 import {
   friendsState,
+  getFriendByUid,
   getTotalFriendsBadgeCount,
   buildFriendInviteUrl,
   setShareDecksPref,
@@ -135,6 +136,38 @@ export function handleFriendsClick(e, { render, onDataChange }) {
       showToast(tr('Decks dos amigos atualizados!', 'Friends’ decks refreshed!'));
       render();
     });
+    return true;
+  }
+
+  const sendMatchBtn = e.target.closest('[data-fr-send-match]');
+  if (sendMatchBtn) {
+    const uid = sendMatchBtn.dataset.frSendMatch || '';
+    const deckCmd = sendMatchBtn.dataset.frDeck || '';
+    const friend = getFriendByUid(uid);
+    if (friend) {
+      state.dataHubOpen = false;
+      closeFriendsModal();
+      state.tab = 'report';
+      state.report.sendToFriends = true;
+      const opps = Array.isArray(state.report.opponents) && state.report.opponents.length
+        ? state.report.opponents
+        : [{ cmd: '', player: '', winner: false, friendUid: '' }];
+      const existingIdx = opps.findIndex(o => o.friendUid === friend.uid || o.player.trim().toLowerCase() === friend.displayName.trim().toLowerCase());
+      if (existingIdx >= 0) {
+        opps[existingIdx].friendUid = friend.uid;
+        opps[existingIdx].player = friend.displayName;
+        if (deckCmd) opps[existingIdx].cmd = deckCmd;
+      } else {
+        const emptyIdx = opps.findIndex(o => !o.friendUid && !o.player.trim() && !o.cmd.trim());
+        const targetIdx = emptyIdx >= 0 ? emptyIdx : 0;
+        opps[targetIdx] = { cmd: deckCmd || '', player: friend.displayName, winner: false, friendUid: friend.uid };
+      }
+      state.report.opponents = opps;
+      render();
+      showToast(deckCmd
+        ? tr(`Pronto para mandar partida contra ${friend.displayName} (${deckCmd})!`, `Ready to send match vs ${friend.displayName} (${deckCmd})!`)
+        : tr(`Pronto para mandar partida para ${friend.displayName}! Escolha os decks e salve.`, `Ready to send match to ${friend.displayName}! Pick decks and save.`));
+    }
     return true;
   }
 

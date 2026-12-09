@@ -2,8 +2,9 @@ import { tr } from '../../../services/i18n.service.js';
 import { state } from '../../../lib/state/store.js';
 import { getMatches } from '../../../lib/data/matches.repository.js';
 import { cloudState } from '../../../services/cloud/firebase.service.js';
-import { getAcceptedFriends, getFriendByUid, getFriendDecksForFormat } from '../../../services/cloud/friends.cloud.js';
+import { getAcceptedFriends, resolveFriendByUidOrName, getFriendDecksForFormat } from '../../../services/cloud/friends.cloud.js';
 import { getRegisteredDecks, deckDisplayName } from '../../../lib/decks/deck-style.service.js';
+import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { esc } from '../../../lib/utils/formatters.js';
 import {
   LC_SEAT_ACCENTS,
@@ -33,7 +34,7 @@ function lcGetUserDeckChoices() {
     const k = String(dk || '').trim();
     if (k && !seen.has(k.toLowerCase())) seen.set(k.toLowerCase(), k);
   }
-  return Array.from(seen.values()).slice(0, 12);
+  return Array.from(seen.values()).sort((a, b) => deckDisplayName(a).localeCompare(deckDisplayName(b), 'pt-BR'));
 }
 
 function lcFormatGameTimerDisplay(lc) {
@@ -282,18 +283,56 @@ function lcRenderPlayerSheet(lc) {
           ${(() => {
             const lcFriends = (!isMe && cloudState.user) ? getAcceptedFriends() : [];
             if (!lcFriends.length) return '';
+            const matchedFriend = resolveFriendByUidOrName(player.friendUid, player.name);
+            const matchedUid = matchedFriend ? matchedFriend.uid : '';
+            const fDecks = matchedFriend ? getFriendDecksForFormat(matchedFriend.uid, state.format || 'commander') : [];
             return `
-              <div class="space-y-1">
+              <div class="nb-subtle p-2.5 space-y-2">
                 <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Vincular Amigo do Bilio (carrega decks & envia convite)', 'Link Bilio Friend (loads decks & sends invite)'))}</div>
                 <div class="flex items-center gap-1 flex-wrap">
                   ${lcFriends.map(f => `
                     <button type="button" data-lc-pick-friend="${esc(player.id)}" data-friend-uid="${esc(f.uid)}"
-                      class="nb-pill px-2 py-0.5 text-xs inline-flex items-center gap-1 ${player.friendUid === f.uid ? 'nb-pill-active' : ''}">
+                      class="nb-pill px-2 py-0.5 text-xs inline-flex items-center gap-1 ${matchedUid === f.uid ? 'nb-pill-active' : ''}">
                       ${f.photoURL ? `<img src="${esc(f.photoURL)}" alt="" referrerpolicy="no-referrer" class="w-3.5 h-3.5 rounded-full border border-[#4E3626] object-cover" />` : ''}
                       <span>${esc(f.displayName)}</span>
                     </button>
                   `).join('')}
                 </div>
+                ${matchedFriend ? `
+                  <div class="pt-2 border-t border-[#DCCBAE] space-y-1.5">
+                    <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+                      ${esc(tr(`Decks de ${matchedFriend.displayName} (${fDecks.length})`, `${matchedFriend.displayName}'s Decks (${fDecks.length})`))}
+                    </div>
+                    ${fDecks.length ? `
+                      <div class="flex flex-wrap gap-1 max-h-36 overflow-y-auto scroll-thin pr-0.5">
+                        ${fDecks.map(dk => {
+                          const c1 = dk.commander || dk.name;
+                          const c2 = dk.partner || '';
+                          const isSelected = Boolean(
+                            player.commander && (
+                              player.commander.trim().toLowerCase() === c1.trim().toLowerCase()
+                              || player.commander.trim().toLowerCase() === dk.name.trim().toLowerCase()
+                            )
+                          );
+                          return `
+                            <button type="button"
+                              data-lc-pick-friend-deck="${esc(player.id)}"
+                              data-friend-uid="${esc(matchedFriend.uid)}"
+                              data-friend-cmd="${esc(c1)}"
+                              data-friend-partner="${esc(c2)}"
+                              data-friend-deck-name="${esc(dk.name)}"
+                              class="nb-pill px-2 py-0.5 text-[11px] inline-flex items-center gap-1 ${isSelected ? 'nb-pill-active' : ''}">
+                              <span>${esc(dk.name)}</span>
+                              ${Array.isArray(dk.colors) && dk.colors.length ? renderManaIdentityHtml(dk.colors, { size: 'sm' }) : ''}
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                    ` : `
+                      <div class="text-[11px] font-semibold text-muted">${esc(tr('Nenhum deck compartilhado neste formato.', 'No shared decks in this format.'))}</div>
+                    `}
+                  </div>
+                ` : ''}
               </div>
             `;
           })()}
@@ -395,8 +434,8 @@ function lcRenderPlayerSheet(lc) {
 
               ${isMe && userDecks.length ? `
                 <div class="space-y-1 pt-1 border-t border-[#DCCBAE]">
-                  <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Atalho: Meus Decks do Bilio', 'Quick Pick: My Bilio Decks'))}</div>
-                  <div class="flex flex-wrap gap-1">
+                  <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr(`Atalho: Meus Decks do Bilio (${userDecks.length})`, `Quick Pick: My Bilio Decks (${userDecks.length})`))}</div>
+                  <div class="flex flex-wrap gap-1 max-h-36 overflow-y-auto scroll-thin pr-0.5">
                     ${userDecks.map(dk => `
                       <button type="button" data-lc-pick-deck="${esc(dk)}" data-lc-cmd-player="${esc(player.id)}"
                         class="nb-pill px-2 py-0.5 text-xs ${player.deckKey === dk ? 'nb-pill-active' : ''}">
@@ -406,31 +445,6 @@ function lcRenderPlayerSheet(lc) {
                   </div>
                 </div>
               ` : ''}
-
-              ${(() => {
-                if (isMe || !player.friendUid || !cloudState.user) return '';
-                const fObj = getFriendByUid(player.friendUid);
-                const fDecks = fObj ? getFriendDecksForFormat(fObj.uid, state.format || 'commander') : [];
-                if (!fObj || !fDecks.length) return '';
-                return `
-                  <div class="space-y-1 pt-1 border-t border-[#DCCBAE]">
-                    <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr(`Decks de ${fObj.displayName} (Bilio)`, `${fObj.displayName}'s Bilio Decks`))}</div>
-                    <div class="flex flex-wrap gap-1">
-                      ${fDecks.slice(0, 12).map(dk => {
-                        const c1 = dk.commander || dk.name;
-                        const c2 = dk.partner || '';
-                        const isSelected = player.commander && player.commander.toLowerCase() === c1.toLowerCase();
-                        return `
-                          <button type="button" data-lc-pick-friend-deck="${esc(player.id)}" data-friend-cmd="${esc(c1)}" data-friend-partner="${esc(c2)}" data-friend-deck-name="${esc(dk.name)}"
-                            class="nb-pill px-2 py-0.5 text-xs ${isSelected ? 'nb-pill-active' : ''}">
-                            ${esc(dk.name)}
-                          </button>
-                        `;
-                      }).join('')}
-                    </div>
-                  </div>
-                `;
-              })()}
             </div>
           `;
         })()}

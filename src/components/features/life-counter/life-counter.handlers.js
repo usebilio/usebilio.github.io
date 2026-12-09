@@ -1,5 +1,5 @@
 import { tr } from '../../../services/i18n.service.js';
-import { getFriendByUid } from '../../../services/cloud/friends.cloud.js';
+import { getFriendByUid, resolveFriendByUidOrName } from '../../../services/cloud/friends.cloud.js';
 import { showToast } from '../../ui/toast.js';
 import { esc } from '../../../lib/utils/formatters.js';
 import { getDeckCommanderInfo } from '../../../lib/decks/deck-style.service.js';
@@ -469,8 +469,18 @@ export function handleLifeCounterClick(e, { render, onFinishLifeToReport, onExit
 
   const pickFriendDeckBtn = e.target.closest('[data-lc-pick-friend-deck]');
   if (pickFriendDeckBtn) {
+    const pid = pickFriendDeckBtn.dataset.lcPickFriendDeck;
+    const fUid = pickFriendDeckBtn.dataset.friendUid || '';
+    if (fUid) {
+      const lc = getLifeCounterState();
+      const seat = lc.players.find(p => p.id === pid);
+      if (seat && seat.friendUid !== fUid) {
+        const fObj = getFriendByUid(fUid);
+        setLifePlayerFriend(pid, fUid, fObj ? fObj.displayName : '');
+      }
+    }
     lcApplyFriendDeck(
-      pickFriendDeckBtn.dataset.lcPickFriendDeck,
+      pid,
       pickFriendDeckBtn.dataset.friendCmd,
       pickFriendDeckBtn.dataset.friendPartner,
       pickFriendDeckBtn.dataset.friendDeckName,
@@ -493,7 +503,11 @@ export function handleLifeCounterClick(e, { render, onFinishLifeToReport, onExit
   if (saveSheetName) {
     const pid = saveSheetName.dataset.lcSaveSheetName;
     const inp = document.getElementById('lc-sheet-name-input');
-    if (inp) renameLifePlayer(pid, inp.value);
+    if (inp) {
+      renameLifePlayer(pid, inp.value);
+      const matched = resolveFriendByUidOrName('', inp.value);
+      if (matched) setLifePlayerFriend(pid, matched.uid, matched.displayName);
+    }
     render();
     showToast(tr('Nome atualizado!', 'Name updated!'));
     return true;

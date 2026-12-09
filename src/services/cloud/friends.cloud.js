@@ -128,7 +128,7 @@ function fcBuildMyPublicDecks() {
 
   return out
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-    .slice(0, 80);
+    .slice(0, 200);
 }
 
 function fcTimestampToIso(ts) {
@@ -541,11 +541,24 @@ export function getFriendByUid(uid) {
   return getAcceptedFriends().find(f => f.uid === uid) || null;
 }
 
+export function resolveFriendByUidOrName(uid, playerName = '') {
+  if (uid) {
+    const byUid = getFriendByUid(uid);
+    if (byUid) return byUid;
+  }
+  const cleanName = String(playerName || '').trim().toLowerCase();
+  if (!cleanName) return null;
+  return getAcceptedFriends().find(f => String(f.displayName || '').trim().toLowerCase() === cleanName) || null;
+}
+
 export function getFriendDecksForFormat(uid, fmtKey = activeFormatKey) {
   const friend = getFriendByUid(uid);
   if (!friend || !friend.shareDecks || !Array.isArray(friend.decks)) return [];
   const safeFmt = String(fmtKey || 'commander');
-  return friend.decks.filter(d => (d.format || 'commander') === safeFmt);
+  return friend.decks
+    .filter(d => (d.format || 'commander') === safeFmt)
+    .slice()
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
 }
 
 export async function setShareDecksPref(nextVal) {

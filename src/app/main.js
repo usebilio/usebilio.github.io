@@ -262,7 +262,7 @@ document.addEventListener('input', e => {
   if (handleOpponentsInput(e, ctx)) return;
   if (handlePerformanceInput(e)) return;
   if (handleHistoryInput(e, ctx)) return;
-  handleReportInput(e);
+  handleReportInput(e, ctx);
 });
 
 document.addEventListener('change', e => {

@@ -3,7 +3,7 @@ import { getFormatDef } from '../../../lib/config/formats.config.js';
 import { MONTHS, tr } from '../../../services/i18n.service.js';
 import { getMatches, addPendingMatch, nextSuggestedId } from '../../../lib/data/matches.repository.js';
 import { cloudState } from '../../../services/cloud/firebase.service.js';
-import { generateSharedMatchId, sendMatchInvitesForMatch } from '../../../services/cloud/friends.cloud.js';
+import { generateSharedMatchId, sendMatchInvitesForMatch, resolveFriendByUidOrName } from '../../../services/cloud/friends.cloud.js';
 import { getRegisteredDecks, resolveDeckKeyFromInput } from '../../../lib/decks/deck-style.service.js';
 import { fmtDateBr, parseDateToIso } from '../../../lib/utils/formatters.js';
 import { showToast } from '../../ui/toast.js';
@@ -211,12 +211,16 @@ export function submitReportToPanel({ onDataChange }) {
   const rawDeckLabel = getDeckLabelFromReport(rep);
   const deckName = resolveDeckKeyFromInput(rawDeckLabel, knownDecks);
   const validOpps = rep.opponents
-    .map(o => ({
-      cmd: o.cmd.trim(),
-      player: o.player.trim(),
-      winner: rep.res === 'D' && !!o.winner,
-      ...(o.friendUid ? { friendUid: String(o.friendUid).trim() } : {})
-    }))
+    .map(o => {
+      const matched = resolveFriendByUidOrName(o.friendUid, o.player);
+      const effUid = matched ? matched.uid : String(o.friendUid || '').trim();
+      return {
+        cmd: o.cmd.trim(),
+        player: o.player.trim() || (matched ? matched.displayName : ''),
+        winner: rep.res === 'D' && !!o.winner,
+        ...(effUid ? { friendUid: effUid } : {})
+      };
+    })
     .filter(o => o.cmd || o.player);
 
   if (!deckName) { showToast(tr('Informe o nome do seu deck.', 'Please enter your deck name.'), 'error'); return; }

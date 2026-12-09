@@ -27,7 +27,8 @@ function frIcon(name, size = 14) {
     trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
     refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
     shield: '<path d="M12 3.2L5 6.2v5.4c0 4.6 3 8.4 7 9.6 4-1.2 7-5 7-9.6V6.2L12 3.2z"/><polyline points="9.2 12.2 11.2 14.2 15.2 9.8"/>',
-    spark: '<path d="M12 3.2l2.1 6.7 6.7 2.1-6.7 2.1L12 20.8l-2.1-6.7-6.7-2.1 6.7-2.1z"/>'
+    spark: '<path d="M12 3.2l2.1 6.7 6.7 2.1-6.7 2.1L12 20.8l-2.1-6.7-6.7-2.1 6.7-2.1z"/>',
+    send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>'
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.users}</svg>`;
 }
@@ -258,7 +259,12 @@ function frRenderFriendsListTab() {
 
       <div class="space-y-2.5">
         ${friends.map(f => {
-          const fmtDecks = f.shareDecks ? (f.decks || []).filter(d => (d.format || 'commander') === state.format) : [];
+          const fmtDecks = f.shareDecks
+            ? (f.decks || [])
+                .filter(d => (d.format || 'commander') === state.format)
+                .slice()
+                .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
+            : [];
           const totalDecks = f.shareDecks ? (f.decks || []).length : 0;
           const expanded = state.friendsExpandedUid === f.uid;
           const confirmingRemove = state.friendsRemoveConfirmUid === f.uid;
@@ -277,7 +283,13 @@ function frRenderFriendsListTab() {
                     </div>
                   </div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+                  <button type="button" data-fr-send-match="${esc(f.uid)}"
+                    data-tip="${esc(tr(`Abrir Reportar Partida já vinculado a ${f.displayName} para mandar o convite`, `Open Report Match linked to ${f.displayName} to send an invite`))}"
+                    class="nb-btn nb-btn-yellow px-2.5 py-1 text-xs inline-flex items-center gap-1">
+                    ${frIcon('send', 11)}
+                    <span>${esc(tr('Mandar partida', 'Send match'))}</span>
+                  </button>
                   ${f.shareDecks && totalDecks > 0 ? `
                     <button type="button" data-fr-toggle-decks="${esc(f.uid)}" class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1">
                       ${frIcon('folder', 12)}
@@ -297,16 +309,27 @@ function frRenderFriendsListTab() {
               </div>
 
               ${expanded ? `
-                <div class="pt-2 border-t border-[#DCCBAE] space-y-1.5">
-                  ${fmtDecks.length ? fmtDecks.map(dk => `
-                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#F3ECE0] border border-[#DCCBAE]">
-                      <div class="min-w-0">
-                        <div class="text-xs font-extrabold truncate">${esc(dk.name)}</div>
-                        ${dk.partner ? `<div class="text-[11px] font-semibold text-muted truncate">${esc(dk.commander)} // ${esc(dk.partner)}</div>` : ''}
+                <div class="pt-2 border-t border-[#DCCBAE] space-y-1.5 max-h-56 overflow-y-auto scroll-thin pr-0.5">
+                  ${fmtDecks.length ? fmtDecks.map(dk => {
+                    const cmdLabel = dk.partner ? `${dk.commander} // ${dk.partner}` : (dk.commander || dk.name);
+                    return `
+                      <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#F3ECE0] border border-[#DCCBAE]">
+                        <div class="min-w-0 flex-1">
+                          <div class="text-xs font-extrabold truncate">${esc(dk.name)}</div>
+                          ${dk.partner ? `<div class="text-[11px] font-semibold text-muted truncate">${esc(dk.commander)} // ${esc(dk.partner)}</div>` : ''}
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          ${Array.isArray(dk.colors) && dk.colors.length ? renderManaIdentityHtml(dk.colors, { size: 'sm' }) : ''}
+                          <button type="button" data-fr-send-match="${esc(f.uid)}" data-fr-deck="${esc(cmdLabel)}"
+                            data-tip="${esc(tr(`Mandar partida contra ${f.displayName} usando ${dk.name}`, `Send match vs ${f.displayName} using ${dk.name}`))}"
+                            class="nb-pill px-2 py-0.5 text-[10px] inline-flex items-center gap-1 hover:bg-[#F1D27A]">
+                            ${frIcon('send', 10)}
+                            <span>${esc(tr('Partida', 'Match'))}</span>
+                          </button>
+                        </div>
                       </div>
-                      ${Array.isArray(dk.colors) && dk.colors.length ? renderManaIdentityHtml(dk.colors, { size: 'sm' }) : ''}
-                    </div>
-                  `).join('') : `
+                    `;
+                  }).join('') : `
                     <div class="text-xs font-semibold text-muted">${esc(tr('Nenhum deck cadastrado neste formato.', 'No decks registered in this format.'))}</div>
                   `}
                 </div>

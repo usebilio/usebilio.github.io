@@ -5,7 +5,7 @@ import { esc } from '../../lib/utils/formatters.js';
 import { renderWithScrollGuard } from '../../app/scroll-guard.js';
 import { showToast, copyTextToClipboard } from './toast.js';
 
-const FB_APP_VERSION = '3.10.0';
+const FB_APP_VERSION = '3.11.0';
 const FB_COOLDOWN_MS = 30000;
 
 const fbModalState = {

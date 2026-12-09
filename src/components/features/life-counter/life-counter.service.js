@@ -1,5 +1,6 @@
 import { STORAGE_KEYS, readJson, writeJson } from '../../../services/storage/storage.service.js';
 import { state, getActiveFormat } from '../../../lib/state/store.js';
+import { resolveFriendByUidOrName } from '../../../services/cloud/friends.cloud.js';
 
 export const LC_SEAT_ACCENTS = Object.freeze([
   { id: 'p1', bg: '#F7EBD0', header: '#F1D27A', badge: '#4E3626', badgeText: '#FCF8F0', dot: '#E2A64B', darkBg: '#1D1912', darkBorder: '#F1D27A' },
@@ -813,11 +814,15 @@ export function buildMatchDraftFromLifeCounter() {
     res,
     ordem: ordemMap[orderPos] || '',
     turns: lcState.turnNumber > 1 ? String(lcState.turnNumber) : '',
-    opponents: others.map(p => ({
-      cmd: getPlayerCommanderLabel(p) || '',
-      player: /^Jogador \d+$|^Player \d+$/i.test(p.name) ? '' : p.name,
-      winner: Boolean(soleWinner && soleWinner.id === p.id),
-      friendUid: p.friendUid || ''
-    }))
+    opponents: others.map(p => {
+      const matchedFriend = resolveFriendByUidOrName(p.friendUid, p.name);
+      const cleanName = /^Jogador \d+$|^Player \d+$/i.test(p.name) ? '' : p.name;
+      return {
+        cmd: getPlayerCommanderLabel(p) || '',
+        player: matchedFriend ? matchedFriend.displayName : cleanName,
+        winner: Boolean(soleWinner && soleWinner.id === p.id),
+        friendUid: matchedFriend ? matchedFriend.uid : (p.friendUid || '')
+      };
+    })
   };
 }

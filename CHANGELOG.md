@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.10.0` (`usebilio/usebilio.github.io` · `89` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.11.0` (`usebilio/usebilio.github.io` · `89` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -13,8 +13,8 @@
 
 ## Registro de Sessões
 
-### 2026-12-08 — Fechamento do Dia (`v3.5.2` → `v3.10.0`)
-- **Publicação atômica no GitHub Pages:** `v3.10.0` publicada ao vivo em `usebilio/usebilio.github.io` (`108` arquivos limpos, `89` módulos JS, `0` erros).
+### 2026-12-08 — Fechamento do Dia (`v3.5.2` → `v3.11.0`)
+- **Publicação atômica no GitHub Pages:** `v3.11.0` publicada ao vivo em `usebilio/usebilio.github.io` (`108` arquivos limpos, `89` módulos JS, `0` erros).
 - **Decisões de produto consolidadas:** todos os antigos recursos PRO foram liberados gratuitamente para 100% dos jogadores (apenas Inbox/Métricas Admin permanecem restritos ao Admin); topo reduzido de 15 para 10 botões; Analisador de Decklist passou a viver exclusivamente dentro de cada deck.
 - **Entregas do dia:**
   - `v3.5.2`: auditoria geral, hardening de imports ES Modules, criação do ponto de restauração `.rar` e skill persistente `bilio-project` + regra `"Chega por hoje"`.
@@ -27,11 +27,18 @@
   - `v3.8.3`: abertura de decks e trocas de tela sempre no cabeçalho (`resetWindowOnContextChange: true` em `scroll-guard.js`), mantendo a trava de scroll em ações dentro da mesma página.
   - `v3.9.0`: **Companion (carta #101)** na Zona de Comando (parser + menu `⋯`) e **Verificador Automático de Legalidade** (contagem 100+1, identidade de cor, duplicatas não-básicas, banlist Scryfall e regras dos 10 Companions incluindo Kaheera) + filtro rápido `Ver só cartas ilegais`.
   - `v3.10.0`: **Wishlist · Futuras Mudanças** para decks de Commander (fora das 100 cartas, com adição rápida e botão `→ Deck`), **Sideboard (até 15 cartas)** para formatos não-Commander (`60 + 15 Sideboard`, limite de 4 cópias combinado Main + Sideboard e suporte a cartas `restricted` em Vintage e Limitado 40+).
+  - `v3.11.0`: lista completa A–Z de todos os decks de amigos (sem corte em 10/12), seleção de deck/comandante do amigo direto na aba `Vida`, vínculo automático `Vida ↔ + Reportar` (`resolveFriendByUidOrName`) e atalho **`Mandar partida`** em `Conta → Amigos` + box de convite colado aos Oponentes.
 - **Pendências / próximos passos:** testar todas as novidades no celular em `https://usebilio.github.io` e revogar o token temporário do GitHub nas configurações da conta.
 
 ---
 
 ## Histórico de Versões
+
+### `v3.11.0` — Lista Completa de Decks de Amigos, Vínculo Total Vida ↔ Report & Atalho "Mandar Partida"
+- **Todos os decks dos amigos em ordem alfabética (sem corte):** removidos os limites `.slice(0, 10)` no `+ Reportar` e `.slice(0, 12)` no Contador de Vida (e limite de publicação ampliado de 80 para 200 decks), exibindo todos os decks do amigo (e seus próprios decks) em ordem alfabética com pipas de mana e rolagem interna limpa.
+- **Seleção de comandante/deck do amigo direto no Contador de Vida:** no painel do assento na aba `Vida`, os decks do amigo vinculado agora aparecem imediatamente abaixo do botão `Vincular Amigo do Bilio`, aplicando o comandante/Partner e arte Scryfall com 1 clique.
+- **Vínculo automático Vida ↔ Report (`resolveFriendByUidOrName`):** o vínculo com o amigo (`friendUid`) e o deck selecionado agora permanecem conectados da aba `Vida` para o `+ Reportar` (e também vinculam automaticamente quando o nome digitado coincide com um Amigo Bilio).
+- **"Mandar partida" mais acessível:** o box `Mandar partida para: [Amigo]` foi movido para logo abaixo dos `Oponentes / Amigos Bilio` no `+ Reportar`, e cada amigo (e cada deck expandido) dentro de **`Conta → Amigos`** agora possui o botão direto **`Mandar partida`**.
 
 ### `v3.10.0` — Wishlist (Commander), Sideboard (60 + 15) & Restrição Vintage
 - **Wishlist · Futuras Mudanças (formatos de Commander):** nova seção dedicada abaixo da decklist (`#dl-wishlist-section`) para registrar ideias de upgrades sem afetar a contagem de 100 cartas, a análise de curva/Karsten/Goldfish nem a legalidade do deck; aceita seções `Wishlist` / `Maybeboard` / `Considering`, adição rápida pela UI, remoção em 1 clique e botão **`→ Deck`** para promover cartas direto para o deck principal.
