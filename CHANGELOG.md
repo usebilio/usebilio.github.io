@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.12.2` (`usebilio/usebilio.github.io` · `90` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.13.1` (`usebilio/usebilio.github.io` · `92` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -34,6 +34,21 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.13.1` — Som de Botão Universal & Link do Canal da Rebell Lily no Rodapé
+- **Cobertura global de áudio (`sound.service.js`):** ampliado o seletor global do som de teclado mecânico para cobrir também pastas/cards de decks (`.nb-folder-clickable`, `[data-select-deck]`, `[data-jump-deck]`), linhas interativas de tabela (`.interactive-row`, `[data-select-player]`, `[data-filter-ecmd]`), barras/pontos de gráficos (`[data-click-month]`), links (`a[href]`), caixas de seleção (`checkbox`/`radio`), seletores (`<select>`) e elementos com `role="button"`/`role="switch"`/`role="option"`, com proteção antiduplicação (`35ms`) para cliques em controles aninhados.
+- **Link no rodapé (`index.html` + `header.view.js`):** nome de **Rebell Lily** agora é clicável em PT e EN apontando para `https://www.youtube.com/@RebellLily`.
+
+### `v3.13.0` — Link de Perfil de Amigo Direto, Compartilhamento de Decklist (Link Interativo + `.txt`) & Correção da Caixa de Colar Decklist
+- **Link de Amigo direcionado ao Perfil do Amigo (`friends.cloud.js`, `friends.view.js`, `friends.handlers.js`, `data-hub-modal.view.js`):**
+  - Código de convite (`?add=CODE` / `#add=CODE` / `?amigo=CODE`) agora é salvo em `sessionStorage`/`localStorage` para sobreviver ao redirect do login Google no celular e reavaliado após carregar a lista de amizades.
+  - Abrir o link direciona direto ao **Perfil do Amigo** completo (avatar, nome, código e prévia dos decks compartilhados com identidades de cor), oferecendo ações imediatas conforme o vínculo (**`Adicionar amigo`**, **`Aceitar pedido de amizade`**, **`Abrir nos Amigos`** já expandido ou **`Mandar partida`**).
+  - Campo de adicionar amigo agora aceita tanto o código curto quanto colar o link completo, com botão **`Ver perfil`**, atalho **`Copiar link de amigo`** no perfil em `Conta`, botão **`Compartilhar`** nativo e limite de publicação alinhado ao Firestore (`80` decks).
+- **Compartilhar Decklist (`src/lib/share/decklist-share.codec.js` + `src/components/ui/decklist-share-modal.view.js`):**
+  - Novo botão **`Compartilhar`** na aba `Decklist & Cartas` e **`Compartilhar lista`** no cabeçalho do deck.
+  - Gera **Link Interativo Bilio (`#deck=...`)** compactado via `CompressionStream('deflate-raw')` (funciona no GitHub Pages sem precisar de servidor ou login), além de **Compartilhar nativo (WhatsApp/celular)**, **Copiar texto (Moxfield/Arena)** e **Baixar `.txt`**.
+  - Quem abre o link visualiza a decklist completa com imagens do Scryfall, Zona de Comando, legalidade e botão **`+ Salvar na minha Garagem`** em 1 clique.
+- **Correção da caixa de colar decklist entre decks (`store.js`, `deck-detail-cards.view.js`, `decks.handlers.js`):** o rascunho agora é vinculado ao deck ativo (`deckXrayDecklistDraftDeck`) e limpo ao trocar/fechar/criar decks, garantindo que um deck novo sempre abra com a caixa vazia.
 
 ### `v3.12.2` — Cartas Clicáveis na Teoria dos 4 Quadrantes
 - **Quadrantes expansíveis (`deck-analysis-results.view.js` + `decks.handlers.js`):** clicar em qualquer um dos 4 quadrantes (*Desenvolvimento*, *Paridade*, *Na Frente* ou *Atrás*) abre um painel dedicado logo abaixo listando o critério usado e todas as cartas avaliadas daquele quadrante como links clicáveis para o Scryfall — no mesmo estilo dos 4 pilares de Poder da Decklist.

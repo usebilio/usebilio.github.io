@@ -77,6 +77,14 @@ export function renderDeckDetailPage(activeDeckObj) {
               <button type="button" data-report-with-deck="${esc(deckKey)}" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">
                 ${esc(tr('+ Registrar partida', '+ Log match'))}
               </button>
+              ${savedCardCount > 0 ? `
+                <button type="button" data-dl-share-deck="${esc(deckKey)}"
+                  data-tip="${esc(tr('Compartilhar esta decklist por link, texto ou .txt', 'Share this decklist via link, text, or .txt'))}"
+                  class="nb-btn nb-btn-green px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                  <span>${esc(tr('Compartilhar lista', 'Share list'))}</span>
+                </button>
+              ` : ''}
               <button type="button" data-toggle-fav="${esc(deckKey)}"
                 data-tip="${esc(isFavDeck(deckKey) ? tr('Remover dos favoritos', 'Remove from favorites') : tr('Favoritar deck', 'Favorite deck'))}"
                 class="nb-btn ${isFavDeck(deckKey) ? 'nb-btn-yellow' : ''} px-2.5 py-1.5 text-xs">

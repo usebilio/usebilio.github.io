@@ -6,6 +6,7 @@ import {
   getFriendByUid,
   getTotalFriendsBadgeCount,
   buildFriendInviteUrl,
+  openFriendInviteLinkCard,
   setShareDecksPref,
   sendFriendRequestByCode,
   sendFriendRequestByUid,
@@ -87,6 +88,47 @@ export function handleFriendsClick(e, { render, onDataChange }) {
     return true;
   }
 
+  const acceptCardBtn = e.target.closest('[data-fr-accept-invite-card-pair]');
+  if (acceptCardBtn) {
+    const pairId = acceptCardBtn.dataset.frAcceptInviteCardPair;
+    const friendUid = acceptCardBtn.dataset.friendUid || '';
+    acceptFriendRequest(pairId).then(res => {
+      if (res.ok) {
+        dismissInviteLinkCard();
+        state.dataHubOpen = true;
+        state.dataHubTab = 'friends';
+        state.friendsTab = 'friends';
+        if (friendUid) state.friendsExpandedUid = friendUid;
+        render();
+        showToast(tr('Amizade confirmada! Perfil e decks liberados.', 'Friend confirmed! Profile & decks unlocked.'));
+      } else {
+        showToast(tr('Erro ao aceitar pedido.', 'Could not accept request.'), 'error');
+      }
+    });
+    return true;
+  }
+
+  const openProfileBtn = e.target.closest('[data-fr-open-profile-uid]');
+  if (openProfileBtn) {
+    const uid = openProfileBtn.dataset.frOpenProfileUid || '';
+    dismissInviteLinkCard();
+    state.dataHubOpen = true;
+    state.dataHubTab = 'friends';
+    state.friendsTab = 'friends';
+    state.friendsExpandedUid = uid;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-fr-open-notifications]')) {
+    dismissInviteLinkCard();
+    state.dataHubOpen = true;
+    state.dataHubTab = 'friends';
+    state.friendsTab = 'notifications';
+    render();
+    return true;
+  }
+
   const tabBtn = e.target.closest('[data-fr-tab]');
   if (tabBtn) {
     state.friendsTab = tabBtn.dataset.frTab || 'notifications';
@@ -102,7 +144,44 @@ export function handleFriendsClick(e, { render, onDataChange }) {
 
   if (e.target.closest('#btn-fr-copy-link')) {
     const url = buildFriendInviteUrl(friendsState.myCode);
-    copyTextToClipboard(url, tr('Link de convite copiado! Mande no WhatsApp.', 'Invite link copied! Share it with friends.'));
+    copyTextToClipboard(url, tr('Link do seu perfil copiado! Mande para seus amigos.', 'Profile invite link copied! Share it with friends.'));
+    return true;
+  }
+
+  if (e.target.closest('#btn-fr-share-link')) {
+    const url = buildFriendInviteUrl(friendsState.myCode);
+    const title = tr('Me adicione como amigo no Bilio!', 'Add me as a friend on Bilio!');
+    const text = tr(`Acesse meu perfil no Bilio para conectarmos nossos decks e partidas: ${url}`, `Open my Bilio profile to connect our decks and matches: ${url}`);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      navigator.share({ title, text, url }).catch(() => {
+        copyTextToClipboard(url, tr('Link do seu perfil copiado!', 'Profile link copied!'));
+      });
+    } else {
+      copyTextToClipboard(url, tr('Link do seu perfil copiado! Mande no WhatsApp.', 'Profile link copied! Share it with friends.'));
+    }
+    return true;
+  }
+
+  const copyFriendLinkBtn = e.target.closest('[data-fr-copy-friend-link]');
+  if (copyFriendLinkBtn) {
+    const fCode = copyFriendLinkBtn.dataset.frCopyFriendLink || '';
+    const fName = copyFriendLinkBtn.dataset.friendName || tr('amigo', 'friend');
+    const url = buildFriendInviteUrl(fCode);
+    copyTextToClipboard(url, tr(`Link do perfil de ${fName} copiado!`, `${fName}’s profile link copied!`));
+    return true;
+  }
+
+  if (e.target.closest('#btn-fr-preview-code')) {
+    const raw = (state.friendsCodeInput || '').trim();
+    if (!raw) {
+      showToast(tr('Cole o código ou link do perfil do seu amigo.', 'Paste your friend’s code or profile link.'), 'error');
+      return true;
+    }
+    openFriendInviteLinkCard(raw).then(opened => {
+      if (!opened) {
+        showToast(tr('Código ou link inválido. Confira e tente novamente.', 'Invalid code or link. Double-check and try again.'), 'error');
+      }
+    });
     return true;
   }
 

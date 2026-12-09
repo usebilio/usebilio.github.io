@@ -146,8 +146,8 @@ export function syncHeaderAndI18n() {
   const gratBody = document.getElementById('footer-gratitude-body');
   if (gratBody) {
     gratBody.innerHTML = tr(
-      'Um agradecimento sincero à incrível biblioteca do <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Scryfall</a>, à <strong>Rebell Lily</strong> — que me inspira a ser um jogador melhor — e a todos os membros da comunidade de Magic que compartilham conhecimento e mantêm esse jogo vivo.',
-      'A heartfelt thank you to the incredible <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Scryfall</a> library, to <strong>Rebell Lily</strong> — who inspires me to become a better player — and to every member of the Magic community who shares knowledge and keeps this game alive.'
+      'Um agradecimento sincero à incrível biblioteca do <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Scryfall</a>, à <a href="https://www.youtube.com/@RebellLily" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Rebell Lily</a> — que me inspira a ser um jogador melhor — e a todos os membros da comunidade de Magic que compartilham conhecimento e mantêm esse jogo vivo.',
+      'A heartfelt thank you to the incredible <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Scryfall</a> library, to <a href="https://www.youtube.com/@RebellLily" target="_blank" rel="noopener noreferrer" class="underline font-extrabold hover:opacity-80">Rebell Lily</a> — who inspires me to become a better player — and to every member of the Magic community who shares knowledge and keeps this game alive.'
     );
   }
   setText('footer-copyright', tr(

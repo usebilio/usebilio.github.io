@@ -47,11 +47,38 @@ export const friendsState = {
   lookupResult: null, // { status: 'found'|'not_found'|'self'|'already_friend'|'pending'|'error', code, profile?, error? }
   inviteCardCode: '', // pending ?add=CODE from URL
   inviteCardProfile: null,
-  inviteCardStatus: '' // '' | 'loading' | 'ready' | 'needs_login' | 'sent' | 'already_friend' | 'self' | 'not_found' | 'error'
+  inviteCardPairId: '',
+  inviteCardStatus: '' // '' | 'loading' | 'ready' | 'needs_login' | 'sent' | 'incoming_pending' | 'already_friend' | 'self' | 'not_found' | 'error'
 };
 
+const PENDING_INVITE_STORAGE_KEY = 'bilio_pending_invite_code_v1';
+
+function fcReadPendingInviteCode() {
+  try {
+    return fcNormalizeCode(sessionStorage.getItem(PENDING_INVITE_STORAGE_KEY) || localStorage.getItem(PENDING_INVITE_STORAGE_KEY) || '');
+  } catch (_) {
+    return '';
+  }
+}
+
+function fcWritePendingInviteCode(code) {
+  const clean = fcNormalizeCode(code);
+  try {
+    if (clean) {
+      sessionStorage.setItem(PENDING_INVITE_STORAGE_KEY, clean);
+      localStorage.setItem(PENDING_INVITE_STORAGE_KEY, clean);
+    } else {
+      sessionStorage.removeItem(PENDING_INVITE_STORAGE_KEY);
+      localStorage.removeItem(PENDING_INVITE_STORAGE_KEY);
+    }
+  } catch (_) {}
+}
+
 export function fcNormalizeCode(raw) {
-  return String(raw || '')
+  let s = String(raw || '').trim();
+  const urlMatch = s.match(/[?&#](?:add|amigo|friend)=([A-Za-z0-9-]{4,20})/i);
+  if (urlMatch) s = urlMatch[1];
+  return s
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9-]/g, '')
@@ -128,7 +155,7 @@ function fcBuildMyPublicDecks() {
 
   return out
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-    .slice(0, 200);
+    .slice(0, 80);
 }
 
 function fcTimestampToIso(ts) {
@@ -169,21 +196,49 @@ function fcDetectUrlInviteCode() {
   if (typeof window === 'undefined') return '';
   try {
     const params = new URLSearchParams(window.location.search || '');
-    const raw = params.get('add') || '';
-    const clean = fcNormalizeCode(raw);
+    const hashStr = String(window.location.hash || '');
+    const hashMatch = hashStr.match(/^#(?:add|amigo|friend)=([A-Za-z0-9-]{4,20})$/i);
+    const rawFromUrl = params.get('add') || params.get('amigo') || params.get('friend') || (hashMatch ? hashMatch[1] : '');
+    const fromUrl = fcNormalizeCode(rawFromUrl);
+    const clean = fromUrl.length >= 5 ? fromUrl : fcReadPendingInviteCode();
+
     if (clean.length >= 5) {
       friendsState.inviteCardCode = clean;
       state.pendingInviteCode = clean;
       friendsState.inviteCardStatus = cloudState.user ? 'loading' : 'needs_login';
-      // Keep URL clean so refreshes don't re-trigger after dismissal
-      params.delete('add');
-      const nextQs = params.toString();
-      const nextUrl = `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}${window.location.hash || ''}`;
-      window.history.replaceState({}, '', nextUrl);
+      fcWritePendingInviteCode(clean);
+
+      // Keep URL clean while persisting pending code across Google sign-in redirects
+      if (fromUrl.length >= 5) {
+        params.delete('add');
+        params.delete('amigo');
+        params.delete('friend');
+        const nextQs = params.toString();
+        const nextHash = hashMatch ? '' : hashStr;
+        const nextUrl = `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}${nextHash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
       return clean;
     }
   } catch (_) {}
   return '';
+}
+
+export async function openFriendInviteLinkCard(rawCodeOrUrl) {
+  const clean = fcNormalizeCode(rawCodeOrUrl);
+  if (clean.length < 5) return false;
+  friendsState.inviteCardCode = clean;
+  friendsState.inviteCardProfile = null;
+  friendsState.inviteCardPairId = '';
+  state.pendingInviteCode = clean;
+  fcWritePendingInviteCode(clean);
+  if (!cloudState.user) {
+    friendsState.inviteCardStatus = 'needs_login';
+    notifyCloudUi();
+    return true;
+  }
+  await fcHydrateInviteLinkCard();
+  return true;
 }
 
 function fcResetSignedOutState() {
@@ -384,7 +439,7 @@ async function fcSubscribeUserFriends(user) {
         await Promise.all(toFetch.map(uid => fcFetchPublicProfile(uid)));
         notifyCloudUi();
       }
-      if (friendsState.inviteCardCode && friendsState.inviteCardStatus === 'needs_login') {
+      if (friendsState.inviteCardCode) {
         fcHydrateInviteLinkCard();
       }
     },
@@ -446,6 +501,7 @@ async function fcHydrateInviteLinkCard() {
   if (!cloudState.user) {
     friendsState.inviteCardStatus = 'needs_login';
     friendsState.inviteCardProfile = null;
+    friendsState.inviteCardPairId = '';
     notifyCloudUi();
     return;
   }
@@ -453,20 +509,31 @@ async function fcHydrateInviteLinkCard() {
   notifyCloudUi();
   const res = await lookupFriendByCode(code);
   friendsState.inviteCardProfile = res.profile || null;
-  if (res.status === 'found') friendsState.inviteCardStatus = 'ready';
-  else if (res.status === 'already_friend') friendsState.inviteCardStatus = 'already_friend';
-  else if (res.status === 'pending') friendsState.inviteCardStatus = 'sent';
-  else if (res.status === 'self') friendsState.inviteCardStatus = 'self';
-  else if (res.status === 'not_found') friendsState.inviteCardStatus = 'not_found';
-  else friendsState.inviteCardStatus = 'error';
+  friendsState.inviteCardPairId = res.pairId || '';
+  if (res.status === 'found') {
+    friendsState.inviteCardStatus = 'ready';
+  } else if (res.status === 'already_friend') {
+    friendsState.inviteCardStatus = 'already_friend';
+  } else if (res.status === 'pending') {
+    const isIncoming = Boolean(res.requesterUid && cloudState.user && res.requesterUid !== cloudState.user.uid);
+    friendsState.inviteCardStatus = isIncoming ? 'incoming_pending' : 'sent';
+  } else if (res.status === 'self') {
+    friendsState.inviteCardStatus = 'self';
+  } else if (res.status === 'not_found') {
+    friendsState.inviteCardStatus = 'not_found';
+  } else {
+    friendsState.inviteCardStatus = 'error';
+  }
   notifyCloudUi();
 }
 
 export function dismissInviteLinkCard() {
   friendsState.inviteCardCode = '';
   friendsState.inviteCardProfile = null;
+  friendsState.inviteCardPairId = '';
   friendsState.inviteCardStatus = '';
   state.pendingInviteCode = '';
+  fcWritePendingInviteCode('');
   notifyCloudUi();
 }
 
@@ -474,6 +541,16 @@ export function initFriendsCloud() {
   if (fcInitialized) return;
   fcInitialized = true;
   fcDetectUrlInviteCode();
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('hashchange', () => {
+      const found = fcDetectUrlInviteCode();
+      if (found) {
+        if (cloudState.user) fcHydrateInviteLinkCard();
+        else notifyCloudUi();
+      }
+    });
+  }
 
   onCloudAuthChange(user => {
     if (user && user.uid) {

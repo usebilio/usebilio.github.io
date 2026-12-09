@@ -150,6 +150,7 @@ export const state = {
   showDeckRenameEditor: false,
   showDeckXrayAnalyzer: false,
   deckXrayDecklistDraft: '',
+  deckXrayDecklistDraftDeck: '',
   deckXrayAnalyzing: false,
   deckXrayError: '',
   expandedPowerPillar: '', // '' | 'lethality' | 'speed' | 'consistency' | 'interaction'
@@ -211,6 +212,7 @@ export function resetProfileFilters() {
   state.showDeckRenameEditor = false;
   state.showDeckXrayAnalyzer = false;
   state.deckXrayDecklistDraft = '';
+  state.deckXrayDecklistDraftDeck = '';
   state.deckXrayAnalyzing = false;
   state.deckXrayError = '';
   state.expandedPowerPillar = '';

@@ -30,7 +30,7 @@ import {
   loadAdminMetrics,
   aggregateCommunityMetrics
 } from '../../services/cloud/metrics.cloud.js';
-import { getTotalFriendsBadgeCount } from '../../services/cloud/friends.cloud.js';
+import { friendsState, getTotalFriendsBadgeCount, buildFriendInviteUrl } from '../../services/cloud/friends.cloud.js';
 import { isSoundEnabled, toggleSoundEnabled } from '../../services/sound.service.js';
 import { registeredDecks } from '../../lib/decks/deck-style.service.js';
 import { esc, fmtDateDisp } from '../../lib/utils/formatters.js';
@@ -467,7 +467,13 @@ export function renderDataHubModal() {
           <span class="text-xs font-medium text-muted">
             ${cloudState.lastSyncedAt ? `${tr('Último sync:', 'Last sync:')} ${esc(formatBackupTimestamp(cloudState.lastSyncedAt))}` : tr('Sincronização em tempo real ativa', 'Real-time sync active')}
           </span>
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${friendsState.myCode ? `
+              <button type="button" id="btn-fr-copy-link" class="nb-btn nb-btn-yellow px-2.5 py-1 text-xs"
+                data-tip="${esc(buildFriendInviteUrl(friendsState.myCode))}">
+                ${esc(tr('Copiar link de amigo', 'Copy friend link'))}
+              </button>
+            ` : ''}
             <button type="button" id="btn-cloud-sync-now" class="nb-btn nb-btn-green px-2.5 py-1 text-xs">${tr('↻ Sincronizar', '↻ Sync now')}</button>
             <button type="button" id="btn-google-signout" class="nb-btn px-2.5 py-1 text-xs">${tr('Sair', 'Sign out')}</button>
           </div>

@@ -452,7 +452,7 @@ export function ddRenderDecklistTab(deckKey) {
         </div>
         <textarea id="deck-xray-decklist-input" rows="8"
           placeholder="${esc(tr('Commander\n1 Nome do Comandante\n\nCompanion\n1 Kaheera, the Orphanguard\n\nDeck\n1 Sol Ring\n1 Arcane Signet\n...', 'Commander\n1 Commander Name\n\nCompanion\n1 Kaheera, the Orphanguard\n\nDeck\n1 Sol Ring\n1 Arcane Signet\n...'))}"
-          class="w-full p-3 text-xs font-mono bg-[#FCF8F0] leading-relaxed">${esc(state.deckXrayDecklistDraft || savedTxt || '')}</textarea>
+          class="w-full p-3 text-xs font-mono bg-[#FCF8F0] leading-relaxed">${esc((state.deckXrayDecklistDraftDeck === deckKey ? state.deckXrayDecklistDraft : '') || savedTxt || '')}</textarea>
         ${state.deckXrayError ? `
           <div class="p-2.5 rounded-lg bg-[#F6DFD7] border border-[#4E3626] text-xs font-extrabold text-[#4E3626]">${esc(state.deckXrayError)}</div>
         ` : ''}
@@ -559,6 +559,12 @@ export function ddRenderDecklistTab(deckKey) {
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
               <span>${esc(tr('Filtros', 'Filters'))}</span>
               ${activeFilterCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#4E3626] text-[#F1D27A] tabular-nums">${activeFilterCount}</span>` : ''}
+            </button>
+            <button type="button" data-dl-share-deck="${esc(deckKey)}"
+              data-tip="${esc(tr('Compartilhar decklist por link interativo Bilio, texto ou .txt', 'Share decklist via interactive Bilio link, text, or .txt'))}"
+              class="nb-btn nb-btn-green px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              <span>${esc(tr('Compartilhar', 'Share'))}</span>
             </button>
             <button type="button" data-deck-toggle-analyzer="${esc(deckKey)}" class="nb-btn px-2.5 py-1.5 text-xs">
               ${esc(state.showDeckXrayAnalyzer ? tr('Fechar texto', 'Close text') : tr('Editar texto', 'Edit text'))}

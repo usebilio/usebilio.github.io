@@ -296,6 +296,14 @@ function frRenderFriendsListTab() {
                       <span>${esc(expanded ? tr('Ocultar', 'Hide') : tr('Decks', 'Decks'))}</span>
                     </button>
                   ` : ''}
+                  ${f.friendCode ? `
+                    <button type="button" data-fr-copy-friend-link="${esc(f.friendCode)}" data-friend-name="${esc(f.displayName)}"
+                      class="nb-btn px-2 py-1 text-xs inline-flex items-center justify-center"
+                      data-tip="${esc(tr(`Copiar link do perfil de ${f.displayName}`, `Copy ${f.displayName}’s profile link`))}"
+                      aria-label="${esc(tr(`Copiar link do perfil de ${f.displayName}`, `Copy ${f.displayName}’s profile link`))}">
+                      ${frIcon('link', 12)}
+                    </button>
+                  ` : ''}
                   ${confirmingRemove ? `
                     <button type="button" data-fr-remove-pair="${esc(f.pairId)}" class="nb-btn nb-btn-pink px-2.5 py-1 text-xs">
                       ${esc(tr('Confirmar?', 'Confirm?'))}
@@ -379,7 +387,11 @@ function frRenderCodeTab() {
           </button>
           <button type="button" id="btn-fr-copy-link" class="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
             ${frIcon('link', 13)}
-            <span>${esc(tr('Copiar link de convite', 'Copy invite link'))}</span>
+            <span>${esc(tr('Copiar link do meu perfil', 'Copy my profile link'))}</span>
+          </button>
+          <button type="button" id="btn-fr-share-link" class="nb-btn nb-btn-green px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+            ${frIcon('send', 12)}
+            <span>${esc(tr('Compartilhar', 'Share'))}</span>
           </button>
         </div>
       </div>
@@ -400,17 +412,24 @@ function frRenderCodeTab() {
 
       <div class="nb-subtle p-3.5 space-y-2.5">
         <label for="fr-add-code-input" class="block text-xs font-black">
-          ${esc(tr('Adicionar amigo por código', 'Add friend by code'))}
+          ${esc(tr('Adicionar amigo por código ou link do perfil', 'Add friend by code or profile link'))}
         </label>
-        <div class="flex items-center gap-2">
-          <input id="fr-add-code-input" type="text" maxlength="16" value="${esc(state.friendsCodeInput || '')}"
-            placeholder="${esc(tr('Ex.: JAO-9132', 'e.g. JAO-9132'))}"
-            class="flex-1 px-3 py-2 text-xs font-mono font-black uppercase bg-[#FCF8F0]" autocomplete="off" />
-          <button type="button" id="btn-fr-send-code" ${friendsState.busyAction === 'lookup' ? 'disabled' : ''}
-            class="nb-btn nb-btn-yellow px-3.5 py-2 text-xs inline-flex items-center gap-1.5 shrink-0">
-            ${frIcon('userPlus', 13)}
-            <span>${esc(friendsState.busyAction === 'lookup' ? tr('Buscando...', 'Searching...') : tr('Convidar', 'Invite'))}</span>
-          </button>
+        <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <input id="fr-add-code-input" type="text" maxlength="140" value="${esc(state.friendsCodeInput || '')}"
+            placeholder="${esc(tr('Ex.: JAO-9132 ou https://usebilio.github.io/?add=...', 'e.g. JAO-9132 or https://usebilio.github.io/?add=...'))}"
+            class="flex-1 min-w-[180px] px-3 py-2 text-xs font-mono font-black bg-[#FCF8F0]" autocomplete="off" />
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="btn-fr-preview-code" ${friendsState.busyAction === 'lookup' ? 'disabled' : ''}
+              class="nb-btn px-3 py-2 text-xs inline-flex items-center gap-1">
+              ${frIcon('users', 12)}
+              <span>${esc(tr('Ver perfil', 'View profile'))}</span>
+            </button>
+            <button type="button" id="btn-fr-send-code" ${friendsState.busyAction === 'lookup' ? 'disabled' : ''}
+              class="nb-btn nb-btn-yellow px-3.5 py-2 text-xs inline-flex items-center gap-1.5">
+              ${frIcon('userPlus', 13)}
+              <span>${esc(friendsState.busyAction === 'lookup' ? tr('Buscando...', 'Searching...') : tr('Convidar', 'Invite'))}</span>
+            </button>
+          </div>
         </div>
         ${feedbackHtml}
       </div>
@@ -446,7 +465,35 @@ function renderInviteLinkCardModal() {
 
   const st = friendsState.inviteCardStatus;
   const prof = friendsState.inviteCardProfile;
-  const deckCount = prof && prof.shareDecks && Array.isArray(prof.decks) ? prof.decks.length : 0;
+  const sharedDecks = (prof && prof.shareDecks && Array.isArray(prof.decks))
+    ? prof.decks.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
+    : [];
+  const deckCount = sharedDecks.length;
+
+  const renderProfileDecksPreview = () => {
+    if (!prof) return '';
+    if (!prof.shareDecks) {
+      return `<div class="p-2.5 rounded-xl bg-[#F3ECE0] border border-[#DCCBAE] text-[11px] font-semibold text-muted text-center">${esc(tr('Lista de decks deste perfil está privada.', 'This profile’s deck list is set to private.'))}</div>`;
+    }
+    if (!sharedDecks.length) {
+      return `<div class="p-2.5 rounded-xl bg-[#F3ECE0] border border-[#DCCBAE] text-[11px] font-semibold text-muted text-center">${esc(tr('Nenhum deck público cadastrado ainda.', 'No public decks registered yet.'))}</div>`;
+    }
+    return `
+      <div class="text-left space-y-1.5 pt-2 border-t border-[#DCCBAE]">
+        <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+          ${esc(tr(`Decks de ${prof.displayName} (${deckCount})`, `${prof.displayName}’s Decks (${deckCount})`))}
+        </div>
+        <div class="flex flex-wrap gap-1 max-h-36 overflow-y-auto scroll-thin pr-0.5">
+          ${sharedDecks.map(dk => `
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#F3ECE0] border border-[#4E3626]/60 inline-flex items-center gap-1">
+              <span>${esc(dk.name)}</span>
+              ${Array.isArray(dk.colors) && dk.colors.length ? renderManaIdentityHtml(dk.colors, { size: 'sm' }) : ''}
+            </span>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  };
 
   let bodyHtml = '';
   if (st === 'needs_login') {
@@ -454,50 +501,98 @@ function renderInviteLinkCardModal() {
       <div class="text-center space-y-3">
         <div class="w-12 h-12 mx-auto rounded-2xl bg-[#F1D27A] border-2 border-[#4E3626] inline-flex items-center justify-center">${frIcon('userPlus', 22)}</div>
         <div class="space-y-1">
-          <div class="text-base font-black">${esc(tr('Convite de amizade no Bilio!', 'Bilio friend invite!'))}</div>
+          <div class="text-base font-black">${esc(tr('Perfil de Amigo no Bilio', 'Bilio Friend Profile'))}</div>
           <div class="text-xs font-mono font-black px-2 py-0.5 rounded bg-[#F3ECE0] border border-[#4E3626] inline-block">${esc(friendsState.inviteCardCode)}</div>
           <p class="text-xs font-semibold text-muted pt-1">
-            ${esc(tr('Entre com sua conta Google para ver o perfil e conectar com seu amigo.', 'Sign in with Google to view their profile and connect.'))}
+            ${esc(tr('Entre com sua conta Google para abrir o perfil do seu amigo, ver os decks dele e enviar o pedido de amizade.', 'Sign in with Google to open your friend’s profile, view their decks, and send a friend request.'))}
           </p>
         </div>
-        <div class="flex items-center justify-center gap-2 pt-1">
+        <div class="flex items-center justify-center gap-2 pt-1 flex-wrap">
           <button type="button" data-fr-dismiss-invite-card="1" class="nb-btn px-3 py-1.5 text-xs">${esc(tr('Agora não', 'Not now'))}</button>
-          <button type="button" id="btn-friends-google-signin" class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs">${esc(tr('Entrar com Google', 'Sign in with Google'))}</button>
+          <button type="button" id="btn-friends-google-signin" class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs">${esc(tr('Entrar com Google e abrir perfil', 'Sign in with Google & open profile'))}</button>
         </div>
       </div>
     `;
   } else if (st === 'loading') {
-    bodyHtml = `<div class="py-6 text-center text-xs font-black text-muted">${esc(tr('Carregando convite...', 'Loading invite...'))}</div>`;
-  } else if (st === 'ready' && prof) {
+    bodyHtml = `<div class="py-6 text-center text-xs font-black text-muted">${esc(tr('Carregando perfil do amigo...', 'Loading friend profile...'))}</div>`;
+  } else if (prof && (st === 'ready' || st === 'incoming_pending' || st === 'already_friend' || st === 'sent' || st === 'self')) {
+    const statusBadge = st === 'already_friend'
+      ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-black badge-win">${esc(tr('✓ Já são amigos', '✓ Already friends'))}</span>`
+      : (st === 'incoming_pending'
+        ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-black badge-pop-yellow">${esc(tr('Te enviou convite!', 'Sent you a request!'))}</span>`
+        : (st === 'sent'
+          ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-black badge-pop-purple">${esc(tr('Pedido enviado', 'Request sent'))}</span>`
+          : (st === 'self'
+            ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-black badge-pop-yellow">${esc(tr('Seu perfil', 'Your profile'))}</span>`
+            : '')));
+
+    let actionsHtml = '';
+    if (st === 'ready') {
+      actionsHtml = `
+        <button type="button" data-fr-dismiss-invite-card="1" class="nb-btn px-3 py-1.5 text-xs">${esc(tr('Fechar', 'Close'))}</button>
+        <button type="button" data-fr-send-invite-card-uid="${esc(prof.uid)}" class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5">
+          ${frIcon('userPlus', 13)}
+          <span>${esc(tr('Adicionar amigo', 'Add friend'))}</span>
+        </button>
+      `;
+    } else if (st === 'incoming_pending' && friendsState.inviteCardPairId) {
+      actionsHtml = `
+        <button type="button" data-fr-dismiss-invite-card="1" class="nb-btn px-3 py-1.5 text-xs">${esc(tr('Depois', 'Later'))}</button>
+        <button type="button" data-fr-accept-invite-card-pair="${esc(friendsState.inviteCardPairId)}" data-friend-uid="${esc(prof.uid)}" class="nb-btn nb-btn-green px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5">
+          ${frIcon('check', 13)}
+          <span>${esc(tr('Aceitar pedido de amizade', 'Accept friend request'))}</span>
+        </button>
+      `;
+    } else if (st === 'already_friend') {
+      actionsHtml = `
+        <button type="button" data-fr-open-profile-uid="${esc(prof.uid)}" class="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+          ${frIcon('users', 12)}
+          <span>${esc(tr('Abrir nos Amigos', 'Open in Friends'))}</span>
+        </button>
+        <button type="button" data-fr-send-match="${esc(prof.uid)}" class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5">
+          ${frIcon('send', 12)}
+          <span>${esc(tr('Mandar partida', 'Send match'))}</span>
+        </button>
+      `;
+    } else if (st === 'sent') {
+      actionsHtml = `
+        <button type="button" data-fr-open-notifications="1" class="nb-btn px-3 py-1.5 text-xs">${esc(tr('Ver em Notificações', 'View in Notifications'))}</button>
+        <button type="button" data-fr-dismiss-invite-card="1" class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs">${esc(tr('Entendi', 'Got it'))}</button>
+      `;
+    } else if (st === 'self') {
+      actionsHtml = `
+        <button type="button" id="btn-fr-copy-link" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs inline-flex items-center gap-1.5">${frIcon('link', 12)}<span>${esc(tr('Copiar meu link', 'Copy my link'))}</span></button>
+        <button type="button" data-fr-dismiss-invite-card="1" class="nb-btn px-3 py-1.5 text-xs">${esc(tr('Fechar', 'Close'))}</button>
+      `;
+    }
+
     bodyHtml = `
       <div class="text-center space-y-3">
-        <div class="flex justify-center">${frAvatarHtml(prof.displayName, prof.photoURL, 'w-14 h-14')}</div>
-        <div class="space-y-0.5">
-          <div class="text-base font-black">${esc(prof.displayName)}</div>
+        <div class="flex justify-center">${frAvatarHtml(prof.displayName, prof.photoURL, 'w-16 h-16')}</div>
+        <div class="space-y-1">
+          <div class="flex items-center justify-center gap-1.5 flex-wrap">
+            <div class="text-base font-black">${esc(prof.displayName)}</div>
+            ${statusBadge}
+          </div>
           <div class="text-xs font-bold text-muted font-mono">
             ${esc(prof.friendCode)}${deckCount ? ` · ${deckCount} ${esc(tr(deckCount === 1 ? 'deck' : 'decks', deckCount === 1 ? 'deck' : 'decks'))}` : ''}
           </div>
-          <p class="text-xs font-semibold text-muted pt-1">
-            ${esc(tr(`Conecte-se com ${prof.displayName} para selecionar os decks dele nas mesas e compartilhar partidas.`, `Connect with ${prof.displayName} to pick their decks in games and share match reports.`))}
-          </p>
+          ${st === 'ready' ? `
+            <p class="text-xs font-semibold text-muted pt-0.5">
+              ${esc(tr(`Conecte-se com ${prof.displayName} para selecionar os decks dele nas mesas e compartilhar partidas.`, `Connect with ${prof.displayName} to pick their decks in games and share match reports.`))}
+            </p>
+          ` : ''}
         </div>
-        <div class="flex items-center justify-center gap-2 pt-1">
-          <button type="button" data-fr-dismiss-invite-card="1" class="nb-btn px-3 py-1.5 text-xs">${esc(tr('Agora não', 'Not now'))}</button>
-          <button type="button" data-fr-send-invite-card-uid="${esc(prof.uid)}" class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5">
-            ${frIcon('userPlus', 13)}
-            <span>${esc(tr('Enviar pedido de amizade', 'Send friend request'))}</span>
-          </button>
+        ${renderProfileDecksPreview()}
+        <div class="flex items-center justify-center gap-2 pt-1 flex-wrap">
+          ${actionsHtml}
         </div>
       </div>
     `;
   } else {
-    const msg = st === 'already_friend'
-      ? tr(`Você e ${prof ? prof.displayName : 'este jogador'} já são amigos no Bilio!`, `You and ${prof ? prof.displayName : 'this player'} are already friends on Bilio!`)
-      : (st === 'sent'
-        ? tr(`Pedido de amizade já enviado para ${prof ? prof.displayName : friendsState.inviteCardCode}!`, `Friend request already sent to ${prof ? prof.displayName : friendsState.inviteCardCode}!`)
-        : (st === 'self'
-          ? tr('Esse é o seu próprio link de convite! Compartilhe com seus amigos no WhatsApp.', 'That is your own invite link! Share it with your friends on WhatsApp.')
-          : tr(`Código "${friendsState.inviteCardCode}" não encontrado.`, `Code "${friendsState.inviteCardCode}" not found.`)));
+    const msg = st === 'not_found'
+      ? tr(`Código "${friendsState.inviteCardCode}" não encontrado.`, `Code "${friendsState.inviteCardCode}" not found.`)
+      : tr('Não foi possível carregar o perfil deste link agora. Verifique sua conexão.', 'Could not load this profile link right now. Check your connection.');
     bodyHtml = `
       <div class="text-center space-y-3">
         <div class="text-sm font-black">${esc(msg)}</div>
@@ -509,11 +604,11 @@ function renderInviteLinkCardModal() {
   host.classList.remove('hidden');
   host.innerHTML = `
     <div id="friends-invite-backdrop" class="rc-backdrop flex items-center justify-center p-4">
-      <div class="nb-card w-full max-w-sm p-5 space-y-3" role="dialog" aria-modal="true" aria-label="${esc(tr('Convite de amizade', 'Friend invite'))}">
+      <div class="nb-card w-full max-w-md p-5 space-y-3 max-h-[90dvh] overflow-y-auto scroll-thin" role="dialog" aria-modal="true" aria-label="${esc(tr('Perfil de amigo', 'Friend profile'))}">
         <div class="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#4E3626]">
           <span class="text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5">
             ${frIcon('spark', 13)}
-            <span>${esc(tr('Convite Bilio', 'Bilio Invite'))}</span>
+            <span>${esc(tr('Perfil de Amigo · Bilio', 'Bilio Friend Profile'))}</span>
           </span>
           <button type="button" data-fr-dismiss-invite-card="1" class="nb-btn px-2 py-1 text-xs inline-flex items-center justify-center" aria-label="${esc(tr('Fechar', 'Close'))}">
             ${frIcon('close', 13)}

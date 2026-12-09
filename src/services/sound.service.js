@@ -3,8 +3,33 @@ import { STORAGE_KEYS, readString, writeString } from './storage/storage.service
 let sndCtx = null;
 let sndNoiseBuf = null;
 let sndInitialized = false;
+let sndLastClickAt = 0;
 // Off by default — users can opt in via the header speaker toggle
 let sndEnabled = readString(STORAGE_KEYS.SOUND_ENABLED, '0') === '1';
+
+const INTERACTIVE_SOUND_SELECTOR = [
+  'button',
+  'a[href]',
+  'summary',
+  'select',
+  'input[type="checkbox"]',
+  'input[type="radio"]',
+  '[role="button"]',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="switch"]',
+  '[role="option"]',
+  '.nb-btn',
+  '.nb-pill',
+  '.lc-switch',
+  '.nb-folder-clickable',
+  '.interactive-row',
+  '[data-select-deck]',
+  '[data-jump-deck]',
+  '[data-select-player]',
+  '[data-filter-ecmd]',
+  '[data-click-month]'
+].join(', ');
 
 function sndEnsureContext() {
   if (typeof window === 'undefined') return null;
@@ -194,22 +219,46 @@ export function initSoundSystem() {
 
   document.addEventListener('click', e => {
     if (!sndEnabled) return;
-    const btn = e.target && e.target.closest ? e.target.closest('button, [role="tab"], [role="menuitem"], .nb-btn, .nb-pill, .lc-switch') : null;
-    if (!btn || btn.disabled) return;
-    if (btn.id === 'btn-sound-toggle') return;
+    const el = e.target && e.target.closest ? e.target.closest(INTERACTIVE_SOUND_SELECTOR) : null;
+    if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+    if (el.id === 'btn-sound-toggle') return;
 
-    if (btn.closest('[data-lc-roll-die], #btn-lc-flip-coin, #btn-lc-random-player')) {
+    const nowMs = Date.now();
+    if (nowMs - sndLastClickAt < 35) return;
+    sndLastClickAt = nowMs;
+
+    if (el.closest('[data-lc-roll-die], #btn-lc-flip-coin, #btn-lc-random-player')) {
       playUiSound('dice');
-    } else if (btn.closest('[data-lc-pass-turn]')) {
+    } else if (el.closest('[data-lc-pass-turn]')) {
       playUiSound('turn');
-    } else if (btn.id === 'btn-submit-report' || btn.closest('[data-fr-accept-invite], [data-fr-accept-pair], #btn-analyze-decklist')) {
+    } else if (
+      el.id === 'btn-submit-report'
+      || el.id === 'btn-save-new-deck'
+      || el.id === 'btn-deck-xray-run-analysis'
+      || el.id === 'btn-dls-import-deck'
+      || el.closest('[data-fr-accept-invite], [data-fr-accept-pair], [data-fr-accept-invite-card-pair], #btn-analyze-decklist')
+    ) {
       playUiSound('success');
-    } else if (btn.closest('[data-lc-life-player], [data-lc-cmd-target], [data-lc-poison-player], .nb-pill')) {
-      playUiSound('soft');
-    } else if (btn.closest('[data-lc-toggle-ko], [data-hist-confirm-del], #btn-reset-confirm-final')) {
+    } else if (el.closest('[data-lc-toggle-ko], [data-hist-confirm-del], #btn-reset-confirm-final, [data-remove-registered-deck], [data-dl-remove-main]')) {
       playUiSound('warn');
+    } else if (
+      el.matches('a[href], input[type="checkbox"], input[type="radio"], select')
+      || el.closest('[data-lc-life-player], [data-lc-cmd-target], [data-lc-poison-player], [data-click-month], [data-filter-ecmd], .nb-pill')
+    ) {
+      playUiSound('soft');
     } else {
       playUiSound('click');
+    }
+  }, true);
+
+  // Subtle sound when changing a <select> value
+  document.addEventListener('change', e => {
+    if (!sndEnabled) return;
+    if (e.target && e.target.tagName === 'SELECT') {
+      const nowMs = Date.now();
+      if (nowMs - sndLastClickAt < 35) return;
+      sndLastClickAt = nowMs;
+      playUiSound('soft');
     }
   }, true);
 

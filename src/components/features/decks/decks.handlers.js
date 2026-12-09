@@ -108,6 +108,7 @@ function commitDecklistEdit(deckKey, nextRawText, render, { extraKnownCards = []
   if (!cleanKey) return;
   saveDecklistText(cleanKey, nextRawText);
   state.deckXrayDecklistDraft = nextRawText;
+  state.deckXrayDecklistDraftDeck = cleanKey;
 
   if (Array.isArray(syncCommanderCards)) {
     const cur = deckMeta[cleanKey] ? { ...deckMeta[cleanKey] } : {};
@@ -213,10 +214,12 @@ async function runDeckBuilderSearch(deckKey, rawQuery, render) {
 async function runDeckXrayAnalysis(deckKey, render, { fromSaved = false } = {}) {
   const cleanKey = String(deckKey || '').trim();
   if (!cleanKey) return;
+  const sameDraft = state.deckXrayDecklistDraftDeck === cleanKey ? state.deckXrayDecklistDraft : '';
   const rawText = fromSaved
-    ? (getSavedDecklistText(cleanKey) || state.deckXrayDecklistDraft || '')
-    : (document.getElementById('deck-xray-decklist-input')?.value ?? state.deckXrayDecklistDraft ?? '');
+    ? (getSavedDecklistText(cleanKey) || sameDraft || '')
+    : (document.getElementById('deck-xray-decklist-input')?.value ?? sameDraft ?? '');
   state.deckXrayDecklistDraft = rawText;
+  state.deckXrayDecklistDraftDeck = cleanKey;
 
   const entries = parseDecklistText(rawText);
   if (!entries.length) {
@@ -260,6 +263,8 @@ async function runDeckXrayAnalysis(deckKey, render, { fromSaved = false } = {}) 
 
     state.deckXrayAnalyzing = false;
     state.showDeckXrayAnalyzer = false;
+    state.deckXrayDecklistDraft = '';
+    state.deckXrayDecklistDraftDeck = '';
     state.deckXrayError = '';
     render();
     showToast(tr(
@@ -395,6 +400,10 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckRenameEditor = false;
     state.showDeckCmdEditor = false;
     state.showDeckMetaEditor = false;
+    state.showDeckXrayAnalyzer = false;
+    state.deckXrayDecklistDraft = '';
+    state.deckXrayDecklistDraftDeck = '';
+    state.deckXrayError = '';
     onDataChange();
     showToast(tr(`Deck "${baseName}" adicionado à sua garagem!`, `Deck "${baseName}" added to your shelf!`));
     return true;
@@ -473,6 +482,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckCmdEditor = false;
     state.showDeckRenameEditor = false;
     state.showDeckXrayAnalyzer = false;
+    state.deckXrayDecklistDraft = '';
+    state.deckXrayDecklistDraftDeck = '';
     state.decklistSearch = '';
     state.decklistFiltersOpen = false;
     state.decklistLegalityOpen = false;
@@ -858,6 +869,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       const nextRaw = appendCardToDecklistSection(getSavedDecklistText(dk), 'Wishlist', val);
       saveDecklistText(dk, nextRaw);
       state.deckXrayDecklistDraft = nextRaw;
+      state.deckXrayDecklistDraftDeck = dk;
       loadDeckCardsForPage(dk, { force: true }).then(() => render());
       render();
       showToast(tr(`"${val}" adicionada à Wishlist!`, `"${val}" added to Wishlist!`));
@@ -878,6 +890,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       const nextRaw = appendCardToDecklistSection(getSavedDecklistText(dk), 'Sideboard', val);
       saveDecklistText(dk, nextRaw);
       state.deckXrayDecklistDraft = nextRaw;
+      state.deckXrayDecklistDraftDeck = dk;
       loadDeckCardsForPage(dk, { force: true }).then(() => render());
       render();
       showToast(tr(`"${val}" adicionada ao Sideboard!`, `"${val}" added to Sideboard!`));
@@ -894,6 +907,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       const nextRaw = removeCardFromDecklistZone(getSavedDecklistText(dk), zone, cname);
       saveDecklistText(dk, nextRaw);
       state.deckXrayDecklistDraft = nextRaw;
+      state.deckXrayDecklistDraftDeck = dk;
       loadDeckCardsForPage(dk, { force: true }).then(() => render());
       render();
       showToast(zone === 'sideboard'
@@ -912,6 +926,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       const nextRaw = appendCardToDecklistSection(removed, 'Deck', `1 ${cname}`);
       saveDecklistText(dk, nextRaw);
       state.deckXrayDecklistDraft = nextRaw;
+      state.deckXrayDecklistDraftDeck = dk;
       loadDeckCardsForPage(dk, { force: true }).then(() => render());
       render();
       showToast(tr(`"${cname}" movida da Wishlist para o Deck principal!`, `"${cname}" moved from Wishlist to Main Deck!`));
@@ -1152,6 +1167,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckCmdEditor = false;
     state.showDeckRenameEditor = false;
     state.showDeckXrayAnalyzer = false;
+    state.deckXrayDecklistDraft = '';
+    state.deckXrayDecklistDraftDeck = '';
     state.decklistSearch = '';
     state.decklistFiltersOpen = false;
     state.decklistLegalityOpen = false;
@@ -1197,6 +1214,10 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckXrayError = '';
     if (state.showDeckXrayAnalyzer && dk) {
       state.deckXrayDecklistDraft = getSavedDecklistText(dk) || '';
+      state.deckXrayDecklistDraftDeck = dk;
+    } else {
+      state.deckXrayDecklistDraft = '';
+      state.deckXrayDecklistDraftDeck = '';
     }
     render();
     return true;
@@ -1408,6 +1429,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckCmdEditor = false;
     state.showDeckRenameEditor = false;
     state.showDeckXrayAnalyzer = false;
+    state.deckXrayDecklistDraft = '';
+    state.deckXrayDecklistDraftDeck = '';
     state.decklistSearch = '';
     state.decklistFiltersOpen = false;
     state.decklistLegalityOpen = false;
@@ -1448,6 +1471,7 @@ export function handleDecksInput(e, { render }) {
   if (e.target.id === 'dl-builder-search-input') { state.deckBuilderQuery = e.target.value; return true; }
   if (e.target.id === 'deck-xray-decklist-input') {
     state.deckXrayDecklistDraft = e.target.value;
+    state.deckXrayDecklistDraftDeck = state.selectedDeck || '';
     if (state.selectedDeck) saveDecklistText(state.selectedDeck, e.target.value, { silent: true });
     return true;
   }

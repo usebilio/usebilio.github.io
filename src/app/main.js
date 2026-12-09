@@ -27,6 +27,12 @@ import {
   closeMatchShareModal,
   handleMatchShareClick
 } from '../components/ui/match-share-modal.view.js';
+import {
+  isDecklistShareModalOpen,
+  closeDecklistShareModal,
+  handleDecklistShareClick,
+  initSharedDeckLinkListener
+} from '../components/ui/decklist-share-modal.view.js';
 import { renderKPIs } from '../components/features/overview/overview.view.js';
 import { handleOverviewClick } from '../components/features/overview/overview.handlers.js';
 import { handleDecksClick, handleDecksInput, handleDecksChange, handleDecksKeydown } from '../components/features/decks/decks.handlers.js';
@@ -216,6 +222,7 @@ initTooltipSystem({
     }
     closeFeedbackModal();
     closeMatchShareModal();
+    closeDecklistShareModal();
     closeRecapModal();
     closeFriendsModal();
     if (state.langMenuOpen || state.formatMenuOpen || state.themeMenuOpen || state.editingPlayerName) {
@@ -232,6 +239,7 @@ bindFilterInputs(render);
 
 document.addEventListener('click', e => {
   try {
+    if (handleDecklistShareClick(e, ctx)) return;
     if (handleMatchShareClick(e)) return;
     if (handleRecapClick(e)) return;
     if (handleFriendsClick(e, ctx)) return;
@@ -292,10 +300,11 @@ window.addEventListener('resize', () => {
 rebuildMatches();
 initFilterSelects();
 render();
+initSharedDeckLinkListener(ctx);
 initHistoryNavigation({
   render,
-  isMatchShareOpen: isMatchShareModalOpen,
-  closeMatchShare: closeMatchShareModal,
+  isMatchShareOpen: () => isMatchShareModalOpen() || isDecklistShareModalOpen(),
+  closeMatchShare: () => closeDecklistShareModal() || closeMatchShareModal(),
   isRecapOpen: isRecapModalOpen,
   closeRecap: closeRecapModal,
   closeFeedback: closeFeedbackModal,
