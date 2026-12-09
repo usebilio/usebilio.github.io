@@ -77,7 +77,8 @@ export function createEmptyDecklistFilters() {
     rarities: [],
     subtypes: [],
     keywords: [],
-    customCats: []
+    customCats: [],
+    legality: []
   };
 }
 
@@ -127,6 +128,7 @@ export const state = {
   decklistGroupBy: 'type', // 'type' | 'role' | 'custom'
   decklistSearch: '',
   decklistFiltersOpen: false,
+  decklistLegalityOpen: false,
   decklistFilters: createEmptyDecklistFilters(),
   decklistAssignCard: '',
   decklistMenuCard: '',

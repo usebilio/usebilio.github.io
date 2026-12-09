@@ -33,9 +33,15 @@ import {
   removeDeckCustomCategory,
   setDeckCardCategory,
   setDeckCardPrint,
-  clearDeckCardPrint
+  clearDeckCardPrint,
+  getDeckCompanionName,
+  setDeckCompanionName
 } from '../../../services/decklist-storage.service.js';
-import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
+import {
+  parseDecklistText,
+  appendCardToDecklistSection,
+  removeCardFromDecklistZone
+} from '../../../lib/deck-analysis/decklist-parser.js';
 import {
   fetchDeckCardsFromScryfall,
   fetchCardPrintsFromScryfall,
@@ -84,7 +90,7 @@ async function runDeckXrayAnalysis(deckKey, render, { fromSaved = false } = {}) 
     const analysis = analyzeResolvedDeck(cards, { deckMatchStats, notFound });
     saveDecklistText(cleanKey, rawText);
     saveDeckAnalysisToMeta(cleanKey, analysis);
-    setDeckCardsCacheEntry(cleanKey, rawText, analysis.classifiedCards || cards, notFound);
+    setDeckCardsCacheEntry(cleanKey, rawText, cards, notFound);
 
     if (daUiState.selectedDeckKey === cleanKey) {
       daUiState.rawText = rawText;
@@ -310,6 +316,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckXrayAnalyzer = false;
     state.decklistSearch = '';
     state.decklistFiltersOpen = false;
+    state.decklistLegalityOpen = false;
     state.decklistFilters = createEmptyDecklistFilters();
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
@@ -362,6 +369,117 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     if (dk) {
       loadDeckCardsForPage(dk, { force: true }).then(() => render());
       render();
+    }
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-toggle-legality]')) {
+    state.decklistLegalityOpen = !state.decklistLegalityOpen;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-filter-illegal]')) {
+    if (!state.decklistFilters || typeof state.decklistFilters !== 'object') {
+      state.decklistFilters = createEmptyDecklistFilters();
+    }
+    const cur = Array.isArray(state.decklistFilters.legality) ? state.decklistFilters.legality : [];
+    state.decklistFilters.legality = cur.includes('illegal') ? [] : ['illegal'];
+    render();
+    return true;
+  }
+
+  const toggleCompBtn = e.target.closest('[data-dl-toggle-companion]');
+  if (toggleCompBtn) {
+    const dk = toggleCompBtn.dataset.deckKey || state.selectedDeck || '';
+    const cname = toggleCompBtn.dataset.dlToggleCompanion || '';
+    if (dk && cname) {
+      const curComp = getDeckCompanionName(dk);
+      const cache = getDeckCardsCacheEntry(dk);
+      const liveCard = (cache && Array.isArray(cache.cards))
+        ? cache.cards.find(c => String(c.name || '').toLowerCase() === cname.toLowerCase())
+        : null;
+      const isAlready = (curComp && curComp.toLowerCase() === cname.toLowerCase()) || (!curComp && Boolean(liveCard?.isCompanion));
+      setDeckCompanionName(dk, isAlready ? '' : cname);
+      state.decklistMenuCard = '';
+      render();
+      showToast(isAlready
+        ? tr(`"${cname}" removido do slot de Companion.`, `"${cname}" removed from Companion slot.`)
+        : tr(`"${cname}" definido como Companion (carta 101)!`, `"${cname}" set as Companion (card #101)!`));
+    }
+    return true;
+  }
+
+  const addWishlistBtn = e.target.closest('#btn-dl-add-wishlist');
+  if (addWishlistBtn) {
+    const dk = addWishlistBtn.dataset.deckKey || state.selectedDeck || '';
+    const inp = document.getElementById('dl-wishlist-input');
+    const val = (inp ? inp.value : '').trim();
+    if (!val) {
+      showToast(tr('Digite o nome da carta para adicionar à Wishlist.', 'Enter a card name to add to Wishlist.'), 'error');
+      return true;
+    }
+    if (dk) {
+      const nextRaw = appendCardToDecklistSection(getSavedDecklistText(dk), 'Wishlist', val);
+      saveDecklistText(dk, nextRaw);
+      state.deckXrayDecklistDraft = nextRaw;
+      loadDeckCardsForPage(dk, { force: true }).then(() => render());
+      render();
+      showToast(tr(`"${val}" adicionada à Wishlist!`, `"${val}" added to Wishlist!`));
+    }
+    return true;
+  }
+
+  const addSideboardBtn = e.target.closest('#btn-dl-add-sideboard');
+  if (addSideboardBtn) {
+    const dk = addSideboardBtn.dataset.deckKey || state.selectedDeck || '';
+    const inp = document.getElementById('dl-sideboard-input');
+    const val = (inp ? inp.value : '').trim();
+    if (!val) {
+      showToast(tr('Digite o nome da carta para adicionar ao Sideboard (ex.: "2 Negate").', 'Enter a card name to add to Sideboard (e.g. "2 Negate").'), 'error');
+      return true;
+    }
+    if (dk) {
+      const nextRaw = appendCardToDecklistSection(getSavedDecklistText(dk), 'Sideboard', val);
+      saveDecklistText(dk, nextRaw);
+      state.deckXrayDecklistDraft = nextRaw;
+      loadDeckCardsForPage(dk, { force: true }).then(() => render());
+      render();
+      showToast(tr(`"${val}" adicionada ao Sideboard!`, `"${val}" added to Sideboard!`));
+    }
+    return true;
+  }
+
+  const removeZoneBtn = e.target.closest('[data-dl-remove-zone][data-card-name]');
+  if (removeZoneBtn) {
+    const dk = removeZoneBtn.dataset.deckKey || state.selectedDeck || '';
+    const zone = removeZoneBtn.dataset.dlRemoveZone || '';
+    const cname = removeZoneBtn.dataset.cardName || '';
+    if (dk && zone && cname) {
+      const nextRaw = removeCardFromDecklistZone(getSavedDecklistText(dk), zone, cname);
+      saveDecklistText(dk, nextRaw);
+      state.deckXrayDecklistDraft = nextRaw;
+      loadDeckCardsForPage(dk, { force: true }).then(() => render());
+      render();
+      showToast(zone === 'sideboard'
+        ? tr(`"${cname}" removida do Sideboard.`, `"${cname}" removed from Sideboard.`)
+        : tr(`"${cname}" removida da Wishlist.`, `"${cname}" removed from Wishlist.`));
+    }
+    return true;
+  }
+
+  const promoteWishBtn = e.target.closest('[data-dl-promote-wishlist]');
+  if (promoteWishBtn) {
+    const dk = promoteWishBtn.dataset.deckKey || state.selectedDeck || '';
+    const cname = promoteWishBtn.dataset.dlPromoteWishlist || '';
+    if (dk && cname) {
+      const removed = removeCardFromDecklistZone(getSavedDecklistText(dk), 'wishlist', cname);
+      const nextRaw = appendCardToDecklistSection(removed, 'Deck', `1 ${cname}`);
+      saveDecklistText(dk, nextRaw);
+      state.deckXrayDecklistDraft = nextRaw;
+      loadDeckCardsForPage(dk, { force: true }).then(() => render());
+      render();
+      showToast(tr(`"${cname}" movida da Wishlist para o Deck principal!`, `"${cname}" moved from Wishlist to Main Deck!`));
     }
     return true;
   }
@@ -601,6 +719,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckXrayAnalyzer = false;
     state.decklistSearch = '';
     state.decklistFiltersOpen = false;
+    state.decklistLegalityOpen = false;
     state.decklistFilters = createEmptyDecklistFilters();
     state.decklistAssignCard = '';
     state.decklistPreviewCard = '';
@@ -841,6 +960,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckXrayAnalyzer = false;
     state.decklistSearch = '';
     state.decklistFiltersOpen = false;
+    state.decklistLegalityOpen = false;
     state.decklistFilters = createEmptyDecklistFilters();
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';

@@ -52,7 +52,7 @@ async function chRunDecklistAnalysis(render) {
     if (daUiState.selectedDeckKey) {
       saveDecklistText(daUiState.selectedDeckKey, daUiState.rawText);
       saveDeckAnalysisToMeta(daUiState.selectedDeckKey, daUiState.analysis);
-      setDeckCardsCacheEntry(daUiState.selectedDeckKey, daUiState.rawText, daUiState.analysis.classifiedCards || cards, notFound);
+      setDeckCardsCacheEntry(daUiState.selectedDeckKey, daUiState.rawText, cards, notFound);
     } else {
       saveDecklistText('', daUiState.rawText, { silent: true });
     }

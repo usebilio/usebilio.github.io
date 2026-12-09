@@ -81,7 +81,7 @@ export function startGoldfishSim(analysis, { isMulligan = false } = {}) {
   if (!analysis || !Array.isArray(analysis.classifiedCards)) return null;
   const deckPool = [];
   for (const c of analysis.classifiedCards) {
-    if (c.isCommander) continue;
+    if (c.isCommander || c.isCompanion || c.isSideboard || c.isWishlist) continue;
     for (let i = 0; i < c.qty; i++) deckPool.push(c);
   }
   const shuffled = daShuffle(deckPool);

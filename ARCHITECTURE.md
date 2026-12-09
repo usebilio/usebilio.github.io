@@ -1,4 +1,4 @@
-# Bilio — Architecture Guide (v3.8.0)
+# Bilio — Architecture Guide (v3.9.0)
 
 Bilio is a **zero-build, modular ES-module web application & PWA** designed to run natively on **GitHub Pages** (`index.html` + `src/app/main.js`) and also bundle into a **single-file standalone offline HTML** via `scripts/build-standalone.py`.
 
@@ -55,7 +55,8 @@ All configuration/static assets stay at the repository root, and all application
     │   │   ├── deck-scoring.js       # 4-pillar Power Score, Bracket B1–B5 & Archetype inference
     │   │   ├── deck-analysis-meta.js # Compact summary persistence & hydration
     │   │   ├── goldfish-sim.js       # PVDDR seat-aware opening hand & mulligan simulator
-    │   │   └── deck-grouping.js      # Visual/Text display grouping & sorting
+    │   │   ├── deck-legality.js      # Format legality, color identity, duplicates, banlist & Companion rules
+    │   │   └── deck-grouping.js      # Visual/Text display grouping, sorting & Scryfall filters
     │   ├── share/                    # match-share-card.canvas.js (1080x1350 PNG match share card)
     │   └── utils/                    # formatters.js
     │

@@ -93,7 +93,8 @@ function daComputeBracketSubTier(bracketNum, overallPower, gameChangersCount, co
 // Core Deck Analyzer (Commander Template Intelligence Mode + Bilio Cross-Ref)
 // ============================================================================
 export function analyzeResolvedDeck(cards, { thresholdOverride = null, deckMatchStats = null, notFound = [] } = {}) {
-  const classified = cards.map(c => ({ ...c, meta: classifyCardRoles(c) }));
+  const mainOnly = (Array.isArray(cards) ? cards : []).filter(c => !c.isWishlist && !c.isSideboard);
+  const classified = mainOnly.map(c => ({ ...c, meta: classifyCardRoles(c) }));
   const totalCards = classified.reduce((acc, c) => acc + c.qty, 0);
   const commanders = classified.filter(c => c.isCommander);
   const mainCmd = commanders[0] || null;
@@ -102,7 +103,7 @@ export function analyzeResolvedDeck(cards, { thresholdOverride = null, deckMatch
     ? Math.max(2, Math.min(6, Number(thresholdOverride)))
     : Math.max(2, Math.min(6, cmdCmc || 4));
 
-  const libraryCards = classified.filter(c => !c.isCommander);
+  const libraryCards = classified.filter(c => !c.isCommander && !c.isCompanion);
   const libN = Math.max(40, libraryCards.reduce((acc, c) => acc + c.qty, 0));
 
   let lands = 0, mdfcLands = 0, nonLands = 0, ramp = 0, lowMvRamp = 0, draw = 0, interaction = 0;
@@ -150,7 +151,7 @@ export function analyzeResolvedDeck(cards, { thresholdOverride = null, deckMatch
     }
 
     if (c.meta.isMdfcLand) mdfcLands += q;
-    if (!c.isCommander) {
+    if (!c.isCommander && !c.isCompanion) {
       nonLands += q;
       totalMv += (Number(c.cmc) || 0) * q;
       const mvIdx = Math.max(0, Math.min(7, Math.floor(Number(c.cmc) || 0)));

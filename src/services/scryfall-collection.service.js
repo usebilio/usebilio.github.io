@@ -36,6 +36,7 @@ function daSimplifyScryfallCard(sc) {
     producedMana: Array.isArray(sc.produced_mana) ? sc.produced_mana : [],
     keywords: Array.isArray(sc.keywords) ? sc.keywords : [],
     rarity: String(sc.rarity || '').toLowerCase(),
+    legalities: (sc.legalities && typeof sc.legalities === 'object') ? { ...sc.legalities } : {},
     set: String(sc.set || '').toLowerCase(),
     setName: sc.set_name || '',
     collectorNumber: String(sc.collector_number || ''),
@@ -154,7 +155,14 @@ export async function fetchDeckCardsFromScryfall(entries, { deckKey = '' } = {})
       : e;
     const found = daCardCache.get(daEntryCacheKey(effEntry)) || daCardCache.get(lowName) || null;
     if (found) {
-      let cardObj = { ...found, qty: e.qty, isCommander: Boolean(e.isCommander) };
+      let cardObj = {
+        ...found,
+        qty: e.qty,
+        isCommander: Boolean(e.isCommander),
+        isCompanion: Boolean(e.isCompanion),
+        isSideboard: Boolean(e.isSideboard),
+        isWishlist: Boolean(e.isWishlist)
+      };
       if (manual && manual.imageNormal) {
         cardObj = {
           ...cardObj,

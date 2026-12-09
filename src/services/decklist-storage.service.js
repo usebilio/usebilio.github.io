@@ -209,3 +209,34 @@ export function setDeckCardCategory(deckKey, cardName, categoryName) {
   return true;
 }
 
+export function getDeckCompanionName(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const meta = clean && deckMeta[clean] ? deckMeta[clean] : null;
+  return (meta && typeof meta.companion === 'string') ? meta.companion.trim() : '';
+}
+
+export function setDeckCompanionName(deckKey, cardName) {
+  const clean = String(deckKey || '').trim();
+  const next = String(cardName || '').trim();
+  if (!clean) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  if (!next) {
+    delete deckMeta[clean].companion;
+  } else {
+    deckMeta[clean].companion = next;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+
+  // Keep live cache synced immediately
+  const cacheEntry = daDeckCardsCache.get(clean);
+  if (cacheEntry && Array.isArray(cacheEntry.cards)) {
+    const lowNext = next.toLowerCase();
+    cacheEntry.cards = cacheEntry.cards.map(c => ({
+      ...c,
+      isCompanion: lowNext ? String(c.name || '').toLowerCase() === lowNext : false
+    }));
+  }
+  return true;
+}
+

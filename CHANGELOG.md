@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.8.3` (`usebilio/usebilio.github.io` · `88` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.10.0` (`usebilio/usebilio.github.io` · `89` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -13,8 +13,8 @@
 
 ## Registro de Sessões
 
-### 2026-12-08 — Fechamento do Dia (`v3.5.2` → `v3.8.3`)
-- **Publicação atômica no GitHub Pages:** `v3.8.3` publicada ao vivo em `usebilio/usebilio.github.io` (`107` arquivos limpos, `88` módulos JS, `0` erros).
+### 2026-12-08 — Fechamento do Dia (`v3.5.2` → `v3.10.0`)
+- **Publicação atômica no GitHub Pages:** `v3.10.0` publicada ao vivo em `usebilio/usebilio.github.io` (`108` arquivos limpos, `89` módulos JS, `0` erros).
 - **Decisões de produto consolidadas:** todos os antigos recursos PRO foram liberados gratuitamente para 100% dos jogadores (apenas Inbox/Métricas Admin permanecem restritos ao Admin); topo reduzido de 15 para 10 botões; Analisador de Decklist passou a viver exclusivamente dentro de cada deck.
 - **Entregas do dia:**
   - `v3.5.2`: auditoria geral, hardening de imports ES Modules, criação do ponto de restauração `.rar` e skill persistente `bilio-project` + regra `"Chega por hoje"`.
@@ -25,11 +25,28 @@
   - `v3.8.1`: explicações bilíngues por hover rápido (`260ms`) e toque longo (`420ms`, acima do dedo) em todas as 48 métricas e categorias da análise do deck.
   - `v3.8.2`: **Zona de Comando** separada e destacada no topo da Decklist (Comandante ou dupla Partner) nos modos Imagens e Texto, com detecção automática pelos dados do deck.
   - `v3.8.3`: abertura de decks e trocas de tela sempre no cabeçalho (`resetWindowOnContextChange: true` em `scroll-guard.js`), mantendo a trava de scroll em ações dentro da mesma página.
+  - `v3.9.0`: **Companion (carta #101)** na Zona de Comando (parser + menu `⋯`) e **Verificador Automático de Legalidade** (contagem 100+1, identidade de cor, duplicatas não-básicas, banlist Scryfall e regras dos 10 Companions incluindo Kaheera) + filtro rápido `Ver só cartas ilegais`.
+  - `v3.10.0`: **Wishlist · Futuras Mudanças** para decks de Commander (fora das 100 cartas, com adição rápida e botão `→ Deck`), **Sideboard (até 15 cartas)** para formatos não-Commander (`60 + 15 Sideboard`, limite de 4 cópias combinado Main + Sideboard e suporte a cartas `restricted` em Vintage e Limitado 40+).
 - **Pendências / próximos passos:** testar todas as novidades no celular em `https://usebilio.github.io` e revogar o token temporário do GitHub nas configurações da conta.
 
 ---
 
 ## Histórico de Versões
+
+### `v3.10.0` — Wishlist (Commander), Sideboard (60 + 15) & Restrição Vintage
+- **Wishlist · Futuras Mudanças (formatos de Commander):** nova seção dedicada abaixo da decklist (`#dl-wishlist-section`) para registrar ideias de upgrades sem afetar a contagem de 100 cartas, a análise de curva/Karsten/Goldfish nem a legalidade do deck; aceita seções `Wishlist` / `Maybeboard` / `Considering`, adição rápida pela UI, remoção em 1 clique e botão **`→ Deck`** para promover cartas direto para o deck principal.
+- **Sideboard até 15 cartas (formatos não-Commander — Construído 60+15 e Limitado):** suporte completo à seção `Sideboard` / `Reserva` (`#dl-sideboard-section`), adição/remoção rápida pela UI, contagem **`60 + 15 Sideboard`** no banner de legalidade, checagem do limite máximo de 15 cartas e verificação oficial de **máximo de 4 cópias somando Main Deck + Sideboard** (além de cartas **`restricted` = máx. 1 cópia** em Vintage e mínimo de 40 cartas em Limitado).
+
+### `v3.9.0` — Mecânica de Companion (Carta 101) & Verificador de Legalidade do Deck
+- **Companion (carta #101):** suporte nativo no parser (`Companion` / `Companheiro` / `*CMPN*` / `#companion`) e no menu `⋯` de qualquer carta com habilidade Companion (**`Definir como Companion (101ª)`** salvo em `deckMeta[deck].companion` na Nuvem Google).
+- **Zona de Comando com Companion:** exibido em destaque com selo **`★ COMPANION (101ª)`** ao lado do(s) comandante(s), separado do restante do deck e excluído das 99 cartas embaralhadas no simulador Goldfish.
+- **Verificador Automático de Legalidade (`src/lib/deck-analysis/deck-legality.js`):** banner compacto na aba `Decklist & Cartas` (`✓ Deck Legal` ou `! N problema(s)`) validando em tempo real pelo formato ativo + dados do Scryfall:
+  1. **Contagem de cartas** (`100` + `1` Companion opcional = `101` em Commander; `60`/`100` em Brawl; `60+` em Construído).
+  2. **Identidade de cor** comparada ao(s) comandante(s) (inclusive para o Companion).
+  3. **Duplicatas ilegais** (respeitando terrenos básicos e cartas oficiais de cópias ilimitadas como *Relentless Rats*, *Shadowborn Apostle*, *Seven Dwarves* e *Nazgûl*).
+  4. **Banlist / Legalidade oficial do Scryfall** (`card.legalities[formato]`).
+  5. **Restrições oficiais dos 10 Companions** (incluindo **Kaheera** — todas as criaturas devem ser Cat, Elemental, Nightmare, Dinosaur ou Beast —, Lurrus, Gyruda, Obosh, Jegantha, Keruga, Umori, Zirda e Yorion).
+- **Filtro rápido de cartas ilegais:** botão **`Ver só cartas ilegais`** e eixo **`Legalidade`** dentro de `Filtros` + selo coral em cada carta sinalizada explicando o motivo exato.
 
 ### `v3.8.3` — Abertura de Páginas & Decks Sempre no Cabeçalho
 - `src/app/scroll-guard.js` + `src/app/main.js`: adicionado `resetWindowOnContextChange: true` para resetar `window.scrollTo(0, 0)` automaticamente sempre que o contexto de tela muda (ex.: clicar em um deck lá embaixo na Garagem, abrir um deck pela Visão Geral / Sala de Treinamento ou trocar de sub-aba), mantendo a preservação de scroll intacta em todas as interações dentro da mesma tela.

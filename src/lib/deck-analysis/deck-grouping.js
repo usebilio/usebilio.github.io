@@ -3,6 +3,7 @@ import { MANA_ORDER } from '../constants/mana-identity.data.js';
 import { getDeckCommanderInfo } from '../decks/deck-style.service.js';
 import { classifyCardRoles } from './card-classifier.js';
 import { getDeckCardCategories } from '../../services/decklist-storage.service.js';
+import { isDeckCompanionCard } from './deck-legality.js';
 
 const PRODUCED_MANA_ORDER = [...MANA_ORDER, 'C'];
 const RARITY_ALIASES = { c: 'common', u: 'uncommon', r: 'rare', m: 'mythic', s: 'special', b: 'bonus' };
@@ -70,6 +71,7 @@ function daScryfallTypeGroupKey(card, deckKey = '') {
 export function getCardTypeFilterKeys(card, deckKey = '') {
   const keys = [];
   if (isDeckCommanderCard(card, deckKey)) keys.push('commander');
+  else if (isDeckCompanionCard(card, deckKey)) keys.push('companion');
   const tl = `${String(card.typeLine || '')} ${String(card.backTypeLine || '')}`.toLowerCase();
   if (/\bcreature\b/.test(tl)) keys.push('creature');
   if (/\bplaneswalker\b/.test(tl)) keys.push('planeswalker');
@@ -176,13 +178,15 @@ export function countActiveDecklistFilters(filters) {
     + (filters.rarities?.length || 0)
     + (filters.subtypes?.length || 0)
     + (filters.keywords?.length || 0)
-    + (filters.customCats?.length || 0);
+    + (filters.customCats?.length || 0)
+    + (filters.legality?.length || 0);
 }
 
 export function getDecklistFilterSpecs() {
   return {
     types: [
       ['commander', tr('Comandante', 'Commander')],
+      ['companion', 'Companion'],
       ['creature', tr('Criaturas', 'Creatures')],
       ['planeswalker', 'Planeswalkers'],
       ['instant', tr('Instantâneas', 'Instants')],
@@ -248,7 +252,7 @@ function buildTopDynamicFacets(countMap, selectedList = [], maxItems = 14) {
   return picked;
 }
 
-export function buildDecklistFilterFacets(cards, { deckKey = '', filters = null } = {}) {
+export function buildDecklistFilterFacets(cards, { deckKey = '', filters = null, legalityReport = null } = {}) {
   const list = Array.isArray(cards) ? cards : [];
   const specs = getDecklistFilterSpecs();
   const { map: catMap, list: customList } = getDeckCardCategories(deckKey);
@@ -262,8 +266,10 @@ export function buildDecklistFilterFacets(cards, { deckKey = '', filters = null 
   const subtypeCounts = new Map();
   const keywordCounts = new Map();
   const customCounts = new Map();
+  const legalityCounts = new Map();
 
   const inc = (m, key, qty) => m.set(key, (m.get(key) || 0) + qty);
+  const cardIssues = legalityReport && legalityReport.cardIssuesMap ? legalityReport.cardIssuesMap : null;
 
   for (const c of list) {
     const qty = Number(c.qty) || 1;
@@ -280,6 +286,19 @@ export function buildDecklistFilterFacets(cards, { deckKey = '', filters = null 
       const cat = catMap[String(c.name || '').toLowerCase()] || '__uncategorized__';
       inc(customCounts, cat, qty);
     }
+    if (cardIssues) {
+      const iss = cardIssues.get(String(c.name || '').toLowerCase());
+      if (iss && iss.length) {
+        inc(legalityCounts, 'illegal', 1);
+        const seenTypes = new Set();
+        for (const it of iss) {
+          if (!seenTypes.has(it.type)) {
+            seenTypes.add(it.type);
+            inc(legalityCounts, it.type, 1);
+          }
+        }
+      }
+    }
   }
 
   const customItems = [];
@@ -293,6 +312,14 @@ export function buildDecklistFilterFacets(cards, { deckKey = '', filters = null 
     }
   }
 
+  const legalitySpecs = [
+    ['illegal', tr('Todas com problema', 'All illegal cards')],
+    ['color_identity', tr('Fora de cor', 'Off-color')],
+    ['duplicate', tr('Duplicadas', 'Duplicates')],
+    ['banned', tr('Banidas / Ilegais', 'Banned / Illegal')],
+    ['companion_rule', tr('Regra Companion', 'Companion Rule')]
+  ];
+
   return {
     types: specs.types.map(([key, label]) => ({ key, label, count: typeCounts.get(key) || 0 })).filter(x => x.count > 0),
     roles: specs.roles.map(([key, label]) => ({ key, label, count: roleCounts.get(key) || 0 })).filter(x => x.count > 0),
@@ -302,7 +329,8 @@ export function buildDecklistFilterFacets(cards, { deckKey = '', filters = null 
     rarities: specs.rarities.map(([key, label]) => ({ key, label, count: rarityCounts.get(key) || 0 })).filter(x => x.count > 0),
     subtypes: buildTopDynamicFacets(subtypeCounts, filters?.subtypes, 14),
     keywords: buildTopDynamicFacets(keywordCounts, filters?.keywords, 14),
-    customCats: customItems
+    customCats: customItems,
+    legality: legalitySpecs.map(([key, label]) => ({ key, label, count: legalityCounts.get(key) || 0 })).filter(x => x.count > 0)
   };
 }
 
@@ -378,7 +406,7 @@ function evalScryfallToken(card, rawToken) {
   return neg ? !matched : matched;
 }
 
-export function filterDeckCards(cards, { deckKey = '', search = '', filters = null } = {}) {
+export function filterDeckCards(cards, { deckKey = '', search = '', filters = null, legalityReport = null } = {}) {
   const tokens = tokenizeScryfallSearch(search);
   const f = filters || {};
   const fTypes = Array.isArray(f.types) ? f.types : [];
@@ -390,7 +418,9 @@ export function filterDeckCards(cards, { deckKey = '', search = '', filters = nu
   const fSubtypes = Array.isArray(f.subtypes) ? f.subtypes : [];
   const fKeywords = Array.isArray(f.keywords) ? f.keywords : [];
   const fCats = Array.isArray(f.customCats) ? f.customCats : [];
+  const fLegality = Array.isArray(f.legality) ? f.legality : [];
   const catMap = fCats.length ? getDeckCardCategories(deckKey).map : null;
+  const cardIssues = legalityReport && legalityReport.cardIssuesMap ? legalityReport.cardIssuesMap : null;
 
   return (Array.isArray(cards) ? cards : []).filter(c => {
     if (tokens.length && !tokens.every(t => evalScryfallToken(c, t))) return false;
@@ -423,6 +453,13 @@ export function filterDeckCards(cards, { deckKey = '', search = '', filters = nu
     if (fCats.length && catMap) {
       const assigned = catMap[String(c.name || '').toLowerCase()] || '__uncategorized__';
       if (!fCats.includes(assigned)) return false;
+    }
+    if (fLegality.length) {
+      const iss = cardIssues ? cardIssues.get(String(c.name || '').toLowerCase()) : null;
+      if (!iss || !iss.length) return false;
+      if (!fLegality.includes('illegal') && !fLegality.some(lt => iss.some(x => x.type === lt))) {
+        return false;
+      }
     }
     return true;
   });
@@ -506,12 +543,26 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
   return ordered;
 }
 
-export function partitionDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', search = '', filters = null } = {}) {
-  const filtered = filterDeckCards(cards, { deckKey, search, filters });
-  const commanders = filtered
+export function partitionDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', search = '', filters = null, legalityReport = null, isCmdFormat = true } = {}) {
+  const filtered = filterDeckCards(cards, { deckKey, search, filters, legalityReport });
+  const wishlist = filtered
+    .filter(c => c.isWishlist || (isCmdFormat && c.isSideboard))
+    .sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
+  const sideboard = isCmdFormat
+    ? []
+    : filtered
+        .filter(c => !c.isWishlist && c.isSideboard)
+        .sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
+  const activeFiltered = filtered.filter(c => !c.isWishlist && !c.isSideboard);
+
+  const commanders = activeFiltered
     .filter(c => isDeckCommanderCard(c, deckKey))
     .sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
-  const groups = groupDeckCardsForDisplay(filtered, {
+  const companions = activeFiltered
+    .filter(c => !isDeckCommanderCard(c, deckKey) && isDeckCompanionCard(c, deckKey))
+    .sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
+  const mainOnly = activeFiltered.filter(c => !isDeckCommanderCard(c, deckKey) && !isDeckCompanionCard(c, deckKey));
+  const groups = groupDeckCardsForDisplay(mainOnly, {
     groupBy,
     deckKey,
     search: '',
@@ -519,12 +570,21 @@ export function partitionDeckCardsForDisplay(cards, { groupBy = 'type', deckKey 
     excludeCommanders: true
   });
   const commanderCount = commanders.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
+  const companionCount = companions.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
   const mainCount = groups.reduce((acc, g) => acc + g.count, 0);
+  const sideboardCount = sideboard.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
+  const wishlistCount = wishlist.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
   return {
     commanders,
     commanderCount,
+    companions,
+    companionCount,
     groups,
     mainCount,
-    shownCount: commanderCount + mainCount
+    sideboard,
+    sideboardCount,
+    wishlist,
+    wishlistCount,
+    shownCount: commanderCount + companionCount + mainCount + sideboardCount + wishlistCount
   };
 }
