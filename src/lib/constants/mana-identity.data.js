@@ -76,6 +76,7 @@ export const DECK_COLOR_IDENTITY = {
   "Rootha, Mastering the Moment": ['U', 'R'],
   "Auntie Ool, Cursewretch": ['B', 'R', 'G'],
   "Dina, Soul Steeper": ['B', 'G'],
+  "Deadpool, Trading Card": ['B', 'R'],
   "Miku, Song of the People": ['W', 'G'],
   "Quintorius, History Chaser": ['W', 'R']
 };

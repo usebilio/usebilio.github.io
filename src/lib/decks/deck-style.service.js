@@ -198,7 +198,32 @@ export function getDeckColorIdentity(deckName) {
     }
     if (merged.size > 0) return MANA_ORDER.filter(c => merged.has(c));
   }
+  if (clean.includes('//')) {
+    const merged = new Set();
+    clean.split(/\s*\/\/\s*/).forEach(part => {
+      const c = getEnemyCmdColorIdentity(part);
+      if (Array.isArray(c)) c.forEach(x => merged.add(x));
+    });
+    if (merged.size > 0) return MANA_ORDER.filter(c => merged.has(c));
+  }
+  const cb = m && m.deckAnalysis && m.deckAnalysis.landbase && Array.isArray(m.deckAnalysis.landbase.colorBalance)
+    ? m.deckAnalysis.landbase.colorBalance
+    : null;
+  if (cb && cb.length > 0) {
+    const fromAnalysis = MANA_ORDER.filter(code => cb.some(x => x && x.code === code));
+    if (fromAnalysis.length > 0) return fromAnalysis;
+  }
   return [];
+}
+
+export function isDeckKnownColorless(deckName) {
+  const m = deckMeta[deckName];
+  if (m && m.colorsCustom && Array.isArray(m.colors)) {
+    return m.colors.length === 0;
+  }
+  const clean = String(deckName || '').replace(/\s*\((?:emprestado|borrowed)\)/gi, '').trim();
+  const base = DECK_COLOR_IDENTITY[clean] || CMD_COLOR_LOWER_LOOKUP.get(clean.toLowerCase());
+  return Array.isArray(base) && base.length === 0;
 }
 
 export function getEnemyCmdColorIdentity(cmdName) {

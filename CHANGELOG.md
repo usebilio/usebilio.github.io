@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.11.0` (`usebilio/usebilio.github.io` · `89` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.11.1` (`usebilio/usebilio.github.io` · `89` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -33,6 +33,10 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.11.1` — Identidade de Cor nos Seus Decks (+ Reportar & Aba Vida)
+- **Pipas de mana nos seus próprios decks:** adicionada a renderização de `renderManaIdentityHtml` (incluindo suporte a decks explicitamente Incolores) em todos os botões de **`Seus decks`** na aba `+ Reportar` (`report.view.js`) e de **`Atalho: Meus Decks do Bilio`** no painel do assento na aba `Vida` (`life-counter.view.js`).
+- **Detecção ampliada de identidade de cor (`deck-style.service.js` + `mana-identity.data.js`):** adicionado fallback automático para duplas Partner (`A // B`), fallback pela análise Scryfall salva (`deckAnalysis.landbase.colorBalance`), helper `isDeckKnownColorless()` e registro de `Deadpool, Trading Card` (`BR`).
 
 ### `v3.11.0` — Lista Completa de Decks de Amigos, Vínculo Total Vida ↔ Report & Atalho "Mandar Partida"
 - **Todos os decks dos amigos em ordem alfabética (sem corte):** removidos os limites `.slice(0, 10)` no `+ Reportar` e `.slice(0, 12)` no Contador de Vida (e limite de publicação ampliado de 80 para 200 decks), exibindo todos os decks do amigo (e seus próprios decks) em ordem alfabética com pipas de mana e rolagem interna limpa.

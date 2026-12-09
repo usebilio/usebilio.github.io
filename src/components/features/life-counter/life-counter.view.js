@@ -3,7 +3,7 @@ import { state } from '../../../lib/state/store.js';
 import { getMatches } from '../../../lib/data/matches.repository.js';
 import { cloudState } from '../../../services/cloud/firebase.service.js';
 import { getAcceptedFriends, resolveFriendByUidOrName, getFriendDecksForFormat } from '../../../services/cloud/friends.cloud.js';
-import { getRegisteredDecks, deckDisplayName } from '../../../lib/decks/deck-style.service.js';
+import { getRegisteredDecks, deckDisplayName, getDeckColorIdentity, isDeckKnownColorless } from '../../../lib/decks/deck-style.service.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { esc } from '../../../lib/utils/formatters.js';
 import {
@@ -436,12 +436,18 @@ function lcRenderPlayerSheet(lc) {
                 <div class="space-y-1 pt-1 border-t border-[#DCCBAE]">
                   <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr(`Atalho: Meus Decks do Bilio (${userDecks.length})`, `Quick Pick: My Bilio Decks (${userDecks.length})`))}</div>
                   <div class="flex flex-wrap gap-1 max-h-36 overflow-y-auto scroll-thin pr-0.5">
-                    ${userDecks.map(dk => `
-                      <button type="button" data-lc-pick-deck="${esc(dk)}" data-lc-cmd-player="${esc(player.id)}"
-                        class="nb-pill px-2 py-0.5 text-xs ${player.deckKey === dk ? 'nb-pill-active' : ''}">
-                        ${esc(deckDisplayName(dk))}
-                      </button>
-                    `).join('')}
+                    ${userDecks.map(dk => {
+                      const colors = getDeckColorIdentity(dk);
+                      const showC = !colors.length && isDeckKnownColorless(dk);
+                      const manaHtml = (colors.length || showC) ? renderManaIdentityHtml(colors, { size: 'sm', showColorless: showC }) : '';
+                      return `
+                        <button type="button" data-lc-pick-deck="${esc(dk)}" data-lc-cmd-player="${esc(player.id)}"
+                          class="nb-pill px-2 py-0.5 text-xs inline-flex items-center gap-1 ${player.deckKey === dk ? 'nb-pill-active' : ''}">
+                          <span>${esc(deckDisplayName(dk))}</span>
+                          ${manaHtml}
+                        </button>
+                      `;
+                    }).join('')}
                   </div>
                 </div>
               ` : ''}

@@ -3,7 +3,7 @@ import { isEn, tr, monthName, resLabelOf, resCodeDisp, ordemDisplay, oppDisplayS
 import { getMatches, getAllMatches, getFormatPendingMatches, nextSuggestedId } from '../../../lib/data/matches.repository.js';
 import { cloudState } from '../../../services/cloud/firebase.service.js';
 import { getAcceptedFriends, resolveFriendByUidOrName, getFriendDecksForFormat } from '../../../services/cloud/friends.cloud.js';
-import { deckDisplayName, getRegisteredDecks } from '../../../lib/decks/deck-style.service.js';
+import { deckDisplayName, getRegisteredDecks, getDeckColorIdentity, isDeckKnownColorless } from '../../../lib/decks/deck-style.service.js';
 import { esc, fmtShortDateBr } from '../../../lib/utils/formatters.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { buildReportText, buildSheetsTsv } from './report.service.js';
@@ -111,7 +111,15 @@ export function renderReport() {
                   ${quickPickDecks.map(dk => {
                     const disp = deckDisplayName(dk).replace(/\s*\((?:emprestado|borrowed)\)/i, '');
                     const isPicked = rep.deck.trim().toLowerCase() === disp.toLowerCase() || rep.deck.trim().toLowerCase() === dk.replace(/\s*\(emprestado\)/i, '').trim().toLowerCase();
-                    return `<button type="button" data-rep-pick-deck="${esc(dk)}" class="nb-pill px-2 py-0.5 text-xs ${isPicked ? 'nb-pill-active' : ''}">${esc(disp)}</button>`;
+                    const colors = getDeckColorIdentity(dk);
+                    const showC = !colors.length && isDeckKnownColorless(dk);
+                    const manaHtml = (colors.length || showC) ? renderManaIdentityHtml(colors, { size: 'sm', showColorless: showC }) : '';
+                    return `
+                      <button type="button" data-rep-pick-deck="${esc(dk)}" class="nb-pill px-2 py-0.5 text-xs inline-flex items-center gap-1 ${isPicked ? 'nb-pill-active' : ''}">
+                        <span>${esc(disp)}</span>
+                        ${manaHtml}
+                      </button>
+                    `;
                   }).join('')}
                 </div>
               ` : ''}
