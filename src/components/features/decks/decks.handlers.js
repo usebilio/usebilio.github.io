@@ -1,4 +1,4 @@
-import { state, createEmptyDecklistFilters } from '../../../lib/state/store.js';
+import { state, getActiveFormat, createEmptyDecklistFilters } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { getFilteredMatches } from '../../../lib/data/matches.repository.js';
 import { MANA_ORDER } from '../../../lib/constants/mana-identity.data.js';
@@ -40,16 +40,175 @@ import {
 import {
   parseDecklistText,
   appendCardToDecklistSection,
-  removeCardFromDecklistZone
+  removeCardFromDecklistZone,
+  setDeckCommandersInText,
+  updateCardQtyInDecklist,
+  moveCardZoneInDecklist,
+  applyAutoBasicsToDecklist
 } from '../../../lib/deck-analysis/decklist-parser.js';
 import {
   fetchDeckCardsFromScryfall,
   fetchCardPrintsFromScryfall,
-  loadDeckCardsForPage
+  loadDeckCardsForPage,
+  searchScryfallCardsForBuilder,
+  cacheScryfallSimpleCard
 } from '../../../services/scryfall-collection.service.js';
+import {
+  isDeckCommanderCard,
+  getCommanderTemplateBlueprint,
+  computeAutoBasicsDistribution
+} from '../../../lib/deck-analysis/deck-grouping.js';
+import {
+  canCardBeCommander,
+  canPairAsCommanders,
+  getMaxCopiesForCard,
+  validateCardAddition
+} from '../../../lib/deck-analysis/deck-legality.js';
 import { analyzeResolvedDeck } from '../../../lib/deck-analysis/deck-scoring.js';
 import { todayIso, sanitizeDeckUrl } from '../../../lib/utils/formatters.js';
 import { showToast } from '../../ui/toast.js';
+
+function rebuildLiveCardsFromRaw(deckKey, nextRawText, extraKnownCards = []) {
+  const entries = parseDecklistText(nextRawText);
+  const cache = getDeckCardsCacheEntry(deckKey);
+  const byLow = new Map();
+  if (cache && Array.isArray(cache.cards)) {
+    for (const c of cache.cards) {
+      if (c && c.name) byLow.set(c.name.toLowerCase(), c);
+    }
+  }
+  for (const c of (Array.isArray(extraKnownCards) ? extraKnownCards : [])) {
+    if (c && c.name) {
+      cacheScryfallSimpleCard(c);
+      byLow.set(c.name.toLowerCase(), c);
+    }
+  }
+  const resolved = [];
+  let hasMissing = false;
+  for (const e of entries) {
+    const known = byLow.get(e.name.toLowerCase());
+    if (known) {
+      resolved.push({
+        ...known,
+        qty: e.qty,
+        isCommander: Boolean(e.isCommander),
+        isCompanion: Boolean(e.isCompanion),
+        isSideboard: Boolean(e.isSideboard),
+        isWishlist: Boolean(e.isWishlist)
+      });
+    } else {
+      hasMissing = true;
+    }
+  }
+  return { resolved, hasMissing };
+}
+
+function commitDecklistEdit(deckKey, nextRawText, render, { extraKnownCards = [], syncCommanderCards = null } = {}) {
+  const cleanKey = String(deckKey || '').trim();
+  if (!cleanKey) return;
+  saveDecklistText(cleanKey, nextRawText);
+  state.deckXrayDecklistDraft = nextRawText;
+
+  if (Array.isArray(syncCommanderCards)) {
+    const cur = deckMeta[cleanKey] ? { ...deckMeta[cleanKey] } : {};
+    if (syncCommanderCards.length >= 1) {
+      cur.cmdCustom = true;
+      cur.cmd1 = syncCommanderCards[0].name;
+      cur.partner = syncCommanderCards.length >= 2;
+      cur.cmd2 = syncCommanderCards.length >= 2 ? syncCommanderCards[1].name : '';
+      const mergedCols = new Set();
+      syncCommanderCards.forEach(c => (Array.isArray(c.colorIdentity) ? c.colorIdentity : []).forEach(col => mergedCols.add(col)));
+      cur.colorsCustom = true;
+      cur.colors = MANA_ORDER.filter(c => mergedCols.has(c));
+    }
+    deckMeta[cleanKey] = cur;
+    saveDeckMeta();
+  }
+
+  const { resolved, hasMissing } = rebuildLiveCardsFromRaw(cleanKey, nextRawText, extraKnownCards);
+  if (!hasMissing) {
+    setDeckCardsCacheEntry(cleanKey, nextRawText, resolved, []);
+    if (resolved.length) {
+      const dm = getFilteredMatches().filter(m => m.deck === cleanKey);
+      const st = calcStats(dm);
+      const p4 = calcStats(dm.filter(m => m.pod >= 4));
+      const ts = calcTurnStats(dm);
+      const deckMatchStats = dm.length ? { games: st.total, wr: st.wr, p4, avgWinTurns: ts.winAvg } : null;
+      const analysis = analyzeResolvedDeck(resolved, { deckMatchStats });
+      saveDeckAnalysisToMeta(cleanKey, analysis);
+      if (daUiState.selectedDeckKey === cleanKey) {
+        daUiState.rawText = nextRawText;
+        daUiState.analysis = analysis;
+        daUiState.goldfish = null;
+      }
+    }
+    render();
+  } else {
+    if (resolved.length) setDeckCardsCacheEntry(cleanKey, nextRawText, resolved, []);
+    render();
+    loadDeckCardsForPage(cleanKey, { force: true }).then(entry => {
+      if (entry && Array.isArray(entry.cards) && entry.cards.length) {
+        const analysis = analyzeResolvedDeck(entry.cards, {});
+        saveDeckAnalysisToMeta(cleanKey, analysis);
+      }
+      render();
+    });
+  }
+}
+
+async function runDeckBuilderSearch(deckKey, rawQuery, render) {
+  const cleanKey = String(deckKey || '').trim();
+  const q = String(rawQuery || '').trim();
+  state.deckBuilderOpen = true;
+  state.deckBuilderQuery = q;
+  state.deckBuilderError = '';
+  if (!q) {
+    state.deckBuilderResults = [];
+    render();
+    return;
+  }
+
+  const formatKey = state.format || 'commander';
+  const activeFmt = getActiveFormat();
+  const isCmdFormat = Boolean(activeFmt && activeFmt.cmdFormat);
+  const cache = getDeckCardsCacheEntry(cleanKey);
+  const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+  const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+  const cmds = cards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, cleanKey, formatKey, hasExplicit));
+
+  // When searching specifically for commanders (is:commander) and user wants to pick/replace, don't lock to old colors
+  const searchingCommanders = /\bis:commander\b/i.test(q);
+  let allowedColors = null;
+  if (isCmdFormat && !searchingCommanders) {
+    if (cmds.length) {
+      const s = new Set();
+      cmds.forEach(c => (Array.isArray(c.colorIdentity) ? c.colorIdentity : []).forEach(col => s.add(col)));
+      allowedColors = MANA_ORDER.filter(c => s.has(c));
+    } else {
+      const metaCols = getDeckColorIdentity(cleanKey);
+      if (metaCols.length) allowedColors = metaCols;
+    }
+  }
+
+  state.deckBuilderLoading = true;
+  render();
+  try {
+    const results = await searchScryfallCardsForBuilder(q, {
+      allowedColors,
+      formatKey,
+      strictRules: state.deckBuilderStrictRules !== false,
+      limit: 16
+    });
+    state.deckBuilderLoading = false;
+    state.deckBuilderResults = results;
+    render();
+  } catch (_) {
+    state.deckBuilderLoading = false;
+    state.deckBuilderResults = [];
+    state.deckBuilderError = tr('Não foi possível buscar no Scryfall agora. Verifique sua conexão.', 'Could not search Scryfall right now. Check your connection.');
+    render();
+  }
+}
 
 async function runDeckXrayAnalysis(deckKey, render, { fromSaved = false } = {}) {
   const cleanKey = String(deckKey || '').trim();
@@ -318,6 +477,11 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.decklistFiltersOpen = false;
     state.decklistLegalityOpen = false;
     state.decklistFilters = createEmptyDecklistFilters();
+    state.deckBuilderOpen = false;
+    state.deckBuilderQuery = '';
+    state.deckBuilderResults = [];
+    state.deckBuilderError = '';
+    state.deckBuilderThreshold = null;
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
     state.decklistPreviewCard = '';
@@ -369,6 +533,276 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     if (dk) {
       loadDeckCardsForPage(dk, { force: true }).then(() => render());
       render();
+    }
+    return true;
+  }
+
+  // --- In-App Deck Builder & Commander Template Controls ---
+  if (e.target.closest('[data-dl-toggle-builder]')) {
+    state.deckBuilderOpen = !state.deckBuilderOpen;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-toggle-strict]')) {
+    state.deckBuilderStrictRules = state.deckBuilderStrictRules === false;
+    render();
+    return true;
+  }
+
+  const tmplThreshBtn = e.target.closest('[data-dl-template-threshold]');
+  if (tmplThreshBtn) {
+    const val = tmplThreshBtn.dataset.dlTemplateThreshold;
+    state.deckBuilderThreshold = val ? Number(val) : null;
+    render();
+    return true;
+  }
+
+  const builderSearchBtn = e.target.closest('#btn-dl-builder-search');
+  if (builderSearchBtn) {
+    const dk = builderSearchBtn.dataset.deckKey || state.selectedDeck || '';
+    const inp = document.getElementById('dl-builder-search-input');
+    const q = (inp ? inp.value : state.deckBuilderQuery || '').trim();
+    runDeckBuilderSearch(dk, q, render);
+    return true;
+  }
+
+  const tmplSearchBtn = e.target.closest('[data-dl-template-search]');
+  if (tmplSearchBtn) {
+    const dk = tmplSearchBtn.dataset.deckKey || state.selectedDeck || '';
+    const q = tmplSearchBtn.dataset.dlTemplateSearch || '';
+    runDeckBuilderSearch(dk, q, render);
+    return true;
+  }
+
+  const builderAddBtn = e.target.closest('[data-dl-builder-add]');
+  if (builderAddBtn) {
+    const idx = Number(builderAddBtn.dataset.dlBuilderAdd);
+    const targetZone = builderAddBtn.dataset.targetZone || 'main';
+    const dk = builderAddBtn.dataset.deckKey || state.selectedDeck || '';
+    const card = Array.isArray(state.deckBuilderResults) ? state.deckBuilderResults[idx] : null;
+    if (!dk || !card) return true;
+
+    const formatKey = state.format || 'commander';
+    const cache = getDeckCardsCacheEntry(dk);
+    const existingCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const hasExplicit = existingCards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+    const check = validateCardAddition(card, existingCards, {
+      targetZone,
+      deckKey: dk,
+      formatKey,
+      isCommanderFn: c => isDeckCommanderCard(c, dk, formatKey, hasExplicit),
+      strictRules: state.deckBuilderStrictRules !== false
+    });
+    if (!check.ok) {
+      showToast(check.error || tr('Esta carta viola as regras do formato.', 'This card violates format rules.'), 'error');
+      return true;
+    }
+
+    const curRaw = getSavedDecklistText(dk);
+    if (targetZone === 'commander') {
+      const currentCmds = existingCards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, formatKey, hasExplicit));
+      let nextCmdCards = [card];
+      if (currentCmds.length === 1 && currentCmds[0].name.toLowerCase() !== card.name.toLowerCase()) {
+        const pair = canPairAsCommanders(currentCmds[0], card, formatKey);
+        if (pair.ok) nextCmdCards = [currentCmds[0], card];
+      }
+      const nextRaw = setDeckCommandersInText(curRaw, nextCmdCards.map(c => c.name));
+      commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card], syncCommanderCards: nextCmdCards });
+      showToast(nextCmdCards.length === 2
+        ? tr(`"${card.name}" adicionado como 2º Comandante (Partner)!`, `"${card.name}" added as 2nd Commander (Partner)!`)
+        : tr(`"${card.name}" definido como Comandante do deck!`, `"${card.name}" set as deck Commander!`));
+      return true;
+    }
+
+    const nextRaw = updateCardQtyInDecklist(curRaw, card.name, targetZone, 1, { set: card.set, collectorNumber: card.collectorNumber });
+    commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card] });
+    const zoneLabel = targetZone === 'wishlist' ? 'Wishlist' : (targetZone === 'sideboard' ? 'Sideboard' : tr('Deck', 'Deck'));
+    showToast(tr(`+1 "${card.name}" adicionado em ${zoneLabel}!`, `+1 "${card.name}" added to ${zoneLabel}!`));
+    return true;
+  }
+
+  const setCmdBtn = e.target.closest('[data-dl-set-commander]');
+  if (setCmdBtn) {
+    const dk = setCmdBtn.dataset.deckKey || state.selectedDeck || '';
+    const cname = setCmdBtn.dataset.dlSetCommander || '';
+    const mode = setCmdBtn.dataset.cmdMode || 'replace';
+    const formatKey = state.format || 'commander';
+    const cache = getDeckCardsCacheEntry(dk);
+    const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const targetCard = cards.find(c => String(c.name || '').toLowerCase() === cname.toLowerCase());
+    if (!dk || !targetCard) return true;
+
+    const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+    const currentCmds = cards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, formatKey, hasExplicit));
+    const allowBg = currentCmds.length === 1 && /choose a background/i.test(String(currentCmds[0]?.oracleText || ''));
+    const allowSig = formatKey === 'oathbreaker' && currentCmds.length === 1;
+
+    if (!canCardBeCommander(targetCard, formatKey, { allowBackground: allowBg, allowSignatureSpell: allowSig })) {
+      showToast(tr(`"${targetCard.name}" não pode ser comandante pelas regras do formato.`, `"${targetCard.name}" cannot legally be a commander in this format.`), 'error');
+      return true;
+    }
+
+    let nextCmdCards = [targetCard];
+    if (mode === 'pair' && currentCmds.length === 1) {
+      const pair = canPairAsCommanders(currentCmds[0], targetCard, formatKey);
+      if (!pair.ok) {
+        showToast(pair.reason, 'error');
+        return true;
+      }
+      nextCmdCards = [currentCmds[0], targetCard];
+    }
+
+    const nextRaw = setDeckCommandersInText(getSavedDecklistText(dk), nextCmdCards.map(c => c.name));
+    state.decklistMenuCard = '';
+    commitDecklistEdit(dk, nextRaw, render, { syncCommanderCards: nextCmdCards });
+    showToast(nextCmdCards.length === 2
+      ? tr(`Dupla de comandantes definida: ${nextCmdCards.map(c => c.name).join(' // ')}`, `Partner commanders set: ${nextCmdCards.map(c => c.name).join(' // ')}`)
+      : tr(`Comandante definido: ${targetCard.name}`, `Commander set: ${targetCard.name}`));
+    return true;
+  }
+
+  const remCmdBtn = e.target.closest('[data-dl-remove-commander]');
+  if (remCmdBtn) {
+    const dk = remCmdBtn.dataset.deckKey || state.selectedDeck || '';
+    const cname = remCmdBtn.dataset.dlRemoveCommander || '';
+    const formatKey = state.format || 'commander';
+    const cache = getDeckCardsCacheEntry(dk);
+    const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+    const remainingCmds = cards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, formatKey, hasExplicit) && c.name.toLowerCase() !== cname.toLowerCase());
+    const nextRaw = setDeckCommandersInText(getSavedDecklistText(dk), remainingCmds.map(c => c.name));
+    state.decklistMenuCard = '';
+    commitDecklistEdit(dk, nextRaw, render, { syncCommanderCards: remainingCmds.length ? remainingCmds : null });
+    showToast(tr(`"${cname}" movido de volta para o deck principal.`, `"${cname}" moved back to the main deck.`));
+    return true;
+  }
+
+  const cardQtyBtn = e.target.closest('[data-dl-card-qty]');
+  if (cardQtyBtn) {
+    const dk = cardQtyBtn.dataset.deckKey || state.selectedDeck || '';
+    const cname = cardQtyBtn.dataset.dlCardQty || '';
+    const delta = Number(cardQtyBtn.dataset.qtyDelta) || 0;
+    const zone = cardQtyBtn.dataset.cardZone || 'main';
+    if (!dk || !cname || !delta) return true;
+
+    const formatKey = state.format || 'commander';
+    const cache = getDeckCardsCacheEntry(dk);
+    const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const targetCard = cards.find(c => String(c.name || '').toLowerCase() === cname.toLowerCase());
+    if (delta > 0 && targetCard && zone !== 'wishlist' && state.deckBuilderStrictRules !== false) {
+      const check = validateCardAddition(targetCard, cards, { targetZone: zone, deckKey: dk, formatKey, strictRules: true });
+      if (!check.ok) {
+        showToast(check.error, 'error');
+        return true;
+      }
+    }
+    const nextRaw = updateCardQtyInDecklist(getSavedDecklistText(dk), cname, zone, delta);
+    commitDecklistEdit(dk, nextRaw, render);
+    return true;
+  }
+
+  const moveZoneBtn = e.target.closest('[data-dl-move-zone][data-to-zone]');
+  if (moveZoneBtn) {
+    const dk = moveZoneBtn.dataset.deckKey || state.selectedDeck || '';
+    const fromZone = moveZoneBtn.dataset.dlMoveZone || 'main';
+    const toZone = moveZoneBtn.dataset.toZone || 'wishlist';
+    const cname = moveZoneBtn.dataset.cardName || '';
+    if (!dk || !cname) return true;
+
+    if (toZone === 'sideboard' && state.deckBuilderStrictRules !== false) {
+      const cache = getDeckCardsCacheEntry(dk);
+      const sbCount = (cache && Array.isArray(cache.cards))
+        ? cache.cards.filter(c => !c.isWishlist && c.isSideboard).reduce((a, c) => a + (Number(c.qty) || 1), 0)
+        : 0;
+      if (sbCount >= 15) {
+        showToast(tr('Sideboard já está com 15 cartas (limite máximo).', 'Sideboard already has 15 cards (maximum limit).'), 'error');
+        return true;
+      }
+    }
+    const nextRaw = moveCardZoneInDecklist(getSavedDecklistText(dk), cname, fromZone, toZone);
+    state.decklistMenuCard = '';
+    commitDecklistEdit(dk, nextRaw, render);
+    showToast(toZone === 'wishlist'
+      ? tr(`"${cname}" movida para a Wishlist!`, `"${cname}" moved to Wishlist!`)
+      : tr(`"${cname}" movida para o Sideboard!`, `"${cname}" moved to Sideboard!`));
+    return true;
+  }
+
+  const removeMainBtn = e.target.closest('[data-dl-remove-main]');
+  if (removeMainBtn) {
+    const dk = removeMainBtn.dataset.deckKey || state.selectedDeck || '';
+    const cname = removeMainBtn.dataset.dlRemoveMain || '';
+    if (!dk || !cname) return true;
+    const nextRaw = updateCardQtyInDecklist(getSavedDecklistText(dk), cname, 'main', 0, { setExact: true });
+    state.decklistMenuCard = '';
+    commitDecklistEdit(dk, nextRaw, render);
+    showToast(tr(`"${cname}" removida do deck.`, `"${cname}" removed from deck.`));
+    return true;
+  }
+
+  const autoBasicsBtn = e.target.closest('[data-dl-auto-basics]');
+  if (autoBasicsBtn) {
+    const dk = autoBasicsBtn.dataset.dlAutoBasics || state.selectedDeck || '';
+    const formatKey = state.format || 'commander';
+    const cache = getDeckCardsCacheEntry(dk);
+    const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    if (!dk || !cards.length) return true;
+    const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+    const cmds = cards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, formatKey, hasExplicit));
+    const bp = getCommanderTemplateBlueprint(cards, { thresholdOverride: state.deckBuilderThreshold, commanders: cmds, deckKey: dk, formatKey });
+    let allowedColors = [];
+    if (cmds.length) {
+      const s = new Set();
+      cmds.forEach(c => (Array.isArray(c.colorIdentity) ? c.colorIdentity : []).forEach(col => s.add(col)));
+      allowedColors = MANA_ORDER.filter(c => s.has(c));
+    } else {
+      allowedColors = getDeckColorIdentity(dk);
+    }
+    const dist = computeAutoBasicsDistribution(cards, { targetLands: bp.targetLands, allowedColors, deckKey: dk, formatKey });
+    const nextRaw = applyAutoBasicsToDecklist(getSavedDecklistText(dk), dist.counts);
+    commitDecklistEdit(dk, nextRaw, render);
+    const summary = Object.entries(dist.counts).map(([k, v]) => `${v} ${k}`).join(', ') || tr('0 básicos necessários', '0 basics needed');
+    showToast(tr(`Auto Basics aplicado (${summary}) · meta ${bp.targetLands} terrenos!`, `Auto Basics applied (${summary}) · ${bp.targetLands}-land target!`));
+    return true;
+  }
+
+  const cutTo100Btn = e.target.closest('[data-dl-cut-to-100]');
+  if (cutTo100Btn) {
+    const dk = cutTo100Btn.dataset.dlCutTo100 || state.selectedDeck || '';
+    const formatKey = state.format || 'commander';
+    const cache = getDeckCardsCacheEntry(dk);
+    const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    if (!dk || !cards.length) return true;
+    const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+    const activeMain = cards.filter(c => !c.isWishlist && !c.isSideboard && !c.isCompanion);
+    const total = activeMain.reduce((a, c) => a + (Number(c.qty) || 1), 0);
+    const excess = total - 100;
+    if (excess <= 0) return true;
+
+    // Prioritize cutting high-MV non-land, non-commander, non-core-utility cards safely into Wishlist
+    const candidates = activeMain
+      .filter(c => !isDeckCommanderCard(c, dk, formatKey, hasExplicit) && !(c.meta && c.meta.isLand) && (Number(c.qty) || 1) === 1)
+      .sort((a, b) => {
+        const coreA = (a.meta && (a.meta.roles.includes('ramp') || a.meta.roles.includes('draw') || a.meta.roles.includes('interaction'))) ? 1 : 0;
+        const coreB = (b.meta && (b.meta.roles.includes('ramp') || b.meta.roles.includes('draw') || b.meta.roles.includes('interaction'))) ? 1 : 0;
+        if (coreA !== coreB) return coreA - coreB;
+        return (Number(b.cmc) || 0) - (Number(a.cmc) || 0);
+      });
+
+    let nextRaw = getSavedDecklistText(dk);
+    const moved = [];
+    for (const c of candidates) {
+      if (moved.length >= excess) break;
+      nextRaw = moveCardZoneInDecklist(nextRaw, c.name, 'main', 'wishlist');
+      moved.push(c.name);
+    }
+    if (moved.length) {
+      commitDecklistEdit(dk, nextRaw, render);
+      showToast(tr(
+        `Cortar para 100: ${moved.length} carta(s) movida(s) para a Wishlist (${moved.slice(0, 3).join(', ')}${moved.length > 3 ? '...' : ''}).`,
+        `Cut to 100: ${moved.length} card(s) moved safely to Wishlist (${moved.slice(0, 3).join(', ')}${moved.length > 3 ? '...' : ''}).`
+      ));
     }
     return true;
   }
@@ -721,6 +1155,11 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.decklistFiltersOpen = false;
     state.decklistLegalityOpen = false;
     state.decklistFilters = createEmptyDecklistFilters();
+    state.deckBuilderOpen = false;
+    state.deckBuilderQuery = '';
+    state.deckBuilderResults = [];
+    state.deckBuilderError = '';
+    state.deckBuilderThreshold = null;
     state.decklistAssignCard = '';
     state.decklistPreviewCard = '';
     state.deckXrayError = '';
@@ -962,6 +1401,11 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.decklistFiltersOpen = false;
     state.decklistLegalityOpen = false;
     state.decklistFilters = createEmptyDecklistFilters();
+    state.deckBuilderOpen = false;
+    state.deckBuilderQuery = '';
+    state.deckBuilderResults = [];
+    state.deckBuilderError = '';
+    state.deckBuilderThreshold = null;
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
     state.decklistPreviewCard = '';
@@ -989,6 +1433,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 export function handleDecksInput(e, { render }) {
   if (e.target.id === 'deck-search') { state.deckSearch = e.target.value; render('deck-search'); return true; }
   if (e.target.id === 'dl-card-search') { state.decklistSearch = e.target.value; render('dl-card-search'); return true; }
+  if (e.target.id === 'dl-builder-search-input') { state.deckBuilderQuery = e.target.value; return true; }
   if (e.target.id === 'deck-xray-decklist-input') {
     state.deckXrayDecklistDraft = e.target.value;
     if (state.selectedDeck) saveDecklistText(state.selectedDeck, e.target.value, { silent: true });
@@ -1026,5 +1471,26 @@ export function handleDecksInput(e, { render }) {
 export function handleDecksChange(e, { render }) {
   if (e.target.id === 'deck-sort') { state.deckSort = e.target.value; render(); return true; }
   if (e.target.id === 'new-deck-borrowed' && state.newDeckDraft) { state.newDeckDraft.borrowed = e.target.checked; return true; }
+  return false;
+}
+
+export function handleDecksKeydown(e, { render }) {
+  if (e.key !== 'Enter') return false;
+  if (e.target && e.target.id === 'dl-builder-search-input') {
+    e.preventDefault();
+    const dk = state.selectedDeck || '';
+    if (dk) runDeckBuilderSearch(dk, e.target.value, render);
+    return true;
+  }
+  if (e.target && e.target.id === 'dl-wishlist-input') {
+    e.preventDefault();
+    document.getElementById('btn-dl-add-wishlist')?.click();
+    return true;
+  }
+  if (e.target && e.target.id === 'dl-sideboard-input') {
+    e.preventDefault();
+    document.getElementById('btn-dl-add-sideboard')?.click();
+    return true;
+  }
   return false;
 }

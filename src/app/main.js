@@ -29,7 +29,7 @@ import {
 } from '../components/ui/match-share-modal.view.js';
 import { renderKPIs } from '../components/features/overview/overview.view.js';
 import { handleOverviewClick } from '../components/features/overview/overview.handlers.js';
-import { handleDecksClick, handleDecksInput, handleDecksChange } from '../components/features/decks/decks.handlers.js';
+import { handleDecksClick, handleDecksInput, handleDecksChange, handleDecksKeydown } from '../components/features/decks/decks.handlers.js';
 import { handleOpponentsClick, handleOpponentsInput } from '../components/features/opponents/opponents.handlers.js';
 import { handlePerformanceClick, handlePerformanceInput, handlePerformanceChange } from '../components/features/performance/performance.handlers.js';
 import { handleHistoryClick, handleHistoryInput } from '../components/features/history/history.handlers.js';
@@ -278,6 +278,7 @@ document.addEventListener('keydown', e => {
   if (handleRecapKeydown(e)) return;
   if (handleFriendsKeydown(e)) return;
   if (handleLifeCounterKeydown(e, ctx)) return;
+  if (handleDecksKeydown(e, ctx)) return;
   handleHeaderKeydown(e, ctx);
 });
 

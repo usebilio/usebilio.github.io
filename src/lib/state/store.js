@@ -125,11 +125,18 @@ export const state = {
   selectedDeck: null,
   deckDetailTab: 'summary', // 'summary' | 'decklist' | 'analysis'
   decklistViewMode: 'visual', // 'visual' | 'text'
-  decklistGroupBy: 'type', // 'type' | 'role' | 'custom'
+  decklistGroupBy: 'template', // 'template' | 'type' | 'role' | 'custom'
   decklistSearch: '',
   decklistFiltersOpen: false,
   decklistLegalityOpen: false,
   decklistFilters: createEmptyDecklistFilters(),
+  deckBuilderOpen: false,
+  deckBuilderQuery: '',
+  deckBuilderStrictRules: true,
+  deckBuilderLoading: false,
+  deckBuilderResults: [],
+  deckBuilderError: '',
+  deckBuilderThreshold: null,
   decklistAssignCard: '',
   decklistMenuCard: '',
   decklistPreviewCard: '',

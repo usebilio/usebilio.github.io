@@ -1,9 +1,9 @@
 import { tr } from '../../services/i18n.service.js';
 import { MANA_ORDER } from '../constants/mana-identity.data.js';
 import { getDeckCommanderInfo } from '../decks/deck-style.service.js';
-import { classifyCardRoles } from './card-classifier.js';
+import { classifyCardRoles, daCountManaPips } from './card-classifier.js';
 import { getDeckCardCategories } from '../../services/decklist-storage.service.js';
-import { isDeckCompanionCard } from './deck-legality.js';
+import { isDeckCompanionCard, canCardBeCommander } from './deck-legality.js';
 
 const PRODUCED_MANA_ORDER = [...MANA_ORDER, 'C'];
 const RARITY_ALIASES = { c: 'common', u: 'uncommon', r: 'rare', m: 'mythic', s: 'special', b: 'bonus' };
@@ -34,10 +34,14 @@ function resolveDeckCommanderTargets(deckKey) {
   return targets;
 }
 
-export function isDeckCommanderCard(card, deckKey = '') {
+export function isDeckCommanderCard(card, deckKey = '', formatKey = 'commander', hasExplicitCommander = false) {
   if (!card) return false;
   if (card.isCommander) return true;
+  if (hasExplicitCommander) return false;
   if (!deckKey) return false;
+  if (!canCardBeCommander(card, formatKey, { allowBackground: true, allowSignatureSpell: formatKey === 'oathbreaker' })) {
+    return false;
+  }
   const targets = resolveDeckCommanderTargets(deckKey);
   if (!targets.length) return false;
 
@@ -52,6 +56,126 @@ export function isDeckCommanderCard(card, deckKey = '') {
     }
   }
   return false;
+}
+
+const TEMPLATE_TARGETS_BY_THRESHOLD = {
+  2: { land: 35, ramp: 10, draw: 10, interaction: 10 },
+  3: { land: 36, ramp: 11, draw: 10, interaction: 10 },
+  4: { land: 38, ramp: 12, draw: 11, interaction: 10 },
+  5: { land: 39, ramp: 13, draw: 12, interaction: 11 },
+  6: { land: 40, ramp: 14, draw: 12, interaction: 11 }
+};
+
+export function getCommanderTemplateBlueprint(cards, { thresholdOverride = null, commanders = [], deckKey = '', formatKey = 'commander' } = {}) {
+  const list = Array.isArray(cards) ? cards : [];
+  const mainOnly = list.filter(c => !c.isWishlist && !c.isSideboard);
+  const hasExplicit = mainOnly.some(c => Boolean(c.isCommander));
+  const cmds = commanders.length ? commanders : mainOnly.filter(c => isDeckCommanderCard(c, deckKey, formatKey, hasExplicit));
+  const cmdMv = cmds.length ? Math.max(...cmds.map(c => Number(c.cmc) || 0)) : 4;
+  const threshold = Number.isFinite(Number(thresholdOverride)) && Number(thresholdOverride) >= 2 && Number(thresholdOverride) <= 6
+    ? Math.round(Number(thresholdOverride))
+    : Math.max(2, Math.min(6, Math.round(cmdMv || 4)));
+
+  const base = TEMPLATE_TARGETS_BY_THRESHOLD[threshold] || TEMPLATE_TARGETS_BY_THRESHOLD[4];
+  const cmdSlots = Math.max(1, cmds.reduce((a, c) => a + (Number(c.qty) || 1), 0));
+  const themeTarget = Math.max(18, (100 - cmdSlots) - base.land - base.ramp - base.draw - base.interaction);
+
+  const counts = { land: 0, ramp: 0, draw: 0, interaction: 0, tutor: 0, theme: 0 };
+  const nonCmdMain = mainOnly.filter(c => !isDeckCommanderCard(c, deckKey, formatKey, hasExplicit) && !isDeckCompanionCard(c, deckKey));
+  for (const c of nonCmdMain) {
+    const q = Number(c.qty) || 1;
+    const m = c.meta || classifyCardRoles(c);
+    if (m.isLand) { counts.land += q; continue; }
+    if (m.roles.includes('ramp')) { counts.ramp += q; continue; }
+    if (m.roles.includes('draw')) { counts.draw += q; continue; }
+    if (m.roles.includes('interaction')) { counts.interaction += q; continue; }
+    if (m.roles.includes('tutor')) { counts.tutor += q; continue; }
+    counts.theme += q;
+  }
+
+  const slots = [
+    { key: 'land', label: tr('Terrenos', 'Lands'), count: counts.land, target: base.land, scryfallHint: 't:land' },
+    { key: 'ramp', label: tr('Ramp', 'Ramp'), count: counts.ramp, target: base.ramp, scryfallHint: 'otag:ramp' },
+    { key: 'draw', label: tr('Card Draw', 'Card Draw'), count: counts.draw, target: base.draw, scryfallHint: 'otag:draw' },
+    { key: 'interaction', label: tr('Interação', 'Interaction'), count: counts.interaction, target: base.interaction, scryfallHint: 'otag:removal' },
+    { key: 'theme', label: tr('Tema (8×8)', 'Theme (8×8)'), count: counts.theme + counts.tutor, target: themeTarget, scryfallHint: '' }
+  ];
+
+  const totalMain = cmdSlots + nonCmdMain.reduce((a, c) => a + (Number(c.qty) || 1), 0);
+  return {
+    threshold,
+    isAutoThreshold: !(Number.isFinite(Number(thresholdOverride)) && Number(thresholdOverride) >= 2 && Number(thresholdOverride) <= 6),
+    targetLands: base.land,
+    totalMain,
+    slots
+  };
+}
+
+/**
+ * Commander Template "Auto Basics": balances Basic Lands proportionally to colored mana pips
+ * across all non-land spells in the deck to reach `targetLands` total lands.
+ */
+export function computeAutoBasicsDistribution(cards, { targetLands = 37, allowedColors = [], deckKey = '', formatKey = 'commander' } = {}) {
+  const BASIC_LAND_BY_COLOR = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
+  const list = (Array.isArray(cards) ? cards : []).filter(c => !c.isWishlist && !c.isSideboard);
+  const hasExplicit = list.some(c => Boolean(c.isCommander));
+  let nonBasicLands = 0;
+  const pips = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+
+  for (const c of list) {
+    if (isDeckCompanionCard(c, deckKey)) continue;
+    const q = Number(c.qty) || 1;
+    const tl = String(c.typeLine || '').toLowerCase();
+    const isBasic = /\bbasic\b/.test(tl) && /\bland\b/.test(tl);
+    const isLand = /\bland\b/.test(tl) && !isDeckCommanderCard(c, deckKey, formatKey, hasExplicit);
+    if (isLand) {
+      if (!isBasic) nonBasicLands += q;
+      continue;
+    }
+    const cp = daCountManaPips(c.manaCost);
+    for (const col of MANA_ORDER) {
+      pips[col] += (cp[col] || 0) * q;
+    }
+  }
+
+  const basicsNeeded = Math.max(0, Math.round(targetLands) - nonBasicLands);
+  const activeColors = MANA_ORDER.filter(col => (allowedColors.length ? allowedColors.includes(col) : true) && (pips[col] > 0 || allowedColors.includes(col)));
+
+  if (!basicsNeeded) {
+    return { basicsNeeded: 0, nonBasicLands, targetLands, counts: {} };
+  }
+  if (!activeColors.length) {
+    return { basicsNeeded, nonBasicLands, targetLands, counts: { Wastes: basicsNeeded } };
+  }
+  if (activeColors.length === 1) {
+    return { basicsNeeded, nonBasicLands, targetLands, counts: { [BASIC_LAND_BY_COLOR[activeColors[0]]]: basicsNeeded } };
+  }
+
+  // Weighted proportional allocation using Hamilton's largest-remainder method
+  const weights = {};
+  let totalW = 0;
+  for (const col of activeColors) {
+    const w = Math.max(1, pips[col] || 0);
+    weights[col] = w;
+    totalW += w;
+  }
+  const exact = activeColors.map(col => {
+    const raw = (weights[col] / totalW) * basicsNeeded;
+    const floor = Math.floor(raw);
+    return { col, floor, rem: raw - floor };
+  });
+  let allocated = exact.reduce((a, x) => a + x.floor, 0);
+  exact.sort((a, b) => b.rem - a.rem);
+  for (let i = 0; allocated < basicsNeeded && i < exact.length; i++) {
+    exact[i].floor += 1;
+    allocated += 1;
+  }
+  const counts = {};
+  for (const col of MANA_ORDER) {
+    const item = exact.find(x => x.col === col);
+    if (item && item.floor > 0) counts[BASIC_LAND_BY_COLOR[col]] = item.floor;
+  }
+  return { basicsNeeded, nonBasicLands, targetLands, counts };
 }
 
 function daScryfallTypeGroupKey(card, deckKey = '') {
@@ -492,6 +616,15 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
     ['land', tr('Terrenos', 'Lands')]
   ];
 
+  const templateOrder = [
+    ['land', tr('Terrenos (Landbase)', 'Lands (Landbase)')],
+    ['ramp', tr('Ramp (Aceleração)', 'Ramp')],
+    ['draw', tr('Card Draw (Compras)', 'Card Draw')],
+    ['interaction', tr('Interação & Remoção', 'Interaction & Removal')],
+    ['tutor', tr('Tutores', 'Tutors')],
+    ['theme', tr('Tema & Sinergia (8×8)', 'Theme & Synergy (8×8)')]
+  ];
+
   const buckets = new Map();
   const pushTo = (key, label, card) => {
     if (!buckets.has(key)) buckets.set(key, { key, label, count: 0, cards: [] });
@@ -499,6 +632,23 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
     b.cards.push(card);
     b.count += Number(card.qty) || 1;
   };
+
+  if (groupBy === 'template') {
+    const tmplMap = Object.fromEntries(templateOrder);
+    for (const c of filtered) {
+      const m = c.meta || classifyCardRoles(c);
+      let k = 'theme';
+      if (m.isLand) k = 'land';
+      else if (m.roles.includes('ramp')) k = 'ramp';
+      else if (m.roles.includes('draw')) k = 'draw';
+      else if (m.roles.includes('interaction')) k = 'interaction';
+      else if (m.roles.includes('tutor')) k = 'tutor';
+      pushTo(k, tmplMap[k] || k, c);
+    }
+    const ordered = templateOrder.map(([k, lbl]) => buckets.get(k) || { key: k, label: lbl, count: 0, cards: [] });
+    ordered.forEach(g => g.cards.sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name)));
+    return ordered;
+  }
 
   if (groupBy === 'custom') {
     const { map, list } = getDeckCardCategories(deckKey);
@@ -543,8 +693,10 @@ export function groupDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = ''
   return ordered;
 }
 
-export function partitionDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', search = '', filters = null, legalityReport = null, isCmdFormat = true } = {}) {
-  const filtered = filterDeckCards(cards, { deckKey, search, filters, legalityReport });
+export function partitionDeckCardsForDisplay(cards, { groupBy = 'type', deckKey = '', formatKey = 'commander', search = '', filters = null, legalityReport = null, isCmdFormat = true } = {}) {
+  const allList = Array.isArray(cards) ? cards : [];
+  const hasExplicitCmd = allList.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+  const filtered = filterDeckCards(allList, { deckKey, search, filters, legalityReport });
   const wishlist = filtered
     .filter(c => c.isWishlist || (isCmdFormat && c.isSideboard))
     .sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
@@ -556,18 +708,18 @@ export function partitionDeckCardsForDisplay(cards, { groupBy = 'type', deckKey 
   const activeFiltered = filtered.filter(c => !c.isWishlist && !c.isSideboard);
 
   const commanders = activeFiltered
-    .filter(c => isDeckCommanderCard(c, deckKey))
+    .filter(c => isDeckCommanderCard(c, deckKey, formatKey, hasExplicitCmd))
     .sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
   const companions = activeFiltered
-    .filter(c => !isDeckCommanderCard(c, deckKey) && isDeckCompanionCard(c, deckKey))
+    .filter(c => !isDeckCommanderCard(c, deckKey, formatKey, hasExplicitCmd) && isDeckCompanionCard(c, deckKey))
     .sort((a, b) => (a.cmc - b.cmc) || a.name.localeCompare(b.name));
-  const mainOnly = activeFiltered.filter(c => !isDeckCommanderCard(c, deckKey) && !isDeckCompanionCard(c, deckKey));
+  const mainOnly = activeFiltered.filter(c => !isDeckCommanderCard(c, deckKey, formatKey, hasExplicitCmd) && !isDeckCompanionCard(c, deckKey));
   const groups = groupDeckCardsForDisplay(mainOnly, {
     groupBy,
     deckKey,
     search: '',
     filters: null,
-    excludeCommanders: true
+    excludeCommanders: false
   });
   const commanderCount = commanders.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
   const companionCount = companions.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
@@ -575,6 +727,7 @@ export function partitionDeckCardsForDisplay(cards, { groupBy = 'type', deckKey 
   const sideboardCount = sideboard.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
   const wishlistCount = wishlist.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
   return {
+    hasExplicitCmd,
     commanders,
     commanderCount,
     companions,

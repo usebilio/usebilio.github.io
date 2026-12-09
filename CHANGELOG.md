@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.11.1` (`usebilio/usebilio.github.io` · `89` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.12.0` (`usebilio/usebilio.github.io` · `90` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -33,6 +33,12 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.12.0` — Correção de Comandante/Partner (Regras Oficiais MTG), Modo Commander Template & Construtor Interno de Decks
+- **Correção definitiva de falso comandante no parser (`decklist-parser.js`):** removida a regra que marcava cartas com a palavra `"Commander"` no nome (como *Siege-Gang Commander* ou *Commander's Sphere*) como comandante e endurecidos os cabeçalhos de seção (`Commander`, `Deck`, `Sideboard`, `Wishlist`).
+- **Regras oficiais de Comandante & Partner (`deck-legality.js` + `deck-grouping.js`):** `canCardBeCommander()` valida Criaturas Lendárias, Veículos/Naves Lendárias com P/R, texto *"can be your commander"*, Planeswalkers em Brawl/Oathbreaker e Incomuns em PDH — nunca aceitando criaturas não-lendárias; `canPairAsCommanders()` valida **Partner**, **Partner with**, **Friends forever**, **Choose a Background + Background** e **Doctor's Companion + Time Lord Doctor**; sem seleção aleatória quando a lista não define comandante (exibe seletor direto dos comandantes legais encontrados na lista).
+- **Modo Commander Template (`deck-detail-builder.view.js` + `deck-grouping.js`):** novo agrupamento **`Template`** com barra de **Operational Threshold (`MV 2–6` / `Auto`)**, metas vivas de **Terrenos, Ramp, Card Draw, Interação e Tema (8×8)**, botões **`+ Buscar`** pré-filtrados no Scryfall pelas cores e formato do deck, **`Auto Basics`** (balanceia terrenos básicos pelos pips de mana das mágicas) e **`Cortar para 100`** (move excedentes para a Wishlist sem perder cartas).
+- **Editor interno completo de decks (`decks.handlers.js` + `deck-detail-cards.view.js`):** painel **`+ Adicionar cartas`** com busca ao vivo no Scryfall respeitando identidade de cor, banlist e limite de cópias do formato (toggle `Regras do formato: ON/OFF`), além de controles em cada carta (**Definir/Trocar/Remover Comandante** respeitando Partner, **`−`/`+`** para terrenos básicos e formatos de 4 cópias, **Mover para Wishlist/Sideboard** e **Remover do deck**).
 
 ### `v3.11.1` — Identidade de Cor nos Seus Decks (+ Reportar & Aba Vida)
 - **Pipas de mana nos seus próprios decks:** adicionada a renderização de `renderManaIdentityHtml` (incluindo suporte a decks explicitamente Incolores) em todos os botões de **`Seus decks`** na aba `+ Reportar` (`report.view.js`) e de **`Atalho: Meus Decks do Bilio`** no painel do assento na aba `Vida` (`life-counter.view.js`).

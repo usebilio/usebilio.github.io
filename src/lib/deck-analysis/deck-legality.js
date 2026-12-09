@@ -47,6 +47,269 @@ export function isDeckCompanionCard(card, deckKey = '') {
   return Boolean(card.isCompanion);
 }
 
+function getFrontTypeLine(card) {
+  const tl = String(card?.typeLine || '');
+  return (tl.includes('//') ? tl.split('//')[0] : tl).trim();
+}
+
+function getFrontCardName(card) {
+  const name = String(card?.name || '');
+  return (name.includes(' // ') ? name.split(' // ')[0] : name).trim();
+}
+
+/**
+ * Checks official MTG rules for whether a card can legally be a Commander in `formatKey`.
+ * - Commander / cEDH / Duel / Planechase: Legendary Creature, Legendary Vehicle/Spacecraft with P/T,
+ *   or explicit "can be your commander" text (plus Background when paired via Choose a Background).
+ * - Brawl: Legendary Creature, Legendary Planeswalker, Legendary Vehicle/Spacecraft with P/T, or "can be your commander".
+ * - Pauper Commander (PDH): any Uncommon Creature (legendary or non-legendary).
+ * - Oathbreaker: Planeswalker (or Instant/Sorcery as Signature Spell).
+ */
+export function canCardBeCommander(card, formatKey = 'commander', { allowBackground = false, allowSignatureSpell = false } = {}) {
+  if (!card) return false;
+  const frontTl = getFrontTypeLine(card).toLowerCase();
+  const oracle = String(card.oracleText || '').toLowerCase();
+
+  if (formatKey === 'pdh') {
+    const isUncommon = String(card.rarity || '').toLowerCase() === 'uncommon';
+    if (isUncommon && /\bcreature\b/.test(frontTl)) return true;
+    return false;
+  }
+
+  if (formatKey === 'oathbreaker') {
+    if (/\bplaneswalker\b/.test(frontTl)) return true;
+    if (allowSignatureSpell && /\b(?:instant|sorcery)\b/.test(frontTl)) return true;
+    return false;
+  }
+
+  // Explicit rules text overrides ("can be your commander", e.g. Estrid, Teferi, Grist, Shorikai)
+  if (/can be your commander/i.test(oracle)) return true;
+
+  const isLegendary = /\blegendary\b/.test(frontTl);
+  if (!isLegendary) return false;
+
+  if (/\bcreature\b/.test(frontTl)) return true;
+
+  // Legendary Vehicle or Spacecraft with printed Power/Toughness (2025/2026 official Commander rules)
+  const hasPT = Boolean(String(card.power || '').trim() || String(card.toughness || '').trim());
+  if (hasPT && /\b(?:vehicle|spacecraft)\b/.test(frontTl)) return true;
+
+  // Brawl allows any Legendary Planeswalker
+  if (formatKey === 'brawl' && /\bplaneswalker\b/.test(frontTl)) return true;
+
+  // Legendary Background (valid as 2nd commander with a "Choose a Background" commander)
+  if (allowBackground && /\bbackground\b/.test(frontTl)) return true;
+
+  return false;
+}
+
+function getPartnerCapabilities(card) {
+  const kws = Array.isArray(card?.keywords) ? card.keywords.map(k => String(k || '').toLowerCase()) : [];
+  const oracle = String(card?.oracleText || '');
+  const oracleLow = oracle.toLowerCase();
+  const frontTl = getFrontTypeLine(card).toLowerCase();
+
+  const partnerWithMatches = [];
+  const pwRe = /partner with ([^\n(]+)/gi;
+  let m;
+  while ((m = pwRe.exec(oracle)) !== null) {
+    const target = m[1].trim().replace(/[.,;]+$/, '').toLowerCase();
+    if (target) partnerWithMatches.push(target);
+  }
+
+  const partnerDashMatch = oracle.match(/partner\s*[—–-]\s*([^\n(]+)/i);
+  const partnerDashTag = partnerDashMatch ? partnerDashMatch[1].trim().toLowerCase() : '';
+
+  const hasFriendsForever = kws.includes('friends forever') || /\bfriends forever\b/i.test(oracle);
+  const hasChooseBackground = kws.includes('choose a background') || /\bchoose a background\b/i.test(oracle);
+  const isBackground = /\blegendary\b/.test(frontTl) && /\bbackground\b/.test(frontTl);
+  const hasDoctorsCompanion = kws.includes("doctor's companion") || /\bdoctor['’]s companion\b/i.test(oracleLow);
+  const isTimeLordDoctor = /\bcreature\b/.test(frontTl) && /\btime lord\b/.test(frontTl) && /\bdoctor\b/.test(frontTl);
+
+  // Generic "Partner" means keyword Partner WITHOUT being exclusively "Partner with X" or "Partner—X"
+  const hasGenericPartner = (
+    (kws.includes('partner') || /(?:^|\n)\s*partner\s*(?:\(|$|\n)/i.test(oracle))
+    && !partnerWithMatches.length
+    && !partnerDashTag
+  );
+
+  return {
+    hasGenericPartner,
+    partnerWithMatches,
+    partnerDashTag,
+    hasFriendsForever,
+    hasChooseBackground,
+    isBackground,
+    hasDoctorsCompanion,
+    isTimeLordDoctor
+  };
+}
+
+/**
+ * Validates whether two cards can legally occupy the Command Zone together under official MTG rules.
+ */
+export function canPairAsCommanders(cardA, cardB, formatKey = 'commander') {
+  if (!cardA || !cardB) {
+    return { ok: false, reason: tr('Falta uma das cartas da dupla.', 'Missing one of the commander cards.') };
+  }
+  if (formatKey === 'oathbreaker') {
+    const aPw = /\bplaneswalker\b/i.test(getFrontTypeLine(cardA));
+    const bPw = /\bplaneswalker\b/i.test(getFrontTypeLine(cardB));
+    const aSpell = /\b(?:instant|sorcery)\b/i.test(getFrontTypeLine(cardA));
+    const bSpell = /\b(?:instant|sorcery)\b/i.test(getFrontTypeLine(cardB));
+    if ((aPw && bSpell) || (bPw && aSpell)) return { ok: true, label: 'Oathbreaker' };
+    return { ok: false, reason: tr('Oathbreaker exige 1 Planeswalker + 1 Mágica Instantânea ou Feitiço Assinatura.', 'Oathbreaker requires 1 Planeswalker + 1 Instant or Sorcery Signature Spell.') };
+  }
+
+  const a = getPartnerCapabilities(cardA);
+  const b = getPartnerCapabilities(cardB);
+  const nameA = getFrontCardName(cardA).toLowerCase();
+  const nameB = getFrontCardName(cardB).toLowerCase();
+
+  if (a.hasGenericPartner && b.hasGenericPartner && canCardBeCommander(cardA, formatKey) && canCardBeCommander(cardB, formatKey)) {
+    return { ok: true, label: 'Partner' };
+  }
+  if (a.partnerWithMatches.includes(nameB) && b.partnerWithMatches.includes(nameA)) {
+    return { ok: true, label: 'Partner with' };
+  }
+  if (a.hasFriendsForever && b.hasFriendsForever && canCardBeCommander(cardA, formatKey) && canCardBeCommander(cardB, formatKey)) {
+    return { ok: true, label: 'Friends forever' };
+  }
+  if (a.partnerDashTag && b.partnerDashTag && a.partnerDashTag === b.partnerDashTag) {
+    return { ok: true, label: `Partner—${a.partnerDashTag}` };
+  }
+  if ((a.hasChooseBackground && b.isBackground && canCardBeCommander(cardA, formatKey))
+      || (b.hasChooseBackground && a.isBackground && canCardBeCommander(cardB, formatKey))) {
+    return { ok: true, label: 'Background' };
+  }
+  if ((a.hasDoctorsCompanion && b.isTimeLordDoctor && canCardBeCommander(cardA, formatKey) && canCardBeCommander(cardB, formatKey))
+      || (b.hasDoctorsCompanion && a.isTimeLordDoctor && canCardBeCommander(cardA, formatKey) && canCardBeCommander(cardB, formatKey))) {
+    return { ok: true, label: "Doctor's companion" };
+  }
+
+  return {
+    ok: false,
+    reason: tr(
+      `"${cardA.name}" e "${cardB.name}" não podem ser 2 comandantes juntos (nenhum possui Partner, Choose a Background ou Doctor's Companion compatível).`,
+      `"${cardA.name}" and "${cardB.name}" cannot legally pair as 2 commanders (no compatible Partner, Choose a Background, or Doctor's Companion ability).`
+    )
+  };
+}
+
+export function getMaxCopiesForCard(card, formatKey = 'commander') {
+  const isSingleton = SINGLETON_FORMATS.has(formatKey);
+  const scryFmt = SCRYFALL_LEGALITY_MAP[formatKey] || '';
+  const scryLeg = (scryFmt && card?.legalities && typeof card.legalities === 'object') ? card.legalities[scryFmt] : '';
+  if (scryLeg === 'restricted') return 1;
+  return getAllowedCopiesForCard(card, isSingleton);
+}
+
+/**
+ * Validates adding 1 copy of `card` into `targetZone` ('main' | 'commander' | 'sideboard' | 'wishlist')
+ * obeying format rules (commander eligibility, partner pairing, color identity, copy limits, banlist, sideboard cap).
+ */
+export function validateCardAddition(card, existingCards, { targetZone = 'main', deckKey = '', formatKey = 'commander', isCommanderFn = null, strictRules = true } = {}) {
+  if (!card) return { ok: false, error: tr('Carta inválida.', 'Invalid card.') };
+  const fmtDef = getFormatDef(formatKey);
+  const isCmdFormat = Boolean(fmtDef && fmtDef.cmdFormat);
+  const scryFmt = SCRYFALL_LEGALITY_MAP[formatKey] || '';
+  const list = Array.isArray(existingCards) ? existingCards : [];
+  const isCmdCheck = typeof isCommanderFn === 'function' ? isCommanderFn : (c => Boolean(c.isCommander));
+
+  // Wishlist never blocks — it's just future ideas!
+  if (targetZone === 'wishlist') return { ok: true };
+
+  // 1. Format legality / banlist check
+  if (strictRules && scryFmt && card.legalities && typeof card.legalities === 'object') {
+    const leg = card.legalities[scryFmt];
+    if (leg === 'banned' || leg === 'not_legal') {
+      return {
+        ok: false,
+        error: leg === 'banned'
+          ? tr(`"${card.name}" é banida em ${fmtDef.pt}.`, `"${card.name}" is banned in ${fmtDef.en}.`)
+          : tr(`"${card.name}" não é legal em ${fmtDef.pt}.`, `"${card.name}" is not legal in ${fmtDef.en}.`)
+      };
+    }
+  }
+
+  const activePool = list.filter(c => !c.isWishlist && !c.isSideboard);
+  const currentCommanders = activePool.filter(c => isCmdCheck(c));
+
+  // 2. Commander slot rules
+  if (targetZone === 'commander') {
+    if (!isCmdFormat) {
+      return { ok: false, error: tr(`${fmtDef.pt} não utiliza Zona de Comando.`, `${fmtDef.en} does not use a Command Zone.`) };
+    }
+    const allowBg = currentCommanders.length === 1 && getPartnerCapabilities(currentCommanders[0]).hasChooseBackground;
+    const allowSig = formatKey === 'oathbreaker' && currentCommanders.length === 1;
+    if (!canCardBeCommander(card, formatKey, { allowBackground: allowBg, allowSignatureSpell: allowSig })) {
+      return {
+        ok: false,
+        error: tr(
+          `"${card.name}" não pode ser comandante em ${fmtDef.pt} (precisa ser Criatura Lendária, Veículo/Nave Lendária com P/R ou ter "pode ser seu comandante").`,
+          `"${card.name}" cannot legally be a commander in ${fmtDef.en} (must be a Legendary Creature, Legendary Vehicle/Spacecraft with P/T, or state "can be your commander").`
+        )
+      };
+    }
+    return { ok: true };
+  }
+
+  // 3. Color identity check for Main / Sideboard in Commander formats
+  if (strictRules && COLOR_IDENTITY_FORMATS.has(formatKey)) {
+    let allowedColors = [];
+    if (currentCommanders.length) {
+      const set = new Set();
+      currentCommanders.forEach(cmd => (Array.isArray(cmd.colorIdentity) ? cmd.colorIdentity : []).forEach(c => set.add(c)));
+      allowedColors = MANA_ORDER.filter(c => set.has(c));
+    } else if (deckKey) {
+      allowedColors = getDeckColorIdentity(deckKey);
+    }
+    if (currentCommanders.length > 0 || allowedColors.length > 0) {
+      const ci = Array.isArray(card.colorIdentity) ? card.colorIdentity : [];
+      const extras = ci.filter(c => !allowedColors.includes(c));
+      if (extras.length) {
+        return {
+          ok: false,
+          error: tr(
+            `"${card.name}" viola a identidade de cor do comandante (possui {${extras.join('}{')}}).`,
+            `"${card.name}" violates commander color identity (contains {${extras.join('}{')}}).`
+          )
+        };
+      }
+    }
+  }
+
+  // 4. Sideboard 15-card cap (non-Commander constructed)
+  if (strictRules && targetZone === 'sideboard') {
+    if (isCmdFormat) {
+      return { ok: false, error: tr('Formatos de Commander não usam Sideboard — use a Wishlist.', 'Commander formats do not use a Sideboard — use Wishlist instead.') };
+    }
+    const sbCount = list.filter(c => !c.isWishlist && c.isSideboard).reduce((a, c) => a + (Number(c.qty) || 1), 0);
+    if (sbCount >= 15) {
+      return { ok: false, error: tr('Sideboard já atingiu o limite máximo de 15 cartas.', 'Sideboard has already reached the 15-card maximum.') };
+    }
+  }
+
+  // 5. Copy limits (Main + Sideboard combined)
+  if (strictRules) {
+    const low = String(card.name || '').toLowerCase();
+    const curCopies = list
+      .filter(c => !c.isWishlist && String(c.name || '').toLowerCase() === low)
+      .reduce((a, c) => a + (Number(c.qty) || 1), 0);
+    const maxCopies = getMaxCopiesForCard(card, formatKey);
+    if (curCopies + 1 > maxCopies) {
+      return {
+        ok: false,
+        error: maxCopies === 1
+          ? tr(`"${card.name}" já está no deck (máximo de 1 cópia em ${fmtDef.pt}).`, `"${card.name}" is already in the deck (max 1 copy in ${fmtDef.en}).`)
+          : tr(`"${card.name}" já atingiu o limite de ${maxCopies} cópias (Deck + Sideboard).`, `"${card.name}" already reached the ${maxCopies}-copy limit (Main + Sideboard).`)
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
 function getAllowedCopiesForCard(card, isSingleton) {
   const tl = String(card.typeLine || '').toLowerCase();
   if (/\bbasic\b/.test(tl) && /\bland\b/.test(tl)) return Infinity;
@@ -305,6 +568,57 @@ export function evaluateDeckLegality(cards, { deckKey = '', formatKey = 'command
       cards: companions.map(c => c.name)
     });
     companions.forEach(c => tagCard(c.name, 'companion_rule', tr('Companion', 'Companion'), tr('Máximo de 1 Companion por deck.', 'Max 1 Companion per deck.')));
+  }
+
+  // 1b. Commander Eligibility & Partner Pairing rules (official MTG rules!)
+  if (isCmdFormat) {
+    if (commanders.length === 0) {
+      issues.push({
+        type: 'commander_rule',
+        title: tr('Nenhum comandante definido', 'No commander selected'),
+        detail: tr('Escolha o comandante do deck clicando no menu ⋯ de uma criatura lendária ou pela barra "+ Adicionar carta".', 'Select your deck’s commander via the ⋯ menu on a legendary creature or via the "+ Add card" bar.'),
+        cards: []
+      });
+    } else {
+      const hasChooseBg = commanders.some(c => getPartnerCapabilities(c).hasChooseBackground);
+      for (const cmd of commanders) {
+        const allowBg = commanders.length === 2 && hasChooseBg;
+        const allowSig = formatKey === 'oathbreaker' && commanders.length === 2;
+        if (!canCardBeCommander(cmd, formatKey, { allowBackground: allowBg, allowSignatureSpell: allowSig })) {
+          const reason = tr(
+            `"${cmd.name}" não pode ser comandante em ${fmtDef.pt} (criaturas não-lendárias não são comandantes legais).`,
+            `"${cmd.name}" cannot legally be a commander in ${fmtDef.en} (non-legendary creatures cannot be commanders).`
+          );
+          issues.push({
+            type: 'commander_rule',
+            title: tr(`Comandante ilegal: ${cmd.name}`, `Illegal commander: ${cmd.name}`),
+            detail: reason,
+            cards: [cmd.name]
+          });
+          tagCard(cmd.name, 'commander_rule', tr('CMD ilegal', 'Illegal CMD'), reason);
+        }
+      }
+      if (commanders.length > 2) {
+        issues.push({
+          type: 'commander_rule',
+          title: tr(`Excesso de comandantes (${commanders.length})`, `Too many commanders (${commanders.length})`),
+          detail: tr('Um deck de Commander pode ter no máximo 1 comandante (ou 2 com Partner / Background / Doctor’s Companion).', 'A Commander deck may have at most 1 commander (or 2 with Partner / Background / Doctor’s Companion).'),
+          cards: commanders.map(c => c.name)
+        });
+        commanders.forEach(c => tagCard(c.name, 'commander_rule', tr('CMD extra', 'Extra CMD'), tr('Máximo de 1 comandante (ou 2 com Partner legal).', 'Max 1 commander (or 2 with a legal Partner ability).')));
+      } else if (commanders.length === 2) {
+        const pairCheck = canPairAsCommanders(commanders[0], commanders[1], formatKey);
+        if (!pairCheck.ok) {
+          issues.push({
+            type: 'commander_rule',
+            title: tr('Dupla de comandantes ilegal (sem Partner)', 'Illegal commander pair (no Partner)'),
+            detail: pairCheck.reason,
+            cards: commanders.map(c => c.name)
+          });
+          commanders.forEach(c => tagCard(c.name, 'commander_rule', tr('Sem Partner', 'No Partner'), pairCheck.reason));
+        }
+      }
+    }
   }
 
   // 2. Color Identity check (Commander / Brawl / PDH / Oathbreaker)

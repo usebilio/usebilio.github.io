@@ -5,11 +5,15 @@ import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories } f
 import {
   isDeckCommanderCard,
   partitionDeckCardsForDisplay,
-  countActiveDecklistFilters
+  countActiveDecklistFilters,
+  getCommanderTemplateBlueprint
 } from '../../../lib/deck-analysis/deck-grouping.js';
 import {
   cardHasCompanionAbility,
   isDeckCompanionCard,
+  canCardBeCommander,
+  canPairAsCommanders,
+  getMaxCopiesForCard,
   evaluateDeckLegality
 } from '../../../lib/deck-analysis/deck-legality.js';
 import { esc } from '../../../lib/utils/formatters.js';
@@ -20,6 +24,7 @@ import {
   ddRenderArtPickerModal
 } from './deck-detail-modals.view.js';
 import { ddRenderDecklistFiltersBar, ddRenderDeckLegalityBanner } from './deck-detail-filters.view.js';
+import { ddRenderDeckBuilderPanel, ddRenderTemplateBlueprintBar } from './deck-detail-builder.view.js';
 
 function crownSvg(size = 14) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><path d="M3.5 17.5L5.2 7.5L9.6 11.8L12 6.2L14.4 11.8L18.8 7.5L20.5 17.5H3.5z"/><line x1="4.5" y1="20" x2="19.5" y2="20"/></svg>`;
@@ -39,13 +44,39 @@ function getCardIssueBadgeHtml(card, legalityReport) {
   return `<span class="px-1.5 py-0.5 rounded-md badge-loss text-[10px] font-black cursor-help tip-pressable" data-tip="${esc(tip)}" data-tip-fast="1">${esc(label)}</span>`;
 }
 
-function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport = null, forceCommanderBadge = false, forceCompanionBadge = false }) {
+function getCommanderActionMeta(c, { isCmdFormat, formatKey, commanders, showCmd }) {
+  if (!isCmdFormat) return null;
+  if (showCmd) {
+    return { kind: 'remove', label: tr('Remover de Comandante', 'Remove as Commander') };
+  }
+  const allowBg = commanders.length === 1 && /choose a background/i.test(String(commanders[0]?.oracleText || ''));
+  const allowSig = formatKey === 'oathbreaker' && commanders.length === 1;
+  if (!canCardBeCommander(c, formatKey, { allowBackground: allowBg, allowSignatureSpell: allowSig })) {
+    return null;
+  }
+  if (commanders.length === 0) {
+    return { kind: 'set', mode: 'replace', label: tr('Definir como Comandante', 'Set as Commander') };
+  }
+  if (commanders.length === 1) {
+    const pair = canPairAsCommanders(commanders[0], c, formatKey);
+    if (pair.ok) {
+      return { kind: 'set', mode: 'pair', label: tr(`+ 2º Comandante (${pair.label})`, `+ 2nd Commander (${pair.label})`) };
+    }
+    return { kind: 'set', mode: 'replace', label: tr('Trocar Comandante', 'Replace Commander') };
+  }
+  return { kind: 'set', mode: 'replace', label: tr('Definir como único Comandante', 'Set as sole Commander') };
+}
+
+function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport = null, forceCommanderBadge = false, forceCompanionBadge = false, formatKey = 'commander', isCmdFormat = true, commanders = [], hasExplicitCmd = false, zoneKey = 'main' }) {
   const customCat = catMap[c.name.toLowerCase()] || '';
   const isAssigning = state.decklistAssignCard === c.name;
   const isMenuOpen = state.decklistMenuCard === c.name;
-  const showCmd = forceCommanderBadge || isDeckCommanderCard(c, deckKey);
+  const showCmd = forceCommanderBadge || isDeckCommanderCard(c, deckKey, formatKey, hasExplicitCmd);
   const showComp = !showCmd && (forceCompanionBadge || isDeckCompanionCard(c, deckKey));
-  const canBeCompanion = !showCmd && (showComp || cardHasCompanionAbility(c));
+  const canBeCompanion = !showCmd && zoneKey === 'main' && (showComp || cardHasCompanionAbility(c));
+  const cmdAction = zoneKey === 'main' ? getCommanderActionMeta(c, { isCmdFormat, formatKey, commanders, showCmd }) : null;
+  const maxCopies = getMaxCopiesForCard(c, formatKey);
+  const canAdjustQty = !showCmd && !showComp && (maxCopies > 1 || (Number(c.qty) || 1) > 1);
   const issueBadge = getCardIssueBadgeHtml(c, legalityReport);
 
   return `
@@ -64,12 +95,25 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
         </div>
         <button type="button" data-dl-card-menu="${esc(c.name)}"
           aria-label="${esc(tr(`Opções e arte de ${c.name}`, `Art & options for ${c.name}`))}"
-          data-tip="${esc(tr('Opções da carta (Trocar arte / Categorizar)', 'Card options (Change art / Categorize)'))}"
+          data-tip="${esc(tr('Editar carta (Comandante / Mover / Arte / Remover)', 'Edit card (Commander / Move / Art / Remove)'))}"
           class="absolute top-1.5 right-1.5 z-10 w-7 h-6 rounded-lg flex items-center justify-center cursor-pointer transition shadow-sm border ${isMenuOpen ? 'bg-[#F1D27A] text-[#4E3626] border-[#4E3626]' : 'bg-[#161823]/85 text-[#FCF8F0] border-[#FCF8F0]/40 hover:bg-[#53589A]'}">
           ${ddIcon('dots', 14)}
         </button>
         ${isMenuOpen ? `
-          <div data-dl-menu-box="1" class="absolute top-9 right-1.5 z-30 w-48 nb-card-sm p-1.5 space-y-1 shadow-lg">
+          <div data-dl-menu-box="1" class="absolute top-9 right-1.5 z-30 w-52 nb-card-sm p-1.5 space-y-1 shadow-lg">
+            ${cmdAction ? (cmdAction.kind === 'remove' ? `
+              <button type="button" data-dl-remove-commander="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+                class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F6DFD7] cursor-pointer">
+                ${crownSvg(12)}
+                <span>${esc(cmdAction.label)}</span>
+              </button>
+            ` : `
+              <button type="button" data-dl-set-commander="${esc(c.name)}" data-cmd-mode="${esc(cmdAction.mode)}" data-deck-key="${esc(deckKey)}"
+                class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/50 cursor-pointer">
+                ${crownSvg(12)}
+                <span>${esc(cmdAction.label)}</span>
+              </button>
+            `) : ''}
             ${canBeCompanion ? `
               <button type="button" data-dl-toggle-companion="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
                 class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
@@ -92,28 +136,56 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
               ${ddIcon('eye', 12)}
               <span>${esc(tr('Ampliar carta', 'Zoom card'))}</span>
             </button>
+            ${zoneKey === 'main' ? `
+              <div class="pt-1 mt-1 border-t border-[#DCCBAE] space-y-1">
+                ${!showCmd && !showComp ? `
+                  <button type="button" data-dl-move-zone="main" data-to-zone="${isCmdFormat ? 'wishlist' : 'sideboard'}" data-card-name="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+                    class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
+                    <span>→ ${esc(isCmdFormat ? tr('Mover para Wishlist', 'Move to Wishlist') : tr('Mover para Sideboard', 'Move to Sideboard'))}</span>
+                  </button>
+                ` : ''}
+                <button type="button" data-dl-remove-main="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+                  class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold text-[#D7653A] inline-flex items-center gap-1.5 hover:bg-[#F6DFD7] cursor-pointer">
+                  <span>× ${esc(tr('Remover do deck', 'Remove from deck'))}</span>
+                </button>
+              </div>
+            ` : ''}
           </div>
         ` : ''}
       </div>
       <div class="flex items-center justify-between gap-1 px-0.5">
         <span class="text-[11px] font-extrabold truncate" title="${esc(c.name)}${c.set ? ` (${c.set.toUpperCase()} #${c.collectorNumber})` : ''}">${esc(c.name)}</span>
-        <button type="button" data-dl-assign-card="${esc(c.name)}"
-          data-tip="${esc(tr('Categorizar esta carta', 'Assign category to this card'))}"
-          class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/60 shrink-0 cursor-pointer ${customCat ? 'badge-pop-purple' : 'bg-[#FCF8F0] text-muted hover:bg-[#F1D27A]'}">
-          ${customCat ? esc(customCat) : ddIcon('tag', 10)}
-        </button>
+        <div class="inline-flex items-center gap-1 shrink-0">
+          ${canAdjustQty ? `
+            <button type="button" data-dl-card-qty="${esc(c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+              aria-label="${esc(tr('Diminuir quantidade', 'Decrease quantity'))}"
+              class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/60 bg-[#FCF8F0] hover:bg-[#F6DFD7] inline-flex items-center justify-center cursor-pointer">−</button>
+            <span class="text-[10px] font-black tabular-nums">${c.qty}</span>
+            <button type="button" data-dl-card-qty="${esc(c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+              aria-label="${esc(tr('Aumentar quantidade', 'Increase quantity'))}"
+              class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/60 bg-[#FCF8F0] hover:bg-[#C8CF7A] inline-flex items-center justify-center cursor-pointer">+</button>
+          ` : ''}
+          <button type="button" data-dl-assign-card="${esc(c.name)}"
+            data-tip="${esc(tr('Categorizar esta carta', 'Assign category to this card'))}"
+            class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/60 shrink-0 cursor-pointer ${customCat ? 'badge-pop-purple' : 'bg-[#FCF8F0] text-muted hover:bg-[#F1D27A]'}">
+            ${customCat ? esc(customCat) : ddIcon('tag', 10)}
+          </button>
+        </div>
       </div>
       ${isAssigning ? ddRenderCardCategoryPicker(deckKey, c, customCats, customCat) : ''}
     </div>
   `;
 }
 
-function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = null, forceCommanderBadge = false, forceCompanionBadge = false }) {
+function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = null, forceCommanderBadge = false, forceCompanionBadge = false, formatKey = 'commander', isCmdFormat = true, commanders = [], hasExplicitCmd = false, zoneKey = 'main' }) {
   const customCat = catMap[c.name.toLowerCase()] || '';
   const isAssigning = state.decklistAssignCard === c.name;
-  const showCmd = forceCommanderBadge || isDeckCommanderCard(c, deckKey);
+  const showCmd = forceCommanderBadge || isDeckCommanderCard(c, deckKey, formatKey, hasExplicitCmd);
   const showComp = !showCmd && (forceCompanionBadge || isDeckCompanionCard(c, deckKey));
-  const canBeCompanion = !showCmd && (showComp || cardHasCompanionAbility(c));
+  const canBeCompanion = !showCmd && zoneKey === 'main' && (showComp || cardHasCompanionAbility(c));
+  const cmdAction = zoneKey === 'main' ? getCommanderActionMeta(c, { isCmdFormat, formatKey, commanders, showCmd }) : null;
+  const maxCopies = getMaxCopiesForCard(c, formatKey);
+  const canAdjustQty = !showCmd && !showComp && (maxCopies > 1 || (Number(c.qty) || 1) > 1);
   const issueBadge = getCardIssueBadgeHtml(c, legalityReport);
 
   return `
@@ -129,6 +201,25 @@ function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = nu
         <div class="flex items-center gap-1 shrink-0">
           ${issueBadge}
           ${c.manaCost ? `<span class="text-[10px] font-mono font-bold text-muted">${esc(c.manaCost.replace(/[{}]/g, ''))}</span>` : ''}
+          ${canAdjustQty ? `
+            <button type="button" data-dl-card-qty="${esc(c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+              class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] hover:bg-[#F6DFD7] inline-flex items-center justify-center cursor-pointer">−</button>
+            <button type="button" data-dl-card-qty="${esc(c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+              class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] hover:bg-[#C8CF7A] inline-flex items-center justify-center cursor-pointer">+</button>
+          ` : ''}
+          ${cmdAction ? (cmdAction.kind === 'remove' ? `
+            <button type="button" data-dl-remove-commander="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+              data-tip="${esc(cmdAction.label)}"
+              class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 badge-pop-yellow cursor-pointer">
+              ${crownSvg(10)}
+            </button>
+          ` : `
+            <button type="button" data-dl-set-commander="${esc(c.name)}" data-cmd-mode="${esc(cmdAction.mode)}" data-deck-key="${esc(deckKey)}"
+              data-tip="${esc(cmdAction.label)}"
+              class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] text-muted hover:bg-[#F1D27A] cursor-pointer">
+              ${crownSvg(10)}
+            </button>
+          `) : ''}
           ${canBeCompanion ? `
             <button type="button" data-dl-toggle-companion="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
               data-tip="${esc(showComp ? tr('Remover de Companion', 'Remove as Companion') : tr('Definir como Companion (101ª)', 'Set as Companion (#101)'))}"
@@ -147,6 +238,11 @@ function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = nu
             class="px-1 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] text-muted hover:bg-[#F1D27A] cursor-pointer">
             ${ddIcon('dots', 11)}
           </button>
+          ${zoneKey === 'main' ? `
+            <button type="button" data-dl-remove-main="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+              data-tip="${esc(tr('Remover carta do deck', 'Remove card from deck'))}"
+              class="px-1 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] text-[#D7653A] hover:bg-[#F6DFD7] cursor-pointer">×</button>
+          ` : ''}
         </div>
       </div>
       ${isAssigning ? ddRenderCardCategoryPicker(deckKey, c, customCats, customCat) : ''}
@@ -154,10 +250,49 @@ function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = nu
   `;
 }
 
-function renderCommandZone(commanders, commanderCount, companions, companionCount, { viewMode, deckKey, catMap, customCats, legalityReport }) {
+function renderCommandZone(commanders, commanderCount, companions, companionCount, { viewMode, deckKey, catMap, customCats, legalityReport, formatKey = 'commander', isCmdFormat = true, allMainCards = [], hasExplicitCmd = false }) {
   const hasCmd = Array.isArray(commanders) && commanders.length > 0;
   const hasComp = Array.isArray(companions) && companions.length > 0;
-  if (!hasCmd && !hasComp) return '';
+
+  if (!hasCmd && !hasComp) {
+    if (!isCmdFormat) return '';
+    const eligibleInDeck = allMainCards.filter(c => !c.isWishlist && !c.isSideboard && canCardBeCommander(c, formatKey)).slice(0, 12);
+    return `
+      <section id="dl-commander-zone" class="nb-folder">
+        <div class="nb-folder-tab" style="background:#E2A64B"></div>
+        <div class="nb-folder-body p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg bg-[#F1D27A] text-[#4E3626] border-[1.5px] border-[#4E3626] inline-flex items-center justify-center shrink-0">
+                ${crownSvg(14)}
+              </span>
+              <div>
+                <h3 class="text-sm font-black uppercase tracking-wide">${esc(tr('Zona de Comando · Escolha o Comandante', 'Command Zone · Pick Your Commander'))}</h3>
+                <p class="text-[11px] font-semibold text-muted">${esc(tr('Nenhum comandante marcado na lista. Selecione abaixo uma carta elegível do seu deck ou busque no Scryfall.', 'No commander set in this list. Pick an eligible commander from your deck below or search Scryfall.'))}</p>
+              </div>
+            </div>
+            <button type="button" data-dl-template-search="is:commander" data-deck-key="${esc(deckKey)}"
+              class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">
+              ${esc(tr('Buscar comandante no Scryfall', 'Search commander on Scryfall'))}
+            </button>
+          </div>
+          ${eligibleInDeck.length ? `
+            <div class="pt-2 border-t border-[#DCCBAE] space-y-1.5">
+              <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Comandantes legais encontrados na sua lista:', 'Legal commanders found in your deck:'))}</div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${eligibleInDeck.map(c => `
+                  <button type="button" data-dl-set-commander="${esc(c.name)}" data-cmd-mode="replace" data-deck-key="${esc(deckKey)}"
+                    class="nb-pill px-2.5 py-1 text-xs inline-flex items-center gap-1">
+                    ${crownSvg(11)}<span>${esc(c.name)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      </section>
+    `;
+  }
 
   const isPartner = commanders.length > 1;
   const heading = hasCmd && hasComp
@@ -188,17 +323,23 @@ function renderCommandZone(commanders, commanderCount, companions, companionCoun
               <p class="text-[11px] font-semibold text-muted">${esc(subtitle)}</p>
             </div>
           </div>
+          ${isCmdFormat ? `
+            <button type="button" data-dl-template-search="is:commander" data-deck-key="${esc(deckKey)}"
+              class="nb-btn px-2.5 py-1 text-[11px]">
+              ${esc(tr('Trocar / Buscar Cmd', 'Change / Find Cmd'))}
+            </button>
+          ` : ''}
         </div>
 
         ${viewMode === 'visual' ? `
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-            ${commanders.map(c => renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport, forceCommanderBadge: true })).join('')}
-            ${companions.map(c => renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport, forceCompanionBadge: true })).join('')}
+            ${commanders.map(c => renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport, forceCommanderBadge: true, formatKey, isCmdFormat, commanders, hasExplicitCmd })).join('')}
+            ${companions.map(c => renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport, forceCompanionBadge: true, formatKey, isCmdFormat, commanders, hasExplicitCmd })).join('')}
           </div>
         ` : `
           <div class="divide-y divide-[#DCCBAE] max-w-2xl">
-            ${commanders.map(c => renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport, forceCommanderBadge: true })).join('')}
-            ${companions.map(c => renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport, forceCompanionBadge: true })).join('')}
+            ${commanders.map(c => renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport, forceCommanderBadge: true, formatKey, isCmdFormat, commanders, hasExplicitCmd })).join('')}
+            ${companions.map(c => renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport, forceCompanionBadge: true, formatKey, isCmdFormat, commanders, hasExplicitCmd })).join('')}
           </div>
         `}
       </div>
@@ -238,7 +379,7 @@ function renderExtraZoneSection({ zoneKey, id, tabColor, title, subtitle, countB
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
             ${cards.map(c => `
               <div class="space-y-1">
-                ${renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport: zoneKey === 'sideboard' ? legalityReport : null })}
+                ${renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport: zoneKey === 'sideboard' ? legalityReport : null, zoneKey, formatKey: state.format || 'commander', isCmdFormat: Boolean(getActiveFormat()?.cmdFormat) })}
                 <div class="flex items-center justify-between gap-1 px-0.5">
                   ${allowPromote ? `
                     <button type="button" data-dl-promote-wishlist="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
@@ -330,28 +471,43 @@ export function ddRenderDecklistTab(deckKey) {
   ` : '';
 
   if (!hasSaved) {
-    return `<div class="space-y-4">${editorBox}</div>`;
+    const activeFmt = getActiveFormat();
+    const isCmdFormat = Boolean(activeFmt && activeFmt.cmdFormat);
+    const formatKey = state.format || 'commander';
+    return `
+      <div class="space-y-4">
+        ${ddRenderDeckBuilderPanel(deckKey, [], null, { isCmdFormat, formatKey, commanders: [] })}
+        ${editorBox}
+      </div>
+    `;
   }
 
   const activeFmt = getActiveFormat();
   const isCmdFormat = Boolean(activeFmt && activeFmt.cmdFormat);
+  const formatKey = state.format || 'commander';
+  const effectiveGroupBy = (groupBy === 'template' && !isCmdFormat) ? 'type' : groupBy;
   const isLoading = Boolean(cache && cache.loading);
   const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+  const hasExplicitCmdAll = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
   const legalityReport = cards.length
     ? evaluateDeckLegality(cards, {
         deckKey,
-        formatKey: state.format || 'commander',
-        isCommanderFn: c => isDeckCommanderCard(c, deckKey)
+        formatKey,
+        isCommanderFn: c => isDeckCommanderCard(c, deckKey, formatKey, hasExplicitCmdAll)
       })
     : null;
   const activeFilterCount = countActiveDecklistFilters(state.decklistFilters);
   const hasAnyFilter = activeFilterCount > 0 || Boolean(String(state.decklistSearch || '').trim());
   const part = cards.length
-    ? partitionDeckCardsForDisplay(cards, { groupBy, deckKey, search: state.decklistSearch, filters: state.decklistFilters, legalityReport, isCmdFormat })
-    : { commanders: [], commanderCount: 0, companions: [], companionCount: 0, groups: [], mainCount: 0, sideboard: [], sideboardCount: 0, wishlist: [], wishlistCount: 0, shownCount: 0 };
-  const { commanders, commanderCount, companions, companionCount, groups, mainCount, sideboard, sideboardCount, wishlist, wishlistCount, shownCount } = part;
+    ? partitionDeckCardsForDisplay(cards, { groupBy: effectiveGroupBy, deckKey, formatKey, search: state.decklistSearch, filters: state.decklistFilters, legalityReport, isCmdFormat })
+    : { hasExplicitCmd: false, commanders: [], commanderCount: 0, companions: [], companionCount: 0, groups: [], mainCount: 0, sideboard: [], sideboardCount: 0, wishlist: [], wishlistCount: 0, shownCount: 0 };
+  const { hasExplicitCmd, commanders, commanderCount, companions, companionCount, groups, mainCount, sideboard, sideboardCount, wishlist, wishlistCount, shownCount } = part;
   const totalLoaded = cards.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
   const hasCommandZone = commanderCount > 0 || companionCount > 0;
+  const templateBp = (isCmdFormat && effectiveGroupBy === 'template' && cards.length)
+    ? getCommanderTemplateBlueprint(cards, { thresholdOverride: state.deckBuilderThreshold, commanders, deckKey, formatKey })
+    : null;
+  const templateSlotMap = templateBp ? Object.fromEntries(templateBp.slots.map(s => [s.key, s])) : {};
 
   return `
     <div class="space-y-4">
@@ -376,9 +532,12 @@ export function ddRenderDecklistTab(deckKey) {
             <!-- Grouping mode -->
             <div class="inline-flex items-center gap-1 flex-wrap">
               <span class="text-[11px] font-extrabold text-muted mr-0.5">${esc(tr('Agrupar:', 'Group:'))}</span>
-              <button type="button" data-dl-group="type" class="nb-pill px-2.5 py-1 text-xs ${groupBy === 'type' ? 'nb-pill-active' : ''}">${esc(tr('Tipo (Scryfall)', 'Type (Scryfall)'))}</button>
-              <button type="button" data-dl-group="role" class="nb-pill px-2.5 py-1 text-xs ${groupBy === 'role' ? 'nb-pill-active' : ''}">${esc(tr('Função', 'Role'))}</button>
-              <button type="button" data-dl-group="custom" class="nb-pill px-2.5 py-1 text-xs inline-flex items-center gap-1 ${groupBy === 'custom' ? 'nb-pill-active' : ''}">
+              ${isCmdFormat ? `
+                <button type="button" data-dl-group="template" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'template' ? 'nb-pill-active' : ''}">${esc(tr('Template', 'Template'))}</button>
+              ` : ''}
+              <button type="button" data-dl-group="type" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'type' ? 'nb-pill-active' : ''}">${esc(tr('Tipo (Scryfall)', 'Type (Scryfall)'))}</button>
+              <button type="button" data-dl-group="role" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'role' ? 'nb-pill-active' : ''}">${esc(tr('Função', 'Role'))}</button>
+              <button type="button" data-dl-group="custom" class="nb-pill px-2.5 py-1 text-xs inline-flex items-center gap-1 ${effectiveGroupBy === 'custom' ? 'nb-pill-active' : ''}">
                 ${ddIcon('tag', 11)}
                 <span>${esc(tr('Minhas Categorias', 'Custom Categories'))}${customCats.length ? ` (${customCats.length})` : ''}</span>
               </button>
@@ -389,6 +548,10 @@ export function ddRenderDecklistTab(deckKey) {
             <input id="dl-card-search" type="search" value="${esc(state.decklistSearch || '')}"
               placeholder="${esc(tr('Buscar ou t:vampire mv<=2 o:draw...', 'Search or t:vampire mv<=2 o:draw...'))}"
               class="px-2.5 py-1.5 text-xs w-48 sm:w-56" />
+            <button type="button" data-dl-toggle-builder="1"
+              class="nb-btn px-2.5 py-1.5 text-xs ${state.deckBuilderOpen ? 'nb-btn-yellow' : ''}">
+              ${esc(state.deckBuilderOpen ? tr('Fechar construtor', 'Close builder') : tr('+ Adicionar cartas', '+ Add cards'))}
+            </button>
             <button type="button" id="btn-dl-toggle-filters"
               aria-expanded="${state.decklistFiltersOpen ? 'true' : 'false'}"
               data-tip="${esc(tr('Filtrar cartas por tipo, função, custo de mana, cor, legalidade ou categoria', 'Filter cards by type, role, mana value, color, legality, or category'))}"
@@ -398,7 +561,7 @@ export function ddRenderDecklistTab(deckKey) {
               ${activeFilterCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#4E3626] text-[#F1D27A] tabular-nums">${activeFilterCount}</span>` : ''}
             </button>
             <button type="button" data-deck-toggle-analyzer="${esc(deckKey)}" class="nb-btn px-2.5 py-1.5 text-xs">
-              ${esc(state.showDeckXrayAnalyzer ? tr('Fechar editor', 'Close editor') : tr('Editar lista', 'Edit list'))}
+              ${esc(state.showDeckXrayAnalyzer ? tr('Fechar texto', 'Close text') : tr('Editar texto', 'Edit text'))}
             </button>
             <button type="button" data-dl-reload="${esc(deckKey)}" ${isLoading ? 'disabled' : ''}
               data-tip="${esc(tr('Recarregar cartas e imagens do Scryfall', 'Reload cards and images from Scryfall'))}"
@@ -411,7 +574,7 @@ export function ddRenderDecklistTab(deckKey) {
         ${ddRenderDecklistFiltersBar(deckKey, cards, legalityReport)}
 
         <!-- Custom Category Creator Bar (visible in Custom mode) -->
-        ${groupBy === 'custom' ? `
+        ${effectiveGroupBy === 'custom' ? `
           <div class="pt-2.5 border-t border-[#DCCBAE] space-y-2">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-1.5 flex-wrap">
@@ -440,7 +603,11 @@ export function ddRenderDecklistTab(deckKey) {
         ` : ''}
       </div>
 
+      ${state.deckBuilderOpen ? ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmdFormat, formatKey, commanders }) : ''}
+
       ${!isLoading && !(cache && cache.error) ? ddRenderDeckLegalityBanner(legalityReport) : ''}
+
+      ${!isLoading && !(cache && cache.error) && templateBp ? ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { commanders, formatKey }) : ''}
 
       ${isLoading ? `
         <div class="nb-card p-8 text-center space-y-2">
@@ -462,10 +629,10 @@ export function ddRenderDecklistTab(deckKey) {
               ? `Showing ${shownCount} of ${totalLoaded} cards (${commanderCount} commander${commanderCount !== 1 ? 's' : ''}${companionCount > 0 ? ` + ${companionCount} companion` : ''} + ${mainCount} in deck)`
               : `Showing ${shownCount} of ${totalLoaded} cards across ${groups.length} group(s)`
           ))}</span>
-          <span>${esc(tr('Clique em qualquer carta para ampliar ou categorizar', 'Click any card to zoom or categorize'))}</span>
+          <span>${esc(tr('Use ⋯ em qualquer carta para definir comandante, mover ou editar', 'Use ⋯ on any card to set commander, move, or edit'))}</span>
         </div>
 
-        ${renderCommandZone(commanders, commanderCount, companions, companionCount, { viewMode, deckKey, catMap, customCats, legalityReport })}
+        ${renderCommandZone(commanders, commanderCount, companions, companionCount, { viewMode, deckKey, catMap, customCats, legalityReport, formatKey, isCmdFormat, allMainCards: cards, hasExplicitCmd })}
 
         ${groups.length ? `
           ${hasCommandZone ? `
@@ -480,35 +647,63 @@ export function ddRenderDecklistTab(deckKey) {
           ${viewMode === 'visual' ? `
             <!-- VISUAL SCRYFALL GALLERY -->
             <div id="dl-main-deck-cards" class="space-y-5">
-              ${groups.map(g => `
-                <section class="space-y-2.5">
-                  <div class="flex items-center gap-2 pb-1.5 border-b-2 border-[#DCCBAE]">
-                    <h3 class="text-sm font-black">${esc(g.label)}</h3>
-                    <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${g.count}</span>
-                  </div>
-                  <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                    ${g.cards.map(c => renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport })).join('')}
-                  </div>
-                </section>
-              `).join('')}
+              ${groups.map(g => {
+                const tSlot = templateSlotMap[g.key] || null;
+                return `
+                  <section class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 pb-1.5 border-b-2 border-[#DCCBAE] flex-wrap">
+                      <div class="flex items-center gap-2">
+                        <h3 class="text-sm font-black">${esc(g.label)}</h3>
+                        <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${tSlot ? `${g.count}/${tSlot.target}` : g.count}</span>
+                      </div>
+                      ${tSlot && tSlot.scryfallHint ? `
+                        <button type="button" data-dl-template-search="${esc(tSlot.scryfallHint)}" data-deck-key="${esc(deckKey)}"
+                          class="nb-btn px-2 py-0.5 text-[11px]">
+                          + ${esc(tr(`Buscar ${tSlot.label}`, `Find ${tSlot.label}`))}
+                        </button>
+                      ` : ''}
+                    </div>
+                    ${g.cards.length ? `
+                      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                        ${g.cards.map(c => renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport, formatKey, isCmdFormat, commanders, hasExplicitCmd })).join('')}
+                      </div>
+                    ` : `
+                      <div class="p-3 rounded-xl bg-[#F3ECE0] border border-dashed border-[#4E3626]/40 text-xs font-semibold text-muted">
+                        ${esc(tr('Nenhuma carta neste pacote ainda. Clique em "+ Buscar" acima para preencher.', 'No cards in this package yet. Click "+ Find" above to fill it.'))}
+                      </div>
+                    `}
+                  </section>
+                `;
+              }).join('')}
             </div>
           ` : `
             <!-- COMPACT TEXT MODE (Moxfield-style multi-column cards) -->
             <div id="dl-main-deck-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
-              ${groups.map(g => `
-                <section class="nb-folder">
-                  <div class="nb-folder-tab" style="background:#53589A"></div>
-                  <div class="nb-folder-body p-3.5 space-y-2">
-                    <div class="flex items-center justify-between gap-2 pb-1.5 border-b-2 border-[#DCCBAE]">
-                      <h3 class="text-xs font-black uppercase tracking-wide">${esc(g.label)}</h3>
-                      <span class="px-1.5 py-0.2 rounded text-[11px] badge-pop-yellow tabular-nums">${g.count}</span>
+              ${groups.map(g => {
+                const tSlot = templateSlotMap[g.key] || null;
+                return `
+                  <section class="nb-folder">
+                    <div class="nb-folder-tab" style="background:#53589A"></div>
+                    <div class="nb-folder-body p-3.5 space-y-2">
+                      <div class="flex items-center justify-between gap-2 pb-1.5 border-b-2 border-[#DCCBAE]">
+                        <h3 class="text-xs font-black uppercase tracking-wide">${esc(g.label)}</h3>
+                        <div class="inline-flex items-center gap-1.5">
+                          <span class="px-1.5 py-0.2 rounded text-[11px] badge-pop-yellow tabular-nums">${tSlot ? `${g.count}/${tSlot.target}` : g.count}</span>
+                          ${tSlot && tSlot.scryfallHint ? `
+                            <button type="button" data-dl-template-search="${esc(tSlot.scryfallHint)}" data-deck-key="${esc(deckKey)}"
+                              class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626] bg-[#FCF8F0] hover:bg-[#F1D27A] cursor-pointer">+</button>
+                          ` : ''}
+                        </div>
+                      </div>
+                      <div class="divide-y divide-[#DCCBAE]">
+                        ${g.cards.length
+                          ? g.cards.map(c => renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport, formatKey, isCmdFormat, commanders, hasExplicitCmd })).join('')
+                          : `<div class="py-2 text-[11px] font-semibold text-muted">${esc(tr('Pacote vazio — clique em + para buscar.', 'Empty package — click + to search.'))}</div>`}
+                      </div>
                     </div>
-                    <div class="divide-y divide-[#DCCBAE]">
-                      ${g.cards.map(c => renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport })).join('')}
-                    </div>
-                  </div>
-                </section>
-              `).join('')}
+                  </section>
+                `;
+              }).join('')}
             </div>
           `}
         ` : ''}

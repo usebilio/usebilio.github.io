@@ -35,6 +35,20 @@ function daExtractPrintSpec(rawTail) {
   return { name: text.trim(), set, collectorNumber };
 }
 
+const HEADER_SIDEBOARD_RE = /^(?:sideboard|reserva)(?:\s*\(\d+\))?\s*:?$/i;
+const HEADER_WISHLIST_RE = /^(?:wishlist|maybeboard|considering|futuras?\s*mudan[çc]as?)(?:\s*\(\d+\))?\s*:?$/i;
+const HEADER_COMMANDER_RE = /^(?:commanders?|comandantes?)(?:\s*\(\d+\))?(?:\s*:\s*(.*))?$/i;
+const HEADER_COMPANION_RE = /^(?:companions?|companheiros?)(?:\s*\(\d+\))?(?:\s*:\s*(.*))?$/i;
+const HEADER_MAIN_RE = /^(?:deck|mainboard|main\s*deck|lista|cartas)(?:\s*\(\d+\))?\s*:?$/i;
+
+function isAnySectionHeaderLine(line) {
+  return HEADER_SIDEBOARD_RE.test(line)
+    || HEADER_WISHLIST_RE.test(line)
+    || HEADER_COMMANDER_RE.test(line)
+    || HEADER_COMPANION_RE.test(line)
+    || HEADER_MAIN_RE.test(line);
+}
+
 export function parseDecklistText(rawText) {
   const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
   const entries = [];
@@ -44,17 +58,18 @@ export function parseDecklistText(rawText) {
     const line = rawLine.trim();
     if (!line || line.startsWith('//')) continue;
 
-    if (/^(?:sideboard|reserva)\b/i.test(line)) {
+    if (HEADER_SIDEBOARD_RE.test(line)) {
       section = 'sideboard';
       continue;
     }
-    if (/^(?:wishlist|maybeboard|considering|futuras?\s*mudan[çc]as?)\b/i.test(line)) {
+    if (HEADER_WISHLIST_RE.test(line)) {
       section = 'wishlist';
       continue;
     }
-    if (/^(?:commanders?|comandantes?)\b/i.test(line)) {
+    const cmdHeaderMatch = line.match(HEADER_COMMANDER_RE);
+    if (cmdHeaderMatch) {
       section = 'commander';
-      const inline = line.replace(/^(?:commanders?|comandantes?)\s*:?\s*/i, '').trim();
+      const inline = String(cmdHeaderMatch[1] || '').trim();
       if (inline) {
         const cleaned = inline.replace(/^\d+x?\s+/i, '').trim();
         const spec = daExtractPrintSpec(cleaned);
@@ -64,9 +79,10 @@ export function parseDecklistText(rawText) {
       }
       continue;
     }
-    if (/^(?:companions?|companheiros?)\b/i.test(line)) {
+    const compHeaderMatch = line.match(HEADER_COMPANION_RE);
+    if (compHeaderMatch) {
       section = 'companion';
-      const inline = line.replace(/^(?:companions?|companheiros?)\s*:?\s*/i, '').trim();
+      const inline = String(compHeaderMatch[1] || '').trim();
       if (inline) {
         const cleaned = inline.replace(/^\d+x?\s+/i, '').trim();
         const spec = daExtractPrintSpec(cleaned);
@@ -76,7 +92,7 @@ export function parseDecklistText(rawText) {
       }
       continue;
     }
-    if (/^(?:deck|mainboard|main\s*deck|lista|cartas)\b/i.test(line)) {
+    if (HEADER_MAIN_RE.test(line)) {
       section = 'main';
       continue;
     }
@@ -84,10 +100,11 @@ export function parseDecklistText(rawText) {
     const qtyMatch = line.match(/^(\d+)\s*x?\s+(.+)$/i);
     const qty = qtyMatch ? Math.max(1, Math.min(99, parseInt(qtyMatch[1], 10))) : 1;
     const rawName = qtyMatch ? qtyMatch[2].trim() : line;
-    const hasCmdTag = /\*CMDR\*|#commander|#comandante|\bcommander\b|\bcomandante\b/i.test(rawName);
-    const hasCompTag = /\*CMPN\*|#companion|#companheiro/i.test(rawName);
-    const hasSbTag = /\*SB\*|#sideboard|#reserva/i.test(rawName);
-    const hasWishTag = /#wishlist|#maybeboard|#considering/i.test(rawName);
+    // Only match EXPLICIT commander tags — never bare "Commander" inside card names like "Siege-Gang Commander"!
+    const hasCmdTag = /\*CMDR\*|#commander\b|#comandante\b|\[commander\]|\(commander\)/i.test(rawName);
+    const hasCompTag = /\*CMPN\*|#companion\b|#companheiro\b|\[companion\]/i.test(rawName);
+    const hasSbTag = /\*SB\*|#sideboard\b|#reserva\b|\[sideboard\]/i.test(rawName);
+    const hasWishTag = /#wishlist\b|#maybeboard\b|#considering\b|\[wishlist\]|\[maybeboard\]/i.test(rawName);
     const spec = daExtractPrintSpec(rawName);
 
     if (!spec.name || spec.name.length < 2) continue;
@@ -136,11 +153,11 @@ export function appendCardToDecklistSection(rawText, sectionHeader, rawCardLine)
   const cleanLine = String(rawCardLine || '').trim();
   if (!cleanLine) return String(rawText || '');
   const formatted = /^\d+\s*x?\s+/i.test(cleanLine) ? cleanLine : `1 ${cleanLine}`;
-  const headerRe = sectionHeader.toLowerCase() === 'wishlist'
-    ? /^(?:wishlist|maybeboard|considering|futuras?\s*mudan[çc]as?)\b/i
+    const headerRe = sectionHeader.toLowerCase() === 'wishlist'
+    ? HEADER_WISHLIST_RE
     : (sectionHeader.toLowerCase() === 'sideboard'
-      ? /^(?:sideboard|reserva)\b/i
-      : /^(?:deck|mainboard|main\s*deck|lista|cartas)\b/i);
+      ? HEADER_SIDEBOARD_RE
+      : (sectionHeader.toLowerCase() === 'commander' ? HEADER_COMMANDER_RE : HEADER_MAIN_RE));
 
   const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
   let targetIdx = -1;
@@ -155,7 +172,7 @@ export function appendCardToDecklistSection(rawText, sectionHeader, rawCardLine)
     let insertAt = targetIdx + 1;
     while (insertAt < lines.length) {
       const t = lines[insertAt].trim();
-      if (/^(?:commanders?|comandantes?|companions?|companheiros?|deck|mainboard|main\s*deck|sideboard|reserva|wishlist|maybeboard|considering|futuras?\s*mudan[çc]as?)\b/i.test(t)) {
+      if (isAnySectionHeaderLine(t)) {
         break;
       }
       insertAt++;
@@ -167,7 +184,170 @@ export function appendCardToDecklistSection(rawText, sectionHeader, rawCardLine)
   }
 
   const base = String(rawText || '').trim();
+  if (sectionHeader.toLowerCase() === 'commander') {
+    return `Commander\n${formatted}${base ? `\n\nDeck\n${base}` : ''}\n`;
+  }
   return `${base ? `${base}\n\n` : ''}${sectionHeader}\n${formatted}\n`;
+}
+
+/**
+ * Serializes parsed deck entries back into clean, canonical decklist text
+ * preserving Commander, Companion, Deck, Sideboard, Wishlist, and (SET) NUM specs.
+ */
+export function serializeDeckEntriesToText(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const fmtLine = e => {
+    const qty = Math.max(1, Math.min(99, Math.floor(Number(e.qty) || 1)));
+    const printSuffix = e.set
+      ? (e.collectorNumber ? ` (${String(e.set).toUpperCase()}) ${e.collectorNumber}` : ` (${String(e.set).toUpperCase()})`)
+      : '';
+    return `${qty} ${e.name}${printSuffix}`;
+  };
+  const commanders = list.filter(e => e.isCommander && !e.isWishlist && !e.isSideboard);
+  const companions = list.filter(e => !e.isCommander && e.isCompanion && !e.isWishlist && !e.isSideboard);
+  const main = list.filter(e => !e.isCommander && !e.isCompanion && !e.isWishlist && !e.isSideboard);
+  const sideboard = list.filter(e => !e.isWishlist && e.isSideboard);
+  const wishlist = list.filter(e => e.isWishlist);
+
+  const blocks = [];
+  if (commanders.length) blocks.push(`Commander\n${commanders.map(fmtLine).join('\n')}`);
+  if (companions.length) blocks.push(`Companion\n${companions.map(fmtLine).join('\n')}`);
+  if (main.length) blocks.push(`Deck\n${main.map(fmtLine).join('\n')}`);
+  if (sideboard.length) blocks.push(`Sideboard\n${sideboard.map(fmtLine).join('\n')}`);
+  if (wishlist.length) blocks.push(`Wishlist\n${wishlist.map(fmtLine).join('\n')}`);
+  return blocks.length ? `${blocks.join('\n\n')}\n` : '';
+}
+
+/**
+ * Sets the exact list of Commander card names (0, 1, or 2) inside raw decklist text.
+ * Moves previous commanders back to Deck and ensures new commanders live in Commander section.
+ */
+export function setDeckCommandersInText(rawText, commanderNames = []) {
+  const entries = parseDecklistText(rawText);
+  const targetLows = new Set(
+    (Array.isArray(commanderNames) ? commanderNames : [])
+      .map(n => String(n || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  // Reset all existing isCommander flags first
+  const next = entries.map(e => ({ ...e, isCommander: false }));
+  const matched = new Set();
+
+  for (const e of next) {
+    if (e.isWishlist || e.isSideboard) continue;
+    const low = e.name.toLowerCase();
+    const front = low.includes(' // ') ? low.split(' // ')[0].trim() : low;
+    if (targetLows.has(low) || targetLows.has(front)) {
+      e.isCommander = true;
+      e.isCompanion = false;
+      e.qty = 1;
+      matched.add(targetLows.has(low) ? low : front);
+    }
+  }
+
+  for (const rawName of (Array.isArray(commanderNames) ? commanderNames : [])) {
+    const clean = String(rawName || '').trim();
+    const low = clean.toLowerCase();
+    const front = low.includes(' // ') ? low.split(' // ')[0].trim() : low;
+    if (clean && !matched.has(low) && !matched.has(front)) {
+      next.unshift({ qty: 1, name: clean, set: '', collectorNumber: '', isCommander: true, isCompanion: false, isSideboard: false, isWishlist: false });
+    }
+  }
+  return serializeDeckEntriesToText(next);
+}
+
+/**
+ * Adjusts quantity (or adds/removes) for a card inside a specific zone ('main' | 'sideboard' | 'wishlist').
+ */
+export function updateCardQtyInDecklist(rawText, cardName, targetZone = 'main', qtyDeltaOrExact = 1, { setExact = false, set = '', collectorNumber = '' } = {}) {
+  const cleanName = String(cardName || '').trim();
+  const targetLow = cleanName.toLowerCase();
+  if (!targetLow) return String(rawText || '');
+  const entries = parseDecklistText(rawText);
+
+  const matchEntry = e => {
+    const zone = e.isWishlist ? 'wishlist' : (e.isSideboard ? 'sideboard' : 'main');
+    return zone === targetZone && !e.isCommander && e.name.toLowerCase() === targetLow;
+  };
+
+  const idx = entries.findIndex(matchEntry);
+  if (idx >= 0) {
+    const nextQty = setExact
+      ? Math.floor(Number(qtyDeltaOrExact) || 0)
+      : (entries[idx].qty + Math.floor(Number(qtyDeltaOrExact) || 0));
+    if (nextQty <= 0) {
+      entries.splice(idx, 1);
+    } else {
+      entries[idx].qty = Math.min(99, nextQty);
+    }
+  } else {
+    const initialQty = Math.floor(Number(qtyDeltaOrExact) || 0);
+    if (initialQty > 0) {
+      entries.push({
+        qty: Math.min(99, initialQty),
+        name: cleanName,
+        set: String(set || '').toLowerCase(),
+        collectorNumber: String(collectorNumber || ''),
+        isCommander: false,
+        isCompanion: false,
+        isSideboard: targetZone === 'sideboard',
+        isWishlist: targetZone === 'wishlist'
+      });
+    }
+  }
+  return serializeDeckEntriesToText(entries);
+}
+
+/**
+ * Moves a card cleanly from one zone ('main' | 'sideboard' | 'wishlist') to another.
+ */
+export function moveCardZoneInDecklist(rawText, cardName, fromZone, toZone) {
+  const targetLow = String(cardName || '').trim().toLowerCase();
+  if (!targetLow || fromZone === toZone) return String(rawText || '');
+  const entries = parseDecklistText(rawText);
+  const srcIdx = entries.findIndex(e => {
+    const z = e.isWishlist ? 'wishlist' : (e.isSideboard ? 'sideboard' : 'main');
+    return z === fromZone && e.name.toLowerCase() === targetLow;
+  });
+  if (srcIdx < 0) return String(rawText || '');
+  const [moved] = entries.splice(srcIdx, 1);
+  const movedEntry = {
+    ...moved,
+    isCommander: false,
+    isCompanion: false,
+    isSideboard: toZone === 'sideboard',
+    isWishlist: toZone === 'wishlist'
+  };
+  const dstIdx = entries.findIndex(e => {
+    const z = e.isWishlist ? 'wishlist' : (e.isSideboard ? 'sideboard' : 'main');
+    return z === toZone && !e.isCommander && e.name.toLowerCase() === targetLow;
+  });
+  if (dstIdx >= 0) {
+    entries[dstIdx].qty = Math.min(99, entries[dstIdx].qty + movedEntry.qty);
+  } else {
+    entries.push(movedEntry);
+  }
+  return serializeDeckEntriesToText(entries);
+}
+
+/**
+ * Replaces Basic Land quantities in Main Deck according to { Plains, Island, Swamp, Mountain, Forest, Wastes }.
+ */
+export function applyAutoBasicsToDecklist(rawText, basicCountsMap) {
+  const BASIC_NAMES = new Set(['plains', 'island', 'swamp', 'mountain', 'forest', 'wastes', 'snow-covered plains', 'snow-covered island', 'snow-covered swamp', 'snow-covered mountain', 'snow-covered forest']);
+  const entries = parseDecklistText(rawText).filter(e => {
+    const isMain = !e.isWishlist && !e.isSideboard && !e.isCommander && !e.isCompanion;
+    if (isMain && BASIC_NAMES.has(e.name.toLowerCase())) return false;
+    return true;
+  });
+  for (const [landName, count] of Object.entries(basicCountsMap || {})) {
+    const q = Math.max(0, Math.floor(Number(count) || 0));
+    if (q > 0) {
+      entries.push({ qty: q, name: landName, set: '', collectorNumber: '', isCommander: false, isCompanion: false, isSideboard: false, isWishlist: false });
+    }
+  }
+  return serializeDeckEntriesToText(entries);
 }
 
 /**
@@ -182,11 +362,11 @@ export function removeCardFromDecklistZone(rawText, targetZone, cardName) {
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
-    if (/^(?:sideboard|reserva)\b/i.test(line)) { section = 'sideboard'; out.push(rawLine); continue; }
-    if (/^(?:wishlist|maybeboard|considering|futuras?\s*mudan[çc]as?)\b/i.test(line)) { section = 'wishlist'; out.push(rawLine); continue; }
-    if (/^(?:commanders?|comandantes?)\b/i.test(line)) { section = 'commander'; out.push(rawLine); continue; }
-    if (/^(?:companions?|companheiros?)\b/i.test(line)) { section = 'companion'; out.push(rawLine); continue; }
-    if (/^(?:deck|mainboard|main\s*deck|lista|cartas)\b/i.test(line)) { section = 'main'; out.push(rawLine); continue; }
+    if (HEADER_SIDEBOARD_RE.test(line)) { section = 'sideboard'; out.push(rawLine); continue; }
+    if (HEADER_WISHLIST_RE.test(line)) { section = 'wishlist'; out.push(rawLine); continue; }
+    if (HEADER_COMMANDER_RE.test(line)) { section = 'commander'; out.push(rawLine); continue; }
+    if (HEADER_COMPANION_RE.test(line)) { section = 'companion'; out.push(rawLine); continue; }
+    if (HEADER_MAIN_RE.test(line)) { section = 'main'; out.push(rawLine); continue; }
 
     if (line && !line.startsWith('//')) {
       const hasWishTag = /#wishlist|#maybeboard|#considering/i.test(line);

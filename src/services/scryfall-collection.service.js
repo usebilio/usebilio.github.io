@@ -24,6 +24,8 @@ function daSimplifyScryfallCard(sc) {
   const manaCost = sc.mana_cost || (face0 ? (face0.mana_cost || '') : '');
   const typeLine = sc.type_line || (face0 ? (face0.type_line || '') : '');
   const backTypeLine = face1 ? (face1.type_line || '') : '';
+  const power = sc.power ?? (face0 ? face0.power : undefined);
+  const toughness = sc.toughness ?? (face0 ? face0.toughness : undefined);
   const imgs = sc.image_uris || (face0 && face0.image_uris) || null;
   return {
     name: sc.name || '',
@@ -31,6 +33,8 @@ function daSimplifyScryfallCard(sc) {
     manaCost,
     typeLine,
     backTypeLine,
+    power: power !== undefined && power !== null ? String(power) : '',
+    toughness: toughness !== undefined && toughness !== null ? String(toughness) : '',
     oracleText,
     colorIdentity: Array.isArray(sc.color_identity) ? sc.color_identity : [],
     producedMana: Array.isArray(sc.produced_mana) ? sc.produced_mana : [],
@@ -272,4 +276,68 @@ export async function loadDeckCardsForPage(deckKey, { force = false } = {}) {
     return errEntry;
   }
 }
+
+const SCRYFALL_BUILDER_FORMAT_MAP = {
+  commander: 'commander',
+  cedh: 'commander',
+  planechase: 'commander',
+  duel: 'duel',
+  pdh: 'paupercommander',
+  brawl: 'brawl',
+  oathbreaker: 'oathbreaker',
+  standard: 'standard',
+  pioneer: 'pioneer',
+  modern: 'modern',
+  legacy: 'legacy',
+  vintage: 'vintage',
+  pauper: 'pauper',
+  historic: 'historic',
+  timeless: 'timeless',
+  alchemy: 'alchemy',
+  premodern: 'premodern'
+};
+
+export function cacheScryfallSimpleCard(simple) {
+  if (simple && simple.name) daCacheScryfallCard(simple);
+}
+
+/**
+ * Searches Scryfall for the in-app Deck Builder, optionally enforcing format
+ * legality and commander color identity directly in the Scryfall query.
+ */
+export async function searchScryfallCardsForBuilder(rawQuery, { allowedColors = null, formatKey = 'commander', strictRules = true, limit = 16 } = {}) {
+  const q = String(rawQuery || '').trim();
+  if (!q) return [];
+
+  const parts = [q];
+  if (strictRules) {
+    const scryFmt = SCRYFALL_BUILDER_FORMAT_MAP[formatKey] || '';
+    if (scryFmt && !/\b(?:f|format|legal):/i.test(q)) {
+      parts.push(`f:${scryFmt}`);
+    }
+    if (Array.isArray(allowedColors) && !/\b(?:id|ci|identity)[<:=]/i.test(q)) {
+      const ciStr = allowedColors.length ? allowedColors.join('').toLowerCase() : 'c';
+      parts.push(`id<=${ciStr}`);
+    }
+  }
+  const fullQ = parts.join(' ');
+  const url = `https://api.scryfall.com/cards/search?order=edhrec&q=${encodeURIComponent(fullQ)}`;
+  const resp = await fetch(url);
+  if (resp.status === 404) return [];
+  if (!resp.ok) {
+    throw new Error(`Scryfall Search HTTP ${resp.status}`);
+  }
+  const json = await resp.json();
+  const list = Array.isArray(json.data) ? json.data : [];
+  const results = [];
+  for (const sc of list) {
+    const simple = daSimplifyScryfallCard(sc);
+    if (!simple.name) continue;
+    daCacheScryfallCard(simple);
+    results.push(simple);
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
 
