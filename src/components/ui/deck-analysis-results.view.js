@@ -1,13 +1,17 @@
+import { state } from '../../lib/state/store.js';
 import { isEn, tr } from '../../services/i18n.service.js';
-import { esc } from '../../lib/utils/formatters.js';
+import { esc, scryfallCardUrl } from '../../lib/utils/formatters.js';
 import { daUiState } from '../../lib/deck-analysis/deck-analysis-meta.js';
+import { getDeckCardsCacheEntry } from '../../services/decklist-storage.service.js';
+import { daComputeQuadrants } from '../../lib/deck-analysis/karsten-theory.js';
 import { renderDeckPowerCard } from './deck-power-card.view.js';
 
 function darIcon(name, size = 14) {
   const paths = {
     spark: '<path d="M12 3.2l2.1 6.7 6.7 2.1-6.7 2.1L12 20.8l-2.1-6.7-6.7-2.1 6.7-2.1z"/>',
     shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
-    check: '<polyline points="20 6 9 17 4 12"/>'
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    chevron: '<polyline points="6 9 12 15 18 9"/>'
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.spark}</svg>`;
 }
@@ -176,12 +180,44 @@ function darRenderLiteratureCard(a) {
             <p class="text-xs font-semibold text-muted leading-relaxed">${esc(role.guide)}</p>
           </div>
 
-          ${q ? `
+          ${q ? (() => {
+            const expandedQ = state.expandedQuadrant || '';
+            const activeRow = qRows.find(r => r.key === expandedQ) || null;
+            let activeCards = activeRow && Array.isArray(activeRow.data?.cards) ? activeRow.data.cards : [];
+            const activeCount = Number(activeRow?.data?.count) || 0;
+
+            // Live upgrade for older snapshots that clipped quadrant cards at 6
+            if (activeRow && activeCards.length < activeCount) {
+              const dk = state.selectedDeck || daUiState.selectedDeckKey || '';
+              const liveCache = dk ? getDeckCardsCacheEntry(dk) : null;
+              if (liveCache && Array.isArray(liveCache.cards) && liveCache.cards.length) {
+                const liveQ = daComputeQuadrants(
+                  liveCache.cards.filter(c => !c.isWishlist && !c.isSideboard),
+                  {
+                    combos: Array.isArray(a.bracket?.combos) ? a.bracket.combos : [],
+                    finishers: Array.isArray(a.breakdowns?.lethality?.finishers) ? a.breakdowns.lethality.finishers : [],
+                    gameChangers: Array.isArray(a.bracket?.gameChangers) ? a.bracket.gameChangers : []
+                  }
+                );
+                if (liveQ && liveQ[activeRow.key] && Array.isArray(liveQ[activeRow.key].cards)) {
+                  activeCards = liveQ[activeRow.key].cards;
+                }
+              }
+            }
+
+            const criteriaByKey = {
+              developing: tr('Critério: ramp de custo ≤ 3, permanentes (criaturas/artefatos/encantamentos) de custo ≤ 2 e compras baratas (MV ≤ 2).', 'Criteria: ramp MV ≤ 3, early permanents (creatures/artifacts/enchantments MV ≤ 2), and cheap draw (MV ≤ 2).'),
+              parity: tr('Critério: motores de Card Draw, tutores, recursão de cemitério e habilidades recorrentes ("sempre que...", "no início da manutenção...").', 'Criteria: card draw engines, tutors, graveyard recursion, and repeatable triggers ("whenever...", "at the beginning of your upkeep...").'),
+              winning: tr('Critério: finalizadores, Game Changers, combos e efeitos de fechamento (dano/perda de vida a todos, pump em massa, turnos/combates extras).', 'Criteria: finishers, Game Changers, combos, and closing effects (table-wide drain/damage, mass pump, extra turns/combats).'),
+              behind: tr('Critério: Board Wipes, interação grátis, peças de Stax, respostas rápidas (MV ≤ 2) e efeitos de proteção/fog/vínculo com a vida.', 'Criteria: board wipes, free interaction, Stax pieces, cheap answers (MV ≤ 2), and fog/phase-out/lifelink stabilization.')
+            };
+
+            return `
             <div class="lg:col-span-7 space-y-2">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <span class="text-[10px] font-black uppercase tracking-wider text-muted cursor-help tip-pressable"
-                  data-tip="${esc(tr('<strong>Teoria dos 4 Quadrantes</strong><br/>Avalia como sua decklist performa nos 4 estados possíveis de uma partida: Desenvolvimento (início), Paridade (empate), Na Frente (fechar o jogo) e Atrás (recuperação).', '<strong>Quadrant Theory</strong><br/>Evaluates how your deck performs in all 4 game states: Developing (early), Parity (stalled), Winning (closing), and Behind (catching up).'))}"
-                  data-tip-fast="1">${esc(tr('Teoria dos 4 Quadrantes (0–10)', 'Quadrant Theory (0–10)'))}</span>
+                  data-tip="${esc(tr('<strong>Teoria dos 4 Quadrantes</strong><br/>Avalia como sua decklist performa nos 4 estados possíveis de uma partida: Desenvolvimento (início), Paridade (empate), Na Frente (fechar o jogo) e Atrás (recuperação). Clique em qualquer quadrante para ver as cartas avaliadas.', '<strong>Quadrant Theory</strong><br/>Evaluates how your deck performs in all 4 game states: Developing (early), Parity (stalled), Winning (closing), and Behind (catching up). Click any quadrant to inspect its evaluated cards.'))}"
+                  data-tip-fast="1">${esc(tr('Teoria dos 4 Quadrantes (clique no quadrante)', 'Quadrant Theory (click a quadrant)'))}</span>
                 <span class="text-[11px] font-extrabold text-muted">
                   ${esc(tr('Forte:', 'Strong:'))} <strong class="text-[#4E3626]">${esc(darQuadrantLabel(q.strongestKey))}</strong> · ${esc(tr('Atenção:', 'Watch:'))} <strong class="text-[#D7653A]">${esc(darQuadrantLabel(q.weakestKey))}</strong>
                 </span>
@@ -191,22 +227,62 @@ function darRenderLiteratureCard(a) {
                   const sc = Number(row.data?.score) || 0;
                   const cnt = Number(row.data?.count) || 0;
                   const isWeak = row.key === q.weakestKey && sc < 5.8;
+                  const isOpen = expandedQ === row.key;
                   return `
-                    <div class="nb-subtle p-2.5 space-y-1 text-xs cursor-help tip-pressable"
-                      data-tip="${esc(darQuadrantTip(row.key))}" data-tip-fast="1">
+                    <button type="button" data-da-toggle-quadrant="${esc(row.key)}"
+                      aria-expanded="${isOpen ? 'true' : 'false'}"
+                      data-tip="${esc(darQuadrantTip(row.key))}" data-tip-fast="1"
+                      class="w-full text-left nb-subtle p-2.5 space-y-1 text-xs cursor-pointer transition-colors tip-pressable ${isOpen ? 'ring-2 ring-[#4E3626] bg-[#FCF8F0]' : 'hover:bg-[#FCF8F0]/80'}">
                       <div class="flex items-center justify-between gap-1">
-                        <span class="font-black text-[11px]">${esc(darQuadrantLabel(row.key))}</span>
-                        <span class="font-black font-mono tabular-nums ${isWeak ? 'text-[#D7653A]' : ''}">${sc.toFixed(1)} <span class="text-[10px] font-bold text-muted">(${cnt})</span></span>
+                        <span class="font-black text-[11px] inline-flex items-center gap-1">
+                          <span>${esc(darQuadrantLabel(row.key))}</span>
+                          <span class="transition-transform ${isOpen ? 'rotate-180' : ''}" style="opacity:0.55;">${darIcon('chevron', 11)}</span>
+                        </span>
+                        <span class="font-black font-mono tabular-nums underline decoration-2 underline-offset-2 ${isWeak ? 'text-[#D7653A]' : ''}">${sc.toFixed(1)} <span class="text-[10px] font-bold text-muted no-underline">(${cnt})</span></span>
                       </div>
                       <div class="h-1.5 rounded-full bg-[#FCF8F0] border border-[#4E3626]/70 overflow-hidden">
                         <div class="h-full rounded-full" style="width:${Math.max(8, Math.round(sc * 10))}%;background:${row.color};"></div>
                       </div>
-                    </div>
+                    </button>
                   `;
                 }).join('')}
               </div>
+              ${activeRow ? `
+                <div id="da-quadrant-breakdown" class="rounded-xl p-3 bg-[#FCF8F0] border-2 border-[#4E3626] space-y-2 text-xs shadow-[2px_2px_0_#4E3626]">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="w-2.5 h-2.5 rounded-full border border-[#4E3626] shrink-0" style="background:${activeRow.color};"></span>
+                      <span class="font-black">${esc(darQuadrantLabel(activeRow.key))}</span>
+                      <span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-pop-yellow tabular-nums">${(Number(activeRow.data?.score) || 0).toFixed(1)}/10 · ${activeCount} ${esc(tr(activeCount === 1 ? 'carta' : 'cartas', activeCount === 1 ? 'card' : 'cards'))}</span>
+                    </div>
+                    <button type="button" data-da-toggle-quadrant="${esc(activeRow.key)}"
+                      class="px-2 py-0.5 rounded text-[10px] font-black border border-[#4E3626]/60 bg-[#F3ECE0] hover:bg-[#F1D27A] cursor-pointer">
+                      ${esc(tr('Fechar ×', 'Close ×'))}
+                    </button>
+                  </div>
+                  <p class="text-[11px] font-semibold text-muted leading-snug">${esc(criteriaByKey[activeRow.key] || '')}</p>
+                  ${activeCards.length ? `
+                    <div class="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto scroll-thin pr-0.5">
+                      ${activeCards.map(name => `
+                        <a href="${esc(scryfallCardUrl(name))}" target="_blank" rel="noopener noreferrer"
+                          class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-[#F3ECE0] border border-[#4E3626]/70 hover:bg-[#F1D27A] transition-colors">
+                          ${esc(name)}
+                        </a>
+                      `).join('')}
+                    </div>
+                    ${activeCards.length < activeCount ? `
+                      <div class="text-[10px] font-semibold text-muted">
+                        ${esc(tr(`Exibindo ${activeCards.length} de ${activeCount} cartas do snapshot salvo — clique em "Atualizar" no Poder da Decklist para listar todas.`, `Showing ${activeCards.length} of ${activeCount} cards from saved snapshot — click "Refresh" on Decklist Power to list all.`))}
+                      </div>
+                    ` : ''}
+                  ` : `
+                    <p class="text-[11px] font-bold text-muted">${esc(tr('Nenhuma carta qualificada detectada para este quadrante.', 'No qualifying cards detected for this quadrant.'))}</p>
+                  `}
+                </div>
+              ` : ''}
             </div>
-          ` : ''}
+          `;
+          })() : ''}
         </div>
       </div>
     </section>

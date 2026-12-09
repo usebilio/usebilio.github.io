@@ -482,6 +482,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckBuilderResults = [];
     state.deckBuilderError = '';
     state.deckBuilderThreshold = null;
+    state.expandedQuadrant = '';
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
     state.decklistPreviewCard = '';
@@ -1160,6 +1161,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckBuilderResults = [];
     state.deckBuilderError = '';
     state.deckBuilderThreshold = null;
+    state.expandedQuadrant = '';
     state.decklistAssignCard = '';
     state.decklistPreviewCard = '';
     state.deckXrayError = '';
@@ -1175,6 +1177,15 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
   if (dpPillarBtn) {
     const key = dpPillarBtn.dataset.dpTogglePillar || '';
     state.expandedPowerPillar = (state.expandedPowerPillar === key) ? '' : key;
+    render();
+    return true;
+  }
+
+  // Clickable 4-Quadrants breakdown toggle
+  const daQuadBtn = e.target.closest('[data-da-toggle-quadrant]');
+  if (daQuadBtn) {
+    const key = daQuadBtn.dataset.daToggleQuadrant || '';
+    state.expandedQuadrant = (state.expandedQuadrant === key) ? '' : key;
     render();
     return true;
   }
@@ -1406,6 +1417,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckBuilderResults = [];
     state.deckBuilderError = '';
     state.deckBuilderThreshold = null;
+    state.expandedQuadrant = '';
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
     state.decklistPreviewCard = '';

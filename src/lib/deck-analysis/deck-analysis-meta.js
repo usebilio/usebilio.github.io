@@ -177,10 +177,10 @@ export function summarizeDeckAnalysis(analysis) {
 
   const quadrants = analysis.quadrants
     ? {
-        developing: { score: Number(analysis.quadrants.developing?.score) || 0, count: Number(analysis.quadrants.developing?.count) || 0, cards: clip(analysis.quadrants.developing?.cards, 6) },
-        parity: { score: Number(analysis.quadrants.parity?.score) || 0, count: Number(analysis.quadrants.parity?.count) || 0, cards: clip(analysis.quadrants.parity?.cards, 6) },
-        winning: { score: Number(analysis.quadrants.winning?.score) || 0, count: Number(analysis.quadrants.winning?.count) || 0, cards: clip(analysis.quadrants.winning?.cards, 6) },
-        behind: { score: Number(analysis.quadrants.behind?.score) || 0, count: Number(analysis.quadrants.behind?.count) || 0, cards: clip(analysis.quadrants.behind?.cards, 6) },
+        developing: { score: Number(analysis.quadrants.developing?.score) || 0, count: Number(analysis.quadrants.developing?.count) || 0, cards: clip(analysis.quadrants.developing?.cards, 40) },
+        parity: { score: Number(analysis.quadrants.parity?.score) || 0, count: Number(analysis.quadrants.parity?.count) || 0, cards: clip(analysis.quadrants.parity?.cards, 40) },
+        winning: { score: Number(analysis.quadrants.winning?.score) || 0, count: Number(analysis.quadrants.winning?.count) || 0, cards: clip(analysis.quadrants.winning?.cards, 40) },
+        behind: { score: Number(analysis.quadrants.behind?.score) || 0, count: Number(analysis.quadrants.behind?.count) || 0, cards: clip(analysis.quadrants.behind?.cards, 40) },
         strongestKey: String(analysis.quadrants.strongestKey || 'developing'),
         weakestKey: String(analysis.quadrants.weakestKey || 'behind')
       }

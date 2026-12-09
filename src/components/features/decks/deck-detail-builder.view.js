@@ -43,7 +43,7 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b-2 border-[#DCCBAE]">
           <div class="space-y-0.5">
             <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-sm font-black uppercase tracking-wide">${esc(tr('Modo Commander Template', 'Commander Template Mode'))}</h3>
+              <h3 class="text-sm font-black uppercase tracking-wide">${esc(tr('Bancada de Construção', 'Deck Blueprint'))}</h3>
               <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${deckCount}/100</span>
               <span class="px-2 py-0.2 rounded-md text-[10px] font-black badge-pop-purple" data-tip="${esc(tr('Operational Threshold: quantidade de mana que seu deck precisa para começar a operar o plano de jogo (padrão = MV do comandante). Ajusta automaticamente as metas de Terrenos, Ramp e Draw.', 'Operational Threshold: mana needed for your deck to execute its gameplan (defaults to commander MV). Automatically adjusts Land, Ramp, and Draw targets.'))}" data-tip-fast="1">
                 ${esc(tr(`Threshold MV ${bp.threshold}`, `Threshold MV ${bp.threshold}`))}

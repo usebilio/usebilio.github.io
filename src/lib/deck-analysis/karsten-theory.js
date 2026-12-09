@@ -102,7 +102,7 @@ export function daComputeQuadrants(classified, { combos, finishers, gameChangers
   // Quadrant Theory (Limited Resources / Patrick Chapin): Developing, Parity, Winning, Behind
   const devCards = [], parCards = [], winCards = [], behCards = [];
   let devCount = 0, parCount = 0, winCount = 0, behCount = 0;
-  const pushCap = (arr, name) => { if (name && !arr.includes(name) && arr.length < 8) arr.push(name); };
+  const pushCap = (arr, name) => { if (name && !arr.includes(name) && arr.length < 60) arr.push(name); };
 
   for (const c of classified) {
     if (c.meta.isLand || c.isCommander) continue;

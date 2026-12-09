@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.12.0` (`usebilio/usebilio.github.io` · `90` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.12.2` (`usebilio/usebilio.github.io` · `90` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -13,9 +13,9 @@
 
 ## Registro de Sessões
 
-### 2026-12-08 — Fechamento do Dia (`v3.5.2` → `v3.11.0`)
-- **Publicação atômica no GitHub Pages:** `v3.11.0` publicada ao vivo em `usebilio/usebilio.github.io` (`108` arquivos limpos, `89` módulos JS, `0` erros).
-- **Decisões de produto consolidadas:** todos os antigos recursos PRO foram liberados gratuitamente para 100% dos jogadores (apenas Inbox/Métricas Admin permanecem restritos ao Admin); topo reduzido de 15 para 10 botões; Analisador de Decklist passou a viver exclusivamente dentro de cada deck.
+### 2026-12-08 / 2026-12-09 — Fechamento do Dia (`v3.5.2` → `v3.12.2`)
+- **Publicação atômica no GitHub Pages:** `v3.12.2` publicada ao vivo em `usebilio/usebilio.github.io` (`109` arquivos limpos, `90` módulos JS, `0` erros em `scripts/validate-arch.py`).
+- **Decisões de produto consolidadas:** todos os antigos recursos PRO foram liberados gratuitamente para 100% dos jogadores (apenas Inbox/Métricas Admin permanecem restritos ao Admin); topo reduzido de 15 para 10 botões; Analisador de Decklist passou a viver exclusivamente dentro de cada deck; nomenclatura própria do Bilio **`Bancada de Construção`** (`Bancada` / EN: `Deck Blueprint`).
 - **Entregas do dia:**
   - `v3.5.2`: auditoria geral, hardening de imports ES Modules, criação do ponto de restauração `.rar` e skill persistente `bilio-project` + regra `"Chega por hoje"`.
   - `v3.6.0` → `v3.6.1`: PRO liberado para todos, Performance unificada (`Sua Performance` + `Sala de Treinamento`), Modo Noturno em `Temas`, Central `Conta` unificando Perfil/Google, Som, Amigos e Feedback.
@@ -27,12 +27,20 @@
   - `v3.8.3`: abertura de decks e trocas de tela sempre no cabeçalho (`resetWindowOnContextChange: true` em `scroll-guard.js`), mantendo a trava de scroll em ações dentro da mesma página.
   - `v3.9.0`: **Companion (carta #101)** na Zona de Comando (parser + menu `⋯`) e **Verificador Automático de Legalidade** (contagem 100+1, identidade de cor, duplicatas não-básicas, banlist Scryfall e regras dos 10 Companions incluindo Kaheera) + filtro rápido `Ver só cartas ilegais`.
   - `v3.10.0`: **Wishlist · Futuras Mudanças** para decks de Commander (fora das 100 cartas, com adição rápida e botão `→ Deck`), **Sideboard (até 15 cartas)** para formatos não-Commander (`60 + 15 Sideboard`, limite de 4 cópias combinado Main + Sideboard e suporte a cartas `restricted` em Vintage e Limitado 40+).
-  - `v3.11.0`: lista completa A–Z de todos os decks de amigos (sem corte em 10/12), seleção de deck/comandante do amigo direto na aba `Vida`, vínculo automático `Vida ↔ + Reportar` (`resolveFriendByUidOrName`) e atalho **`Mandar partida`** em `Conta → Amigos` + box de convite colado aos Oponentes.
-- **Pendências / próximos passos:** testar todas as novidades no celular em `https://usebilio.github.io` e revogar o token temporário do GitHub nas configurações da conta.
+  - `v3.11.0` → `v3.11.1`: lista completa A–Z de todos os decks de amigos (sem corte em 10/12), seleção de deck/comandante do amigo direto na aba `Vida`, vínculo automático `Vida ↔ + Reportar` (`resolveFriendByUidOrName`), atalho **`Mandar partida`** em `Conta → Amigos` + box de convite colado aos Oponentes, e pipas de identidade de cor nos seus próprios decks em `+ Reportar` e `Vida`.
+  - `v3.12.0` → `v3.12.2`: correção do parser de comandante (eliminando falsos positivos como *Siege-Gang Commander*), regras oficiais de Comandante & Partner/Background/Doctor's Companion, **Bancada de Construção** com Operational Threshold (`Auto` / `MV 2–6`), **`Auto Basics`**, **`Cortar para 100`**, **Construtor Interno de Decks** com busca Scryfall respeitando regras do formato e controles por carta, além da **Teoria dos 4 Quadrantes clicável** listando todas as cartas avaliadas de cada quadrante.
+- **Pendências / próximos passos:** testar a Bancada de Construção e os 4 Quadrantes clicáveis em `https://usebilio.github.io` e revogar o token temporário do GitHub quando encerrar os deploys assistidos.
 
 ---
 
 ## Histórico de Versões
+
+### `v3.12.2` — Cartas Clicáveis na Teoria dos 4 Quadrantes
+- **Quadrantes expansíveis (`deck-analysis-results.view.js` + `decks.handlers.js`):** clicar em qualquer um dos 4 quadrantes (*Desenvolvimento*, *Paridade*, *Na Frente* ou *Atrás*) abre um painel dedicado logo abaixo listando o critério usado e todas as cartas avaliadas daquele quadrante como links clicáveis para o Scryfall — no mesmo estilo dos 4 pilares de Poder da Decklist.
+- **Lista completa de cartas por quadrante (`karsten-theory.js` + `deck-analysis-meta.js`):** limite de captura ampliado de `8`/`6` para `60`/`40` cartas por quadrante, com recálculo instantâneo a partir do cache em memória para análises salvas antes desta versão.
+
+### `v3.12.1` — Identidade Própria: "Bancada de Construção"
+- Renomeado o painel **`Modo Commander Template`** para **`Bancada de Construção`** (EN: `Deck Blueprint`) em `deck-detail-builder.view.js` e o botão de agrupamento **`Template`** para **`Bancada`** (EN: `Blueprint`) em `deck-detail-cards.view.js`, alinhando a nomenclatura à identidade editorial do Bilio (*Garagem de Decks* & *Sala de Treinamento*).
 
 ### `v3.12.0` — Correção de Comandante/Partner (Regras Oficiais MTG), Modo Commander Template & Construtor Interno de Decks
 - **Correção definitiva de falso comandante no parser (`decklist-parser.js`):** removida a regra que marcava cartas com a palavra `"Commander"` no nome (como *Siege-Gang Commander* ou *Commander's Sphere*) como comandante e endurecidos os cabeçalhos de seção (`Commander`, `Deck`, `Sideboard`, `Wishlist`).

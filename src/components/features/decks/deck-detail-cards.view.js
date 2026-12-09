@@ -533,7 +533,7 @@ export function ddRenderDecklistTab(deckKey) {
             <div class="inline-flex items-center gap-1 flex-wrap">
               <span class="text-[11px] font-extrabold text-muted mr-0.5">${esc(tr('Agrupar:', 'Group:'))}</span>
               ${isCmdFormat ? `
-                <button type="button" data-dl-group="template" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'template' ? 'nb-pill-active' : ''}">${esc(tr('Template', 'Template'))}</button>
+                <button type="button" data-dl-group="template" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'template' ? 'nb-pill-active' : ''}">${esc(tr('Bancada', 'Blueprint'))}</button>
               ` : ''}
               <button type="button" data-dl-group="type" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'type' ? 'nb-pill-active' : ''}">${esc(tr('Tipo (Scryfall)', 'Type (Scryfall)'))}</button>
               <button type="button" data-dl-group="role" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'role' ? 'nb-pill-active' : ''}">${esc(tr('Função', 'Role'))}</button>

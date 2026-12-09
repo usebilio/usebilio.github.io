@@ -153,6 +153,7 @@ export const state = {
   deckXrayAnalyzing: false,
   deckXrayError: '',
   expandedPowerPillar: '', // '' | 'lethality' | 'speed' | 'consistency' | 'interaction'
+  expandedQuadrant: '', // '' | 'developing' | 'parity' | 'winning' | 'behind'
   cmdDraft: null,
   showNewDeckForm: false,
   newDeckDraft: null,
@@ -213,6 +214,7 @@ export function resetProfileFilters() {
   state.deckXrayAnalyzing = false;
   state.deckXrayError = '';
   state.expandedPowerPillar = '';
+  state.expandedQuadrant = '';
   state.cmdDraft = null;
   state.showNewDeckForm = false;
   state.newDeckDraft = null;
