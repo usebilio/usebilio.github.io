@@ -11,28 +11,64 @@ import { showToast } from './toast.js';
 
 function positionHeaderDropdown(dropEl, anchorBtn) {
   if (!dropEl || !anchorBtn || dropEl.classList.contains('hidden')) return;
-  const parent = dropEl.offsetParent || dropEl.parentElement;
-  if (!parent) return;
-  dropEl.style.left = '';
-  dropEl.style.right = '';
-  const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+  const vw = document.documentElement.clientWidth || window.innerWidth || 360;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 640;
   const pad = 12;
   const aRect = anchorBtn.getBoundingClientRect();
-  const pRect = parent.getBoundingClientRect();
-  const w = Math.min(dropEl.offsetWidth || 256, Math.max(160, vw - pad * 2));
+  const desiredW = dropEl.id === 'lang-dropdown' ? 196 : 296;
+  const maxAvailW = Math.max(160, vw - pad * 2);
+  const w = Math.min(desiredW, maxAvailW);
   const preferRight = (aRect.left + aRect.width / 2) > (vw / 2);
-  let targetLeft = preferRight ? (aRect.right - w) : aRect.left;
+  let left = preferRight ? (aRect.right - w) : aRect.left;
   const maxLeft = Math.max(pad, vw - w - pad);
-  if (targetLeft < pad) targetLeft = pad;
-  if (targetLeft > maxLeft) targetLeft = maxLeft;
-  dropEl.style.left = `${Math.round(targetLeft - pRect.left)}px`;
+  if (left < pad) left = pad;
+  if (left > maxLeft) left = maxLeft;
+
+  const spaceBelow = vh - aRect.bottom - 16;
+  const spaceAbove = aRect.top - 16;
+  const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+  const maxH = Math.max(150, Math.min(Math.round(vh * 0.72), Math.round(openAbove ? spaceAbove : spaceBelow)));
+
+  dropEl.style.position = 'fixed';
+  dropEl.style.zIndex = '95';
+  dropEl.style.width = `${Math.round(w)}px`;
+  dropEl.style.maxWidth = `${Math.round(maxAvailW)}px`;
+  dropEl.style.left = `${Math.round(left)}px`;
   dropEl.style.right = 'auto';
+  dropEl.style.marginTop = '0px';
+  dropEl.style.maxHeight = `${maxH}px`;
+  if (openAbove) {
+    dropEl.style.top = 'auto';
+    const clampedBottom = Math.max(pad, Math.min(vh - 160, Math.round(vh - aRect.top + 8)));
+    dropEl.style.bottom = `${clampedBottom}px`;
+  } else {
+    const clampedTop = Math.max(pad, Math.min(vh - 160, Math.round(aRect.bottom + 8)));
+    dropEl.style.top = `${clampedTop}px`;
+    dropEl.style.bottom = 'auto';
+  }
+}
+
+export function clampFloatingPopovers() {
+  const vw = document.documentElement.clientWidth || window.innerWidth || 360;
+  const pad = 12;
+  const maxW = Math.max(160, vw - pad * 2);
+  document.querySelectorAll('[data-deck-folder-card-popover], [data-dl-menu-box], #f-player-menu:not(.hidden)').forEach(el => {
+    el.style.transform = '';
+    el.style.maxWidth = `${Math.round(maxW)}px`;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    let dx = 0;
+    if (rect.right > vw - pad) dx -= (rect.right - (vw - pad));
+    if (rect.left + dx < pad) dx += (pad - (rect.left + dx));
+    if (dx !== 0) el.style.transform = `translateX(${Math.round(dx)}px)`;
+  });
 }
 
 export function repositionOpenHeaderDropdowns() {
   if (state.formatMenuOpen) positionHeaderDropdown(document.getElementById('format-dropdown'), document.getElementById('btn-format-menu'));
   if (state.themeMenuOpen) positionHeaderDropdown(document.getElementById('theme-dropdown'), document.getElementById('btn-theme-menu'));
   if (state.langMenuOpen) positionHeaderDropdown(document.getElementById('lang-dropdown'), document.getElementById('btn-lang-menu'));
+  clampFloatingPopovers();
 }
 
 export function syncHeaderAndI18n() {
@@ -256,6 +292,7 @@ export function syncHeaderAndI18n() {
     el.classList.toggle('hidden', el.dataset.langCheck !== state.lang);
   });
 
+  repositionOpenHeaderDropdowns();
   requestAnimationFrame(repositionOpenHeaderDropdowns);
 }
 

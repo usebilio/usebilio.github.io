@@ -15,15 +15,15 @@
   <link rel="icon" type="image/svg+xml" href="./logo.svg" />
   <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png" />
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
-  <link rel="stylesheet" href="./src/styles/tokens.css?v=3.18.0" />
-  <link rel="stylesheet" href="./src/styles/components.css?v=3.18.0" />
+  <link rel="stylesheet" href="./src/styles/tokens.css?v=3.19.0" />
+  <link rel="stylesheet" href="./src/styles/components.css?v=3.19.0" />
 </head>
 <body class="antialiased min-h-screen overflow-x-hidden">
   <!-- Floating Neo-Brutalist Tooltip -->
   <div id="tooltip" class="hidden px-3 py-2 text-xs max-w-xs leading-relaxed"></div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 nb-card-sm px-4 py-2.5 text-xs font-extrabold flex items-center gap-2"></div>
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-[calc(100vw-24px)] nb-card-sm px-4 py-2.5 text-xs font-extrabold flex items-center gap-2"></div>
 
   <!-- Local Data Hub & Backup Modal -->
   <div id="data-hub-modal" class="hidden"></div>
@@ -84,7 +84,7 @@
                   <span id="format-label">MTG COMMANDER</span>
                   <svg id="format-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" class="transition-transform" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
-                <div id="format-dropdown" role="menu" class="hidden absolute left-0 mt-2 w-72 max-w-[calc(100vw-24px)] max-h-[70vh] overflow-y-auto scroll-thin nb-card-sm p-2 z-50 space-y-2"></div>
+                <div id="format-dropdown" role="menu" class="hidden fixed w-72 max-w-[calc(100vw-24px)] max-h-[70vh] overflow-y-auto scroll-thin nb-card-sm p-2 z-[95] space-y-2"></div>
               </div>
               <div id="player-name-wrap" class="inline-flex items-center"></div>
               <span id="header-scope" class="text-xs font-semibold text-muted">
@@ -140,7 +140,7 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
-            <div id="theme-dropdown" role="menu" class="hidden absolute left-0 sm:left-auto sm:right-0 mt-2 w-72 max-w-[calc(100vw-24px)] max-h-[70vh] overflow-y-auto scroll-thin nb-card-sm p-2 z-50 space-y-1"></div>
+            <div id="theme-dropdown" role="menu" class="hidden fixed w-72 max-w-[calc(100vw-24px)] max-h-[70vh] overflow-y-auto scroll-thin nb-card-sm p-2 z-[95] space-y-1"></div>
           </div>
           <div id="lang-menu-wrap" class="relative">
             <button id="btn-lang-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Idioma / Language"
@@ -149,7 +149,7 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
-            <div id="lang-dropdown" role="menu" class="hidden absolute left-0 sm:left-auto sm:right-0 mt-2 w-44 max-w-[calc(100vw-24px)] nb-card-sm p-1.5 z-50 space-y-1">
+            <div id="lang-dropdown" role="menu" class="hidden fixed w-48 max-w-[calc(100vw-24px)] nb-card-sm p-1.5 z-[95] space-y-1">
               <button type="button" role="menuitem" data-set-lang="pt" class="w-full px-2.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center justify-between hover:bg-[#F3ECE0] cursor-pointer">
                 <span class="inline-flex items-center gap-2"><span class="px-1.5 py-0.2 rounded badge-neutral font-mono">PT</span><span>Português (BR)</span></span>
                 <span data-lang-check="pt" class="font-black">✓</span>
@@ -207,7 +207,7 @@
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
               <div id="f-player-menu" role="listbox" aria-multiselectable="true"
-                class="hidden absolute left-0 right-0 mt-1.5 min-w-[230px] max-h-72 overflow-y-auto scroll-thin nb-card-sm p-2 z-50 space-y-1.5 shadow-lg">
+                class="hidden absolute left-0 right-0 mt-1.5 w-full max-w-[calc(100vw-24px)] max-h-72 overflow-y-auto scroll-thin nb-card-sm p-2 z-50 space-y-1.5 shadow-lg">
               </div>
             </div>
             <div>
@@ -242,7 +242,7 @@
     <div id="demo-banner" class="hidden"></div>
 
     <!-- KPI Folder Cards Strip -->
-    <section id="kpi-strip" class="grid grid-cols-2 lg:grid-cols-5 gap-3.5"></section>
+    <section id="kpi-strip"></section>
 
     <!-- Main View Container -->
     <main id="view-root" class="space-y-5"></main>
@@ -273,6 +273,6 @@
   </div>
   </div>
 
-  <script type="module" src="./src/app/main.js?v=3.18.0"></script>
+  <script type="module" src="./src/app/main.js?v=3.19.0"></script>
 </body>
 </html>

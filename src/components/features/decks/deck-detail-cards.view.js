@@ -100,7 +100,7 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
           ${ddIcon('dots', 14)}
         </button>
         ${isMenuOpen ? `
-          <div data-dl-menu-box="1" class="absolute top-9 right-1.5 z-30 w-52 nb-card-sm p-1.5 space-y-1 shadow-lg">
+          <div data-dl-menu-box="1" class="absolute top-9 right-1.5 z-30 w-52 max-w-[calc(100vw-32px)] nb-card-sm p-1.5 space-y-1 shadow-lg">
             ${cmdAction ? (cmdAction.kind === 'remove' ? `
               <button type="button" data-dl-remove-commander="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
                 class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F6DFD7] cursor-pointer">

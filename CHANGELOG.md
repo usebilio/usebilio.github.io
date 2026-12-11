@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.18.0` (`usebilio/usebilio.github.io` · `97` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.19.0` (`usebilio/usebilio.github.io` · `97` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -35,6 +35,15 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.19.0` — Contenção Mobile de Menus Flutuantes & Tags nas Caixas (`320px–500px`)
+- **Menus Flutuantes Sempre Legíveis no Viewport (`index.html`, `src/components/ui/header.view.js`, `src/app/main.js`, `src/styles/components.css`):**
+  - Corrigida a regra CSS mobile que esmagava dropdowns `.nb-card-sm` dentro de wrappers estreitos (~52px) excluindo `[role="menu"]`, `[role="listbox"]`, `[data-deck-folder-card-popover]`, `[data-dl-menu-box]` e `#toast`.
+  - `#theme-dropdown`, `#format-dropdown` e `#lang-dropdown` migrados para `position: fixed` (`z-index: 95`) com largura calculada (`min(296px, vw - 24px)`), margem mínima de `12px` dos dois lados e reposicionamento em `scroll` e `resize`.
+  - Adicionado `clampFloatingPopovers()` para manter `#f-player-menu`, `[data-deck-folder-card-popover]` e `[data-dl-menu-box]` 100% dentro da tela em qualquer largura.
+- **Cards KPI, Badges e Grids Contidos em Celulares Estreitos (`src/components/features/overview/overview.view.js`, `src/components/ui/deck-folder-card.view.js`, `src/styles/components.css`):**
+  - `#kpi-strip` responsivo via CSS puro: **1 coluna** em celulares estreitos (`< 480px`), **2 colunas** (`480–1023px`, 5º card ocupando 2 colunas) e **5 colunas** no desktop (`>= 1024px`).
+  - `flex-wrap`, `overflow-hidden` e `max-width: 100%` aplicados em todas as linhas internas de KPIs, cards de deck, Desempenho por Mesa e Ritmo das Mesas, garantindo `0` tags saindo das caixas e `0` overflow horizontal (validado em `320px`, `375px` e `500px`).
 
 ### `v3.18.0` — Estética Oficial Blueprint v2 (Laguna & Midnight), Responsividade Mobile Estreito & QR Code Pixel-Perfect
 - **Nova Identidade Visual Blueprint v2 — Cores Sun-Washed Laguna & Midnight (`index.html`, `src/styles/tokens.css`, `src/styles/components.css`):**

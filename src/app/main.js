@@ -145,7 +145,10 @@ function render(preserveFocusId = null) {
   renderDeckCardBrowserModal();
 
   normalizeNativeTitles(document);
-  requestAnimationFrame(initTableScrollbars);
+  requestAnimationFrame(() => {
+    initTableScrollbars();
+    repositionOpenHeaderDropdowns();
+  });
   syncHistoryNav();
 
   if (preserveFocusId) {
@@ -310,6 +313,12 @@ window.addEventListener('resize', () => {
     initTableScrollbars();
     repositionOpenHeaderDropdowns();
   });
+}, { passive: true });
+
+window.addEventListener('scroll', () => {
+  if (state.formatMenuOpen || state.themeMenuOpen || state.langMenuOpen) {
+    requestAnimationFrame(repositionOpenHeaderDropdowns);
+  }
 }, { passive: true });
 
 rebuildMatches();

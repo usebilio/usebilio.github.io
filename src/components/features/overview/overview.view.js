@@ -54,36 +54,36 @@ export function renderKPIs(filtered) {
   const strip = document.getElementById('kpi-strip');
   if (!strip) return;
   strip.innerHTML = `
-    <button type="button" data-kpi-action="history" class="nb-folder nb-folder-clickable" data-tip="${kpi1Tip}">
+    <button type="button" data-kpi-action="history" class="nb-folder nb-folder-clickable min-w-0" data-tip="${kpi1Tip}">
       <div class="nb-folder-tab" style="background:#E2A64B"></div>
-      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5">
-        <div class="flex items-start gap-2.5">
+      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5 overflow-hidden">
+        <div class="flex items-start gap-2.5 min-w-0">
           <div class="nb-icon-box" style="background:#E2A64B; color:#4E3626">${ICONS.folder}</div>
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-muted">${decks.length} decks</div>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold text-muted truncate">${decks.length} decks</div>
             <div class="text-2xl font-black tabular-nums leading-tight">${s.total}</div>
           </div>
         </div>
-        <div class="flex items-center justify-between gap-1 flex-wrap pt-1 border-t-2 border-[#F3ECE0]">
-          <span class="text-xs font-extrabold">${tr('Partidas', 'Matches')} <span class="opacity-60">→</span></span>
-          <div class="flex items-center gap-1 text-xs tabular-nums">
-            <span class="px-1.5 py-0.2 rounded badge-win">${s.w}${resCodeDisp('V')}</span>
-            <span class="px-1.5 py-0.2 rounded badge-loss">${s.l}${resCodeDisp('D')}</span>
-            ${s.d ? `<span class="px-1.5 py-0.2 rounded badge-draw">${s.d}${resCodeDisp('E')}</span>` : ''}
+        <div class="flex items-center justify-between gap-1.5 flex-wrap pt-1 border-t-2 border-[#F3ECE0]">
+          <span class="text-xs font-extrabold whitespace-nowrap">${tr('Partidas', 'Matches')} <span class="opacity-60">→</span></span>
+          <div class="flex items-center gap-1 flex-wrap text-xs tabular-nums">
+            <span class="px-1.5 py-0.2 rounded badge-win whitespace-nowrap">${s.w}${resCodeDisp('V')}</span>
+            <span class="px-1.5 py-0.2 rounded badge-loss whitespace-nowrap">${s.l}${resCodeDisp('D')}</span>
+            ${s.d ? `<span class="px-1.5 py-0.2 rounded badge-draw whitespace-nowrap">${s.d}${resCodeDisp('E')}</span>` : ''}
           </div>
         </div>
       </div>
     </button>
 
-    <button type="button" data-kpi-action="performance" class="nb-folder nb-folder-clickable" data-tip="${kpi2Tip}">
+    <button type="button" data-kpi-action="performance" class="nb-folder nb-folder-clickable min-w-0" data-tip="${kpi2Tip}">
       <div class="nb-folder-tab" style="background:#C8CF7A"></div>
-      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5">
-        <div class="flex items-start gap-2.5">
+      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5 overflow-hidden">
+        <div class="flex items-start gap-2.5 min-w-0">
           <div class="nb-icon-box" style="background:#C8CF7A; color:#4E3626">${ICONS.bolt}</div>
           <div class="min-w-0 flex-1">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-bold text-muted" data-tip="${esc(tr('Probabilidade base de vitória (1/N) calculada pelo tamanho real das mesas jogadas.', 'Base win probability (1/N) based on the pod sizes played.'))}">${tr('Prob.', 'Prob.')} ${s.total ? fmtPct(s.expWr, 0) : '—'}</span>
-              ${s.total ? `<span class="px-1.5 py-0.2 rounded text-xs ${s.delta >= 0 ? 'badge-win' : 'badge-loss'}" data-tip="${esc(tr(`Diferença em pontos percentuais em relação à probabilidade de vitória (${fmtPct(s.expWr)}) calculada como 1/N para cada mesa jogada.`, `Percentage-point difference vs. win probability (${fmtPct(s.expWr)}) calculated as 1/N per pod.`))}">${deltaSign}${deltaPP}pp</span>` : ''}
+            <div class="flex items-center justify-between gap-1 flex-wrap">
+              <span class="text-xs font-bold text-muted whitespace-nowrap" data-tip="${esc(tr('Probabilidade base de vitória (1/N) calculada pelo tamanho real das mesas jogadas.', 'Base win probability (1/N) based on the pod sizes played.'))}">${tr('Prob.', 'Prob.')} ${s.total ? fmtPct(s.expWr, 0) : '—'}</span>
+              ${s.total ? `<span class="px-1.5 py-0.2 rounded text-xs whitespace-nowrap shrink-0 ${s.delta >= 0 ? 'badge-win' : 'badge-loss'}" data-tip="${esc(tr(`Diferença em pontos percentuais em relação à probabilidade de vitória (${fmtPct(s.expWr)}) calculada como 1/N para cada mesa jogada.`, `Percentage-point difference vs. win probability (${fmtPct(s.expWr)}) calculated as 1/N per pod.`))}">${deltaSign}${deltaPP}pp</span>` : ''}
             </div>
             <div class="text-2xl font-black tabular-nums leading-tight">${s.total ? fmtPct(s.wr) : '—'}</div>
           </div>
@@ -93,39 +93,39 @@ export function renderKPIs(filtered) {
             <div class="h-full" style="width:${(s.wr * 100).toFixed(1)}%; background:${wrBarColor(s.wr)}"></div>
           </div>
           <div class="flex items-center justify-between gap-1 text-xs font-extrabold">
-            <span>${tr('Taxa de Vitória', 'Win Rate')}</span>
-            <span class="opacity-60">→</span>
+            <span class="truncate">${tr('Taxa de Vitória', 'Win Rate')}</span>
+            <span class="opacity-60 shrink-0">→</span>
           </div>
         </div>
       </div>
     </button>
 
-    <button type="button" data-kpi-action="streaks" class="nb-folder nb-folder-clickable" data-tip="${kpi3Tip}">
+    <button type="button" data-kpi-action="streaks" class="nb-folder nb-folder-clickable min-w-0" data-tip="${kpi3Tip}">
       <div class="nb-folder-tab" style="background:#F1D27A"></div>
-      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5">
-        <div class="flex items-start gap-2.5">
+      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5 overflow-hidden">
+        <div class="flex items-start gap-2.5 min-w-0">
           <div class="nb-icon-box" style="background:#F1D27A; color:#4E3626">${ICONS.flame}</div>
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-muted">${tr('Pior', 'Worst')}: ${s.worstLoss}${resCodeDisp('D')}</div>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold text-muted truncate">${tr('Pior', 'Worst')}: ${s.worstLoss}${resCodeDisp('D')}</div>
             <div class="text-2xl font-black tabular-nums leading-tight">${s.bestWin}${resCodeDisp('V')}</div>
           </div>
         </div>
-        <div class="flex items-center justify-between gap-1 pt-1 border-t-2 border-[#F3ECE0]">
-          <span class="text-xs font-extrabold">${tr('Melhor Streak', 'Best Streak')} <span class="opacity-60">↓</span></span>
-          <span class="px-1.5 py-0.2 rounded text-xs ${s.currentStreakType === 'win' ? 'badge-win' : s.currentStreakType === 'loss' ? 'badge-loss' : 'badge-draw'}">${esc(s.currentStreakLabel)}</span>
+        <div class="flex items-center justify-between gap-1.5 flex-wrap pt-1 border-t-2 border-[#F3ECE0]">
+          <span class="text-xs font-extrabold whitespace-nowrap">${tr('Melhor Streak', 'Best Streak')} <span class="opacity-60">↓</span></span>
+          <span class="px-1.5 py-0.2 rounded text-xs whitespace-nowrap shrink-0 ${s.currentStreakType === 'win' ? 'badge-win' : s.currentStreakType === 'loss' ? 'badge-loss' : 'badge-draw'}">${esc(s.currentStreakLabel)}</span>
         </div>
       </div>
     </button>
 
-    <button type="button" ${topDeck ? `data-jump-deck="${esc(topDeck.deck)}"` : 'data-kpi-action="decks"'} data-tip="${kpi4Tip}" class="nb-folder nb-folder-clickable">
+    <button type="button" ${topDeck ? `data-jump-deck="${esc(topDeck.deck)}"` : 'data-kpi-action="decks"'} data-tip="${kpi4Tip}" class="nb-folder nb-folder-clickable min-w-0">
       <div class="nb-folder-tab" style="background:#D7653A"></div>
-      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5">
-        <div class="flex items-start gap-2.5">
+      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5 overflow-hidden">
+        <div class="flex items-start gap-2.5 min-w-0">
           <div class="nb-icon-box" style="background:#D7653A; color:#F3ECE0">${ICONS.crown}</div>
           <div class="min-w-0 flex-1">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-bold text-muted">${topDeck ? `${topDeck.games} ${tr(topDeck.games === 1 ? 'jogo' : 'jogos', topDeck.games === 1 ? 'game' : 'games')}` : '—'}</span>
-              <span class="px-1.5 py-0.2 rounded text-xs badge-pop-pink">TOP</span>
+            <div class="flex items-center justify-between gap-1 flex-wrap">
+              <span class="text-xs font-bold text-muted whitespace-nowrap">${topDeck ? `${topDeck.games} ${tr(topDeck.games === 1 ? 'jogo' : 'jogos', topDeck.games === 1 ? 'game' : 'games')}` : '—'}</span>
+              <span class="px-1.5 py-0.2 rounded text-xs badge-pop-pink whitespace-nowrap shrink-0">TOP</span>
             </div>
             <div class="text-xl font-black tabular-nums leading-tight">${topDeck ? fmtPct(topDeck.wr) : '—'}</div>
           </div>
@@ -137,15 +137,15 @@ export function renderKPIs(filtered) {
       </div>
     </button>
 
-    <button type="button" ${topRival ? `data-jump-rival="${esc(topRival.player)}"` : 'data-kpi-action="opponents"'} data-tip="${kpi5Tip}" class="nb-folder nb-folder-clickable col-span-2 lg:col-span-1">
+    <button type="button" ${topRival ? `data-jump-rival="${esc(topRival.player)}"` : 'data-kpi-action="opponents"'} data-tip="${kpi5Tip}" class="nb-folder nb-folder-clickable min-w-0">
       <div class="nb-folder-tab" style="background:#E2A64B"></div>
-      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5">
-        <div class="flex items-start gap-2.5">
+      <div class="nb-folder-body w-full p-3.5 flex flex-col justify-between gap-2.5 overflow-hidden">
+        <div class="flex items-start gap-2.5 min-w-0">
           <div class="nb-icon-box" style="background:#E2A64B; color:#4E3626">${ICONS.heart}</div>
           <div class="min-w-0 flex-1">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-bold text-muted">${topRival ? `${topRival.games} ${tr('mesas', 'games')}` : '—'}</span>
-              <span class="px-1.5 py-0.2 rounded text-xs badge-pop-purple">${tr('RAIO-X', 'X-RAY')}</span>
+            <div class="flex items-center justify-between gap-1 flex-wrap">
+              <span class="text-xs font-bold text-muted whitespace-nowrap">${topRival ? `${topRival.games} ${tr('mesas', 'games')}` : '—'}</span>
+              <span class="px-1.5 py-0.2 rounded text-xs badge-pop-purple whitespace-nowrap shrink-0">${tr('RAIO-X', 'X-RAY')}</span>
             </div>
             <div class="text-xl font-black tabular-nums leading-tight">${topRival ? fmtPct(topRival.wr) : '—'}</div>
           </div>
@@ -378,7 +378,7 @@ export function renderOverview(filtered) {
             <h2 class="text-sm font-black">${chartMode === 'volume' ? tr('Volume Mensal (Vitórias &amp; Derrotas)', 'Monthly Volume (Wins &amp; Losses)') : tr('Taxa de Vitória Mensal', 'Monthly Win Rate')}</h2>
             <p class="text-xs font-medium text-muted">${tr('Clique em qualquer mês para filtrar o painel', 'Click any month to filter the dashboard')}</p>
           </div>
-          <div class="flex items-center gap-1.5" role="group" aria-label="${esc(tr('Alternar gráfico mensal', 'Switch monthly chart'))}">
+          <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="${esc(tr('Alternar gráfico mensal', 'Switch monthly chart'))}">
             <button type="button" data-monthly-chart="wr" class="nb-pill px-2.5 py-1 text-xs ${chartMode === 'wr' ? 'nb-pill-active' : ''}">${tr('Taxa de Vitória', 'Win Rate')}</button>
             <button type="button" data-monthly-chart="volume" class="nb-pill px-2.5 py-1 text-xs ${chartMode === 'volume' ? 'nb-pill-active' : ''}">${tr('Volume (V/D)', 'Volume (W/L)')}</button>
           </div>
@@ -417,9 +417,9 @@ export function renderOverview(filtered) {
                   <span class="font-extrabold">${esc(b.label)}</span>
                   <span class="font-bold text-muted tabular-nums">${cnt} ${tr(cnt === 1 ? 'jogo' : 'jogos', cnt === 1 ? 'game' : 'games')} (${w}${resCodeDisp('V')})</span>
                 </div>
-                <div class="flex items-baseline justify-between gap-2 mt-1">
+                <div class="flex items-baseline justify-between gap-2 flex-wrap mt-1">
                   <span class="text-lg font-black tabular-nums">${cnt ? fmtPct(wr) : '—'}</span>
-                  ${cnt ? `<span class="text-xs px-1.5 py-0.2 rounded ${diff >= 0 ? 'badge-win' : 'badge-loss'}">${diff >= 0 ? '+' : ''}${fmtNum(diff, 1)} pp</span>` : ''}
+                  ${cnt ? `<span class="text-xs px-1.5 py-0.2 rounded whitespace-nowrap ${diff >= 0 ? 'badge-win' : 'badge-loss'}">${diff >= 0 ? '+' : ''}${fmtNum(diff, 1)} pp</span>` : ''}
                 </div>
                 <div class="relative w-full h-3 rounded-full bg-[#FFFFFF] border-2 border-[#4E3626] mt-2 overflow-hidden">
                   <div class="h-full" style="width:${(wr * 100).toFixed(1)}%; background:${b.color};"></div>
@@ -499,7 +499,7 @@ export function renderOverview(filtered) {
         ${ts.count === 0 ? `<button data-goto-tab="report" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs shrink-0">${tr('+ Reportar com turnos', '+ Report with turns')}</button>` : ''}
       </div>
 
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div class="nb-subtle p-3" data-tip="${esc(tr('Duração média em turnos de todas as partidas que possuem registro de turnos neste recorte.', 'Average turn duration across all matches with turn counts recorded in this filter.'))}">
           <div class="text-xs font-bold text-muted">${tr('Média Geral', 'Overall Avg')}</div>
           <div class="text-xl font-black tabular-nums mt-0.5">${fmtTurns(ts.avg)}</div>
@@ -523,7 +523,7 @@ export function renderOverview(filtered) {
       </div>
 
       ${ts.count ? `
-        <div class="grid grid-cols-3 gap-2 pt-1">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
           ${podTurnBuckets.map(b => `
             <div class="nb-subtle px-3 py-2 flex items-center justify-between text-xs" data-tip="${esc(b.stats.count ? tr(`Duração média em mesas ${b.label}: ${fmtTurns(b.stats.avg)} (${b.stats.count} partida(s)).`, `Average duration in ${b.label} pods: ${fmtTurns(b.stats.avg)} (${b.stats.count} game(s)).`) : tr(`Ainda sem registros de turnos em mesas ${b.label}.`, `No turn counts recorded for ${b.label} pods yet.`))}">
               <span class="font-extrabold">${tr('Mesa', 'Pod')} ${b.label}</span>

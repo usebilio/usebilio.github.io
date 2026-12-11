@@ -14,9 +14,9 @@ export function renderDeckFolderCard(d, isSelected = false, mode = 'select', opt
   const folderMenuOpen = mode === 'select' && state.deckFolderCardMenu === d.deck;
   const allFolders = folderMenuOpen ? getDeckFolders() : [];
   const folderPill = folderName
-    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626] bg-[#F3ECE0] text-[#4E3626] shrink-0">
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        <span>${esc(folderName)}</span>
+    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626] bg-[#F3ECE0] text-[#4E3626] max-w-full min-w-0">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span class="truncate">${esc(folderName)}</span>
       </span>`
     : '';
   const attr = mode === 'jump' ? `data-jump-deck="${esc(d.deck)}"` : `data-select-deck="${esc(d.deck)}"`;
@@ -57,7 +57,7 @@ export function renderDeckFolderCard(d, isSelected = false, mode = 'select', opt
                 </button>
               </div>
               ${folderMenuOpen ? `
-                <div data-deck-folder-card-popover="1" class="absolute right-0 top-7 z-30 w-52 nb-card-sm p-1.5 space-y-1 shadow-lg">
+                <div data-deck-folder-card-popover="1" class="absolute right-0 top-7 z-30 w-52 max-w-[calc(100vw-32px)] nb-card-sm p-1.5 space-y-1 shadow-lg">
                   <div class="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-muted border-b border-[#DCCBAE]">
                     ${esc(tr('Mover para pasta', 'Move to folder'))}
                   </div>
@@ -86,7 +86,7 @@ export function renderDeckFolderCard(d, isSelected = false, mode = 'select', opt
                 </div>
               ` : ''}
             </div>
-            <div class="flex items-baseline gap-2 mt-0.5">
+            <div class="flex items-baseline gap-2 flex-wrap mt-0.5">
               ${d.games > 0 ? `
                 <span class="text-lg font-black tabular-nums ${wrClass(d.wr)}">${fmtPct(d.wr)}</span>
                 <span class="text-xs font-bold text-muted tabular-nums">${fmtRecord(d.w, d.l, d.d)}</span>
@@ -107,8 +107,8 @@ export function renderDeckFolderCard(d, isSelected = false, mode = 'select', opt
             </div>
             ${showCmdSub ? `<div class="text-xs font-semibold text-muted truncate mt-0.5">★ ${esc(cmdLabel)}</div>` : ''}
           </div>
-          <div class="flex items-center justify-between gap-2 pt-2 border-t-2 border-[#DCCBAE]">
-            <div class="flex items-center gap-1">
+          <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t-2 border-[#DCCBAE]">
+            <div class="flex items-center gap-1 flex-wrap">
               ${d.recent.length
                 ? d.recent.map(r => `<span class="inline-flex items-center justify-center w-5 h-5 rounded text-xs ${r === 'V' ? 'badge-win' : (r === 'D' ? 'badge-loss' : 'badge-draw')}">${resCodeDisp(r)}</span>`).join('')
                 : `<span class="text-xs font-semibold text-muted">${tr('0 partidas', '0 games')}</span>`}

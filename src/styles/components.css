@@ -832,11 +832,70 @@ body[data-theme="midnight"] .bilio-skeleton {
 
 /* ==========================================================================
    NARROW MOBILE SAFETY (Galaxy Z Fold outer display / 320px–420px phones)
-   Guarantees buttons, selects & inputs wrap cleanly and never clip off-screen.
+   Guarantees cards, tags, menus, selects & inputs stay strictly inside their
+   boxes and viewport without ever squashing floating dropdowns.
    ========================================================================== */
+.nb-folder,
+.nb-folder-body,
+.nb-card,
+.nb-card-sm {
+  min-width: 0;
+}
+.nb-folder-body {
+  overflow-wrap: break-word;
+}
+.badge-win,
+.badge-loss,
+.badge-draw,
+.badge-neutral,
+.badge-pop-pink,
+.badge-pop-purple,
+.badge-pop-yellow {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+}
+#format-dropdown,
+#theme-dropdown,
+#lang-dropdown {
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+}
+[data-deck-folder-card-popover],
+[data-dl-menu-box] {
+  box-sizing: border-box;
+  width: 13rem;
+  max-width: calc(100vw - 32px);
+}
+#toast {
+  max-width: calc(100vw - 24px);
+}
+/* Responsive KPI Strip: 1 col (< 480px), 2 cols (480–1023px), 5 cols (>= 1024px) */
+#kpi-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+@media (min-width: 480px) {
+  #kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #kpi-strip > .nb-folder:nth-child(5) {
+    grid-column: span 2 / span 2;
+  }
+}
+@media (min-width: 1024px) {
+  #kpi-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.875rem;
+  }
+  #kpi-strip > .nb-folder:nth-child(5) {
+    grid-column: span 1 / span 1;
+  }
+}
 @media (max-width: 639px) {
   .nb-card,
-  .nb-card-sm,
+  .nb-card-sm:not([role="menu"]):not([role="listbox"]):not([data-deck-folder-card-popover]):not([data-dl-menu-box]):not(#toast),
   .nb-folder,
   .nb-folder-body,
   .nb-subtle {
