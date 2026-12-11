@@ -535,12 +535,12 @@ export function renderDeckShareCardCanvas(deckModel, {
   ctx.strokeStyle = pal.border;
   ctx.stroke();
 
-  const qrSize = 276;
-  const qrX = PAD + 30;
+  const qrSize = 296;
+  const qrX = PAD + 22;
   const qrY = qrPanelY + Math.floor((qrPanelH - qrSize) / 2);
 
   // Rounded crisp white QR backdrop
-  dsRoundRect(ctx, qrX - 6, qrY - 6, qrSize + 12, qrSize + 12, 18);
+  dsRoundRect(ctx, qrX - 6, qrY - 6, qrSize + 12, qrSize + 12, 16);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.lineWidth = 2.5;
@@ -550,7 +550,7 @@ export function renderDeckShareCardCanvas(deckModel, {
   const targetUrl = String(qrUrl || 'https://usebilio.github.io/').trim();
   const qrMatrix = generateQrMatrix(targetUrl);
   if (qrMatrix) {
-    drawQrCodeOnCanvas(ctx, qrMatrix, qrX, qrY, qrSize, { fg: '#161823', bg: '#FFFFFF', quietModules: 2 });
+    drawQrCodeOnCanvas(ctx, qrMatrix, qrX, qrY, qrSize, { fg: '#000000', bg: '#FFFFFF', quietModules: 4 });
   } else {
     ctx.fillStyle = '#4E3626';
     ctx.font = '800 18px system-ui, -apple-system, sans-serif';
@@ -560,7 +560,7 @@ export function renderDeckShareCardCanvas(deckModel, {
   }
 
   // Right side of QR panel: Scan CTA + Legality + Deck Metadata
-  const textX = qrX + qrSize + 38;
+  const textX = qrX + qrSize + 32;
   const textW = PAD + CW - textX - 28;
   let ty = qrPanelY + 40;
 

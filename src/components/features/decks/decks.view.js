@@ -365,7 +365,7 @@ function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, h
           <button type="button" data-toggle-folder-manager="1"
             class="nb-btn px-2.5 py-1 text-[11px] inline-flex items-center gap-1 ${state.showDeckFolderManager ? 'nb-btn-black' : ''}">
             ${decksIcon(state.showDeckFolderManager ? 'sliders' : 'plus', 12)}
-            <span>${esc(folderList.length ? tr('Gerenciar pastas', 'Manage folders') : tr('+ Nova pasta', '+ New folder'))}</span>
+            <span>${esc(folderList.length ? tr('Gerenciar pastas', 'Manage folders') : tr('Nova pasta', 'New folder'))}</span>
           </button>
         </div>
       </div>
@@ -375,7 +375,7 @@ function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, h
           <div class="flex items-center gap-2 flex-wrap">
             <input id="deck-folder-new-input" type="text" value="${esc(state.deckFolderNewInput || '')}" maxlength="36"
               placeholder="${esc(tr('Nome da nova pasta (ex.: Casuais, Favoritos, cEDH, Em Teste...)', 'New folder name (e.g. Casual, Favorites, cEDH, Brewing...)'))}"
-              class="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs bg-[#FCF8F0]" />
+              class="w-full sm:flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-[#FCF8F0]" />
             <button type="button" id="btn-create-deck-folder" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
               ${decksIcon('plus', 12)}
               <span>${esc(tr('Criar pasta', 'Create folder'))}</span>
@@ -654,13 +654,13 @@ export function renderDecks(filtered) {
   const activeFolderEmpty = state.deckFolderFilter && state.deckFolderFilter !== 'all' && state.deckFolderFilter !== '__none__';
 
   return `
-    <div class="nb-card-sm p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-      <div class="flex items-center gap-2 flex-wrap">
+    <div class="nb-card-sm p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 overflow-hidden">
+      <div class="flex items-center gap-2 flex-wrap min-w-0">
         <button type="button" data-toggle-new-deck="1" class="nb-btn ${state.showNewDeckForm ? 'nb-btn-black' : 'nb-btn-yellow'} px-3 py-1.5 text-xs shrink-0">
           ${state.showNewDeckForm ? tr('Fechar ×', 'Close ×') : tr('+ Novo Deck', '+ New Deck')}
         </button>
-        <input id="deck-search" type="search" value="${esc(state.deckSearch)}" placeholder="${esc(tr('Buscar deck ou comandante...', 'Search deck or commander...'))}" class="px-3 py-1.5 text-xs w-48" />
-        <div class="flex items-center gap-1 text-xs">
+        <input id="deck-search" type="search" value="${esc(state.deckSearch)}" placeholder="${esc(tr('Buscar deck ou comandante...', 'Search deck or commander...'))}" class="px-3 py-1.5 text-xs flex-1 min-w-[140px] sm:flex-initial sm:w-48 max-w-full" />
+        <div class="flex items-center gap-1 flex-wrap text-xs">
           <span class="font-extrabold mr-1">${tr('Mín. jogos:', 'Min. games:')}</span>
           ${[0, 1, 3, 5, 10].map(n => `
             <button data-min-games="${n}" class="nb-pill px-2.5 py-1 text-xs ${state.deckMinGames === n ? 'nb-pill-active' : ''}">${n === 0 ? tr('Todos', 'All') : `${n}+`}</button>
@@ -668,13 +668,13 @@ export function renderDecks(filtered) {
         </div>
         <button data-toggle-fav-filter="1" class="nb-pill px-2.5 py-1 text-xs ${state.onlyFavorites ? 'nb-pill-active' : ''}">★ ${tr('Só Favoritos', 'Favorites Only')} (${favInVisible})</button>
       </div>
-      <div class="flex items-center gap-2 flex-wrap text-xs">
-        <div class="flex items-center gap-1">
+      <div class="flex items-center gap-2 flex-wrap text-xs min-w-0">
+        <div class="flex items-center gap-1 flex-wrap">
           <button data-deck-view="cards" class="nb-pill px-2.5 py-1.5 text-xs ${state.deckView === 'cards' ? 'nb-pill-active' : ''}">${tr('Cards', 'Cards')}</button>
           <button data-deck-view="table" class="nb-pill px-2.5 py-1.5 text-xs ${state.deckView === 'table' ? 'nb-pill-active' : ''}">${tr('Tabela', 'Table')}</button>
         </div>
-        <div class="inline-flex items-center gap-1.5">
-          <select id="deck-sort" class="px-2.5 py-1.5 text-xs" aria-label="${esc(tr('Ordenar decks por', 'Sort decks by'))}">
+        <div class="flex items-center gap-1.5 flex-wrap w-full sm:w-auto min-w-0">
+          <select id="deck-sort" class="px-2.5 py-1.5 text-xs flex-1 sm:flex-initial min-w-0 max-w-full" aria-label="${esc(tr('Ordenar decks por', 'Sort decks by'))}">
             <option value="games" ${state.deckSort === 'games' ? 'selected' : ''}>${tr('Volume de jogos', 'Match volume')}</option>
             <option value="wr" ${state.deckSort === 'wr' ? 'selected' : ''}>${tr('Winrate (Taxa de Vitória)', 'Winrate')}</option>
             <option value="name" ${state.deckSort === 'name' ? 'selected' : ''}>${tr('Ordem alfabética', 'Alphabetical')}</option>

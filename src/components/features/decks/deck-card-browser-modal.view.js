@@ -163,85 +163,93 @@ export function renderDeckCardBrowserModal() {
   host.innerHTML = `
     <div id="dcb-backdrop" class="rc-backdrop flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
       <div class="nb-card w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label="${esc(tr('Navegador de Cartas · Bancada', 'Card Browser · Blueprint'))}">
-        <!-- Top Header Bar -->
-        <div class="px-4 sm:px-5 py-3 bg-[#F1D27A] border-b-2 border-[#4E3626] flex items-center justify-between gap-2.5 flex-wrap">
-          <div class="flex items-center gap-2 flex-wrap min-w-0">
-            <span class="px-2 py-0.5 rounded text-[10px] badge-pop-purple font-black uppercase">${esc(tr('Navegador de Cartas', 'Card Browser'))}</span>
-            <h2 class="text-sm sm:text-base font-black truncate">${esc(state.deckBrowserTitle || tr('Buscar no Scryfall', 'Search Scryfall'))}</h2>
-            ${pkgTarget > 0 ? `
-              <span id="dcb-pkg-counter" class="px-2 py-0.5 rounded text-xs font-black tabular-nums border border-[#4E3626] bg-[#FCF8F0]">${pkgCount} / ${pkgTarget}</span>
-            ` : ''}
-            ${isCmdFormat && allowedColors.length ? renderManaIdentityHtml(allowedColors, { size: 'sm' }) : ''}
-            ${totalCards > 0 ? `
-              <span class="text-xs font-extrabold opacity-80 tabular-nums">
-                ${esc(tr(`${startIdx}–${endIdx} de ${totalCards} cartas`, `${startIdx}–${endIdx} of ${totalCards} cards`))}
-              </span>
-            ` : ''}
-          </div>
-          <div class="flex items-center gap-1.5 flex-wrap shrink-0">
-            <button type="button" data-dcb-toggle-zoom="1"
-              class="nb-btn bilio-key-btn px-2.5 py-1 text-xs inline-flex items-center gap-1">
-              ${cbIcon('zoom', 13)}
-              <span>${esc(isLarge ? tr('Grade 5×', '5× Grid') : tr('Ampliar 3×', 'Zoom 3×'))}</span>
-            </button>
-            <button type="button" data-dcb-page="${page - 1}" ${page <= 1 || state.deckBrowserLoading ? 'disabled' : ''}
-              class="nb-btn bilio-key-btn px-2.5 py-1 text-xs inline-flex items-center gap-0.5 ${page <= 1 ? 'opacity-45' : ''}">
-              ${cbIcon('prev', 13)}<span>${esc(tr('Anterior', 'Prev'))}</span>
-            </button>
-            <span class="px-2 py-1 text-xs font-black tabular-nums">${page}/${totalPages}</span>
-            <button type="button" data-dcb-page="${page + 1}" ${page >= totalPages || state.deckBrowserLoading ? 'disabled' : ''}
-              class="nb-btn nb-btn-green bilio-key-btn px-2.5 py-1 text-xs inline-flex items-center gap-0.5 ${page >= totalPages ? 'opacity-45' : ''}">
-              <span>${esc(tr('Próxima', 'Next'))}</span>${cbIcon('next', 13)}
-            </button>
-            <button type="button" id="btn-close-dcb" class="nb-btn bilio-key-btn px-2 py-1 text-xs inline-flex items-center justify-center" aria-label="${esc(tr('Fechar navegador', 'Close browser'))}">
+        <!-- Top Header Bar (Close × always visible top-right, controls wrap cleanly on narrow phones) -->
+        <div class="px-3 sm:px-5 py-2.5 sm:py-3 bg-[#F1D27A] border-b-2 border-[#4E3626] space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0 flex-1">
+              <span class="px-2 py-0.5 rounded text-[10px] badge-pop-purple font-black uppercase shrink-0">${esc(tr('Navegador de Cartas', 'Card Browser'))}</span>
+              <h2 class="text-sm sm:text-base font-black truncate max-w-full">${esc(state.deckBrowserTitle || tr('Buscar no Scryfall', 'Search Scryfall'))}</h2>
+              ${pkgTarget > 0 ? `
+                <span id="dcb-pkg-counter" class="px-2 py-0.5 rounded text-xs font-black tabular-nums border border-[#4E3626] bg-[#FCF8F0] shrink-0">${pkgCount} / ${pkgTarget}</span>
+              ` : ''}
+              ${isCmdFormat && allowedColors.length ? renderManaIdentityHtml(allowedColors, { size: 'sm' }) : ''}
+              ${totalCards > 0 ? `
+                <span class="text-[11px] sm:text-xs font-extrabold opacity-80 tabular-nums">
+                  ${esc(tr(`${startIdx}–${endIdx} de ${totalCards} cartas`, `${startIdx}–${endIdx} of ${totalCards} cards`))}
+                </span>
+              ` : ''}
+            </div>
+            <button type="button" id="btn-close-dcb" class="nb-btn bilio-key-btn px-2.5 py-1.5 text-xs inline-flex items-center justify-center shrink-0" aria-label="${esc(tr('Fechar navegador', 'Close browser'))}">
               ${cbIcon('close', 14)}
             </button>
           </div>
-        </div>
-
-        <!-- Search & Quick Filter Strip -->
-        <div class="px-4 sm:px-5 py-2.5 bg-[#F3ECE0] border-b-2 border-[#DCCBAE] space-y-2">
-          <div class="flex items-center gap-2 flex-wrap">
-            <input id="dcb-query-input" type="search" value="${esc(state.deckBrowserQuery || '')}"
-              placeholder="${esc(tr('Sintaxe Scryfall (ex.: t:goblin, otag:ramp, mv<=2 o:draw)...', 'Scryfall syntax (e.g. t:goblin, otag:ramp, mv<=2 o:draw)...'))}"
-              class="flex-1 min-w-[210px] px-3 py-1.5 text-xs font-mono font-bold bg-[#FCF8F0]" />
-            <select id="dcb-order-select" class="px-2.5 py-1.5 text-xs bg-[#FCF8F0]" aria-label="${esc(tr('Ordenar resultados', 'Sort results'))}">
-              <option value="edhrec" ${state.deckBrowserOrder === 'edhrec' ? 'selected' : ''}>${esc(tr('Popularidade (EDHREC)', 'EDHREC Rank'))}</option>
-              <option value="cmc" ${state.deckBrowserOrder === 'cmc' ? 'selected' : ''}>${esc(tr('Menor Custo (MV)', 'Lowest MV'))}</option>
-              <option value="usd" ${state.deckBrowserOrder === 'usd' ? 'selected' : ''}>${esc(tr('Menor Preço (USD)', 'Lowest Price'))}</option>
-              <option value="name" ${state.deckBrowserOrder === 'name' ? 'selected' : ''}>${esc(tr('Nome (A–Z)', 'Name (A–Z)'))}</option>
-            </select>
-            <button type="button" id="btn-dcb-search" ${state.deckBrowserLoading ? 'disabled' : ''}
-              class="nb-btn nb-btn-yellow bilio-key-btn px-3.5 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
-              ${cbIcon('search', 13)}
-              <span>${esc(tr('Buscar', 'Search'))}</span>
+          <div class="flex items-center justify-between sm:justify-end gap-1.5 flex-wrap">
+            <button type="button" data-dcb-toggle-zoom="1"
+              class="nb-btn bilio-key-btn px-2.5 py-1 text-[11px] sm:text-xs inline-flex items-center gap-1">
+              ${cbIcon('zoom', 13)}
+              <span>${esc(isLarge ? tr('Grade 5×', '5× Grid') : tr('Ampliar 3×', 'Zoom 3×'))}</span>
             </button>
-            ${state.deckBrowserScryfallUrl ? `
-              <a href="${esc(state.deckBrowserScryfallUrl)}" target="_blank" rel="noopener noreferrer"
-                class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
-                <span>Scryfall</span>${cbIcon('ext', 11)}
-              </a>
-            ` : ''}
-          </div>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            ${mvOptions.map(opt => `
-              <button type="button" data-dcb-mv="${esc(opt.val)}"
-                class="nb-pill px-2 py-0.5 text-[11px] ${state.deckBrowserMvFilter === opt.val ? 'nb-pill-active' : ''}">
-                ${esc(opt.label)}
+            <div class="inline-flex items-center gap-1 flex-wrap">
+              <button type="button" data-dcb-page="${page - 1}" ${page <= 1 || state.deckBrowserLoading ? 'disabled' : ''}
+                class="nb-btn bilio-key-btn px-2.5 py-1 text-[11px] sm:text-xs inline-flex items-center gap-0.5 ${page <= 1 ? 'opacity-45' : ''}">
+                ${cbIcon('prev', 13)}<span>${esc(tr('Anterior', 'Prev'))}</span>
               </button>
-            `).join('')}
-            <span class="text-muted mx-0.5">·</span>
-            ${typeOptions.map(opt => `
-              <button type="button" data-dcb-type="${esc(opt.val)}"
-                class="nb-pill px-2 py-0.5 text-[11px] ${state.deckBrowserTypeFilter === opt.val ? 'nb-pill-active' : ''}">
-                ${esc(opt.label)}
+              <span class="px-1.5 py-1 text-xs font-black tabular-nums">${page}/${totalPages}</span>
+              <button type="button" data-dcb-page="${page + 1}" ${page >= totalPages || state.deckBrowserLoading ? 'disabled' : ''}
+                class="nb-btn nb-btn-green bilio-key-btn px-2.5 py-1 text-[11px] sm:text-xs inline-flex items-center gap-0.5 ${page >= totalPages ? 'opacity-45' : ''}">
+                <span>${esc(tr('Próxima', 'Next'))}</span>${cbIcon('next', 13)}
               </button>
-            `).join('')}
+            </div>
           </div>
         </div>
 
-        <!-- Results Gallery -->
-        <div id="dcb-scroll-body" class="p-4 sm:p-5 overflow-y-auto scroll-thin flex-1">
+        <!-- Scrollable Body (Search/Filters + Results scroll smoothly together on narrow phones) -->
+        <div id="dcb-scroll-body" class="overflow-y-auto scroll-thin flex-1 min-h-0">
+          <!-- Search & Quick Filter Strip -->
+          <div class="px-3 sm:px-5 py-2.5 bg-[#F3ECE0] border-b-2 border-[#DCCBAE] space-y-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <input id="dcb-query-input" type="search" value="${esc(state.deckBrowserQuery || '')}"
+                placeholder="${esc(tr('Sintaxe Scryfall (ex.: t:goblin, otag:ramp)...', 'Scryfall syntax (e.g. t:goblin, otag:ramp)...'))}"
+                class="w-full sm:flex-1 min-w-0 px-3 py-1.5 text-xs font-mono font-bold bg-[#FCF8F0]" />
+              <select id="dcb-order-select" class="flex-1 sm:flex-initial min-w-0 max-w-full px-2.5 py-1.5 text-xs bg-[#FCF8F0]" aria-label="${esc(tr('Ordenar resultados', 'Sort results'))}">
+                <option value="edhrec" ${state.deckBrowserOrder === 'edhrec' ? 'selected' : ''}>${esc(tr('Popularidade (EDHREC)', 'EDHREC Rank'))}</option>
+                <option value="cmc" ${state.deckBrowserOrder === 'cmc' ? 'selected' : ''}>${esc(tr('Menor Custo (MV)', 'Lowest MV'))}</option>
+                <option value="usd" ${state.deckBrowserOrder === 'usd' ? 'selected' : ''}>${esc(tr('Menor Preço (USD)', 'Lowest Price'))}</option>
+                <option value="name" ${state.deckBrowserOrder === 'name' ? 'selected' : ''}>${esc(tr('Nome (A–Z)', 'Name (A–Z)'))}</option>
+              </select>
+              <div class="inline-flex items-center gap-1.5 flex-wrap">
+                <button type="button" id="btn-dcb-search" ${state.deckBrowserLoading ? 'disabled' : ''}
+                  class="nb-btn nb-btn-yellow bilio-key-btn px-3 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
+                  ${cbIcon('search', 13)}
+                  <span>${esc(tr('Buscar', 'Search'))}</span>
+                </button>
+                ${state.deckBrowserScryfallUrl ? `
+                  <a href="${esc(state.deckBrowserScryfallUrl)}" target="_blank" rel="noopener noreferrer"
+                    class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
+                    <span>Scryfall</span>${cbIcon('ext', 11)}
+                  </a>
+                ` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${mvOptions.map(opt => `
+                <button type="button" data-dcb-mv="${esc(opt.val)}"
+                  class="nb-pill px-2 py-0.5 text-[11px] ${state.deckBrowserMvFilter === opt.val ? 'nb-pill-active' : ''}">
+                  ${esc(opt.label)}
+                </button>
+              `).join('')}
+              <span class="text-muted mx-0.5 hidden sm:inline">·</span>
+              ${typeOptions.map(opt => `
+                <button type="button" data-dcb-type="${esc(opt.val)}"
+                  class="nb-pill px-2 py-0.5 text-[11px] ${state.deckBrowserTypeFilter === opt.val ? 'nb-pill-active' : ''}">
+                  ${esc(opt.label)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Results Gallery -->
+          <div class="p-3 sm:p-5">
           ${state.deckBrowserError ? `
             <div class="p-3 rounded-xl bg-[#F6DFD7] border-2 border-[#4E3626] text-xs font-extrabold">${esc(state.deckBrowserError)}</div>
           ` : (state.deckBrowserLoading ? `
@@ -313,12 +321,12 @@ export function renderDeckCardBrowserModal() {
                 <span class="text-xs font-bold text-muted tabular-nums">
                   ${esc(tr(`Exibindo ${startIdx}–${endIdx} de ${totalCards} cartas`, `Showing ${startIdx}–${endIdx} of ${totalCards} cards`))}
                 </span>
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 flex-wrap">
                   <button type="button" data-dcb-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}
                     class="nb-btn bilio-key-btn px-3 py-1.5 text-xs inline-flex items-center gap-1 ${page <= 1 ? 'opacity-45' : ''}">
                     ${cbIcon('prev', 13)}<span>${esc(tr('Página anterior', 'Previous page'))}</span>
                   </button>
-                  <span class="px-2.5 py-1 text-xs font-black tabular-nums">${esc(tr(`Página ${page} de ${totalPages}`, `Page ${page} of ${totalPages}`))}</span>
+                  <span class="px-2 py-1 text-xs font-black tabular-nums">${esc(tr(`Página ${page} de ${totalPages}`, `Page ${page} of ${totalPages}`))}</span>
                   <button type="button" data-dcb-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''}
                     class="nb-btn nb-btn-yellow bilio-key-btn px-3 py-1.5 text-xs inline-flex items-center gap-1 ${page >= totalPages ? 'opacity-45' : ''}">
                     <span>${esc(tr('Próxima página', 'Next page'))}</span>${cbIcon('next', 13)}
@@ -332,6 +340,7 @@ export function renderDeckCardBrowserModal() {
               <p class="text-xs font-semibold text-muted">${esc(tr('Tente ajustar o termo de busca, os filtros de MV/tipo ou desativar temporariamente as regras estritas.', 'Try adjusting your query, MV/type filters, or toggling strict rules.'))}</p>
             </div>
           `))}
+          </div>
         </div>
       </div>
     </div>

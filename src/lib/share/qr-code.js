@@ -393,27 +393,52 @@ export function generateQrMatrix(text) {
 }
 
 /**
- * Draws a crisp, quiet-zone-padded QR Code onto a Canvas 2D context.
+ * Draws a crisp, pixel-perfect, ISO-quiet-zone-padded QR Code onto a Canvas 2D context.
+ * Uses integer module sizing when >= 2px/module (and contiguous Math.round otherwise)
+ * so dark modules NEVER bleed into adjacent white modules or corrupt finder ratios.
  */
-export function drawQrCodeOnCanvas(ctx, qr, x, y, boxSize, { fg = '#161823', bg = '#FFFFFF', quietModules = 3 } = {}) {
+export function drawQrCodeOnCanvas(ctx, qr, x, y, boxSize, { fg = '#000000', bg = '#FFFFFF', quietModules = 4 } = {}) {
   if (!ctx || !qr || !qr.modules) return false;
-  const totalModules = qr.size + quietModules * 2;
-  const cell = boxSize / totalModules;
+  const qm = Math.max(2, Math.floor(Number(quietModules) || 4));
+  const totalModules = qr.size + qm * 2;
+  const intCell = Math.floor(boxSize / totalModules);
 
   ctx.save();
+  ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = bg;
   ctx.fillRect(x, y, boxSize, boxSize);
 
   ctx.fillStyle = fg;
-  for (let r = 0; r < qr.size; r++) {
-    const row = qr.modules[r];
-    for (let c = 0; c < qr.size; c++) {
-      if (row[c]) {
-        const px = Math.floor(x + (c + quietModules) * cell);
-        const py = Math.floor(y + (r + quietModules) * cell);
-        const pw = Math.ceil(x + (c + quietModules + 1) * cell) - px;
-        const ph = Math.ceil(y + (r + quietModules + 1) * cell) - py;
-        ctx.fillRect(px, py, Math.max(1, pw), Math.max(1, ph));
+  if (intCell >= 2) {
+    // Pure integer pixel grid centered inside boxSize (guaranteed exact 1:1:3:1:1 finder ratios!)
+    const drawnSize = intCell * qr.size;
+    const ox = Math.floor(x + (boxSize - drawnSize) / 2);
+    const oy = Math.floor(y + (boxSize - drawnSize) / 2);
+    for (let r = 0; r < qr.size; r++) {
+      const row = qr.modules[r];
+      const py = oy + r * intCell;
+      for (let c = 0; c < qr.size; c++) {
+        if (row[c]) {
+          ctx.fillRect(ox + c * intCell, py, intCell, intCell);
+        }
+      }
+    }
+  } else {
+    // High-density fallback: contiguous Math.round boundaries (zero overlap/bleed into white modules)
+    const cell = boxSize / totalModules;
+    const baseX = x + qm * cell;
+    const baseY = y + qm * cell;
+    for (let r = 0; r < qr.size; r++) {
+      const row = qr.modules[r];
+      const y0 = Math.round(baseY + r * cell);
+      const y1 = Math.round(baseY + (r + 1) * cell);
+      const ph = Math.max(1, y1 - y0);
+      for (let c = 0; c < qr.size; c++) {
+        if (row[c]) {
+          const x0 = Math.round(baseX + c * cell);
+          const x1 = Math.round(baseX + (c + 1) * cell);
+          ctx.fillRect(x0, y0, Math.max(1, x1 - x0), ph);
+        }
       }
     }
   }

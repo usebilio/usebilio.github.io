@@ -310,7 +310,7 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
     </section>
 
     ${undoSnap ? `
-      <div id="dl-undo-floating-bar" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 nb-card-sm px-4 py-2.5 bg-[#161823] text-[#F2F6FB] border-2 border-[#F1D27A] flex items-center gap-3 shadow-xl bilio-slide-up">
+      <div id="dl-undo-floating-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] nb-card-sm px-3.5 py-2.5 bg-[#161823] text-[#F2F6FB] border-2 border-[#F1D27A] flex items-center justify-center flex-wrap gap-2.5 shadow-xl bilio-slide-up">
         <span class="text-xs font-extrabold">${esc(undoSnap.label)}</span>
         <button type="button" id="btn-dl-undo-action" class="nb-btn nb-btn-yellow px-3 py-1 text-xs inline-flex items-center gap-1">
           ${undoSvg(12)}<span>${esc(tr('Desfazer', 'Undo'))}</span>
@@ -384,7 +384,7 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
           <input id="dl-builder-search-input" type="search" maxlength="140"
             value="${esc(state.deckBuilderQuery || '')}"
             placeholder="${esc(tr('Buscar carta no Scryfall (ex.: Sol Ring, Goblin Matron, otag:ramp)...', 'Search Scryfall (e.g. Sol Ring, Goblin Matron, otag:ramp)...'))}"
-            class="flex-1 min-w-[220px] px-3 py-2 text-xs font-bold bg-[#FCF8F0]" />
+            class="w-full sm:flex-1 min-w-0 px-3 py-2 text-xs font-bold bg-[#FCF8F0]" />
           <button type="button" id="btn-dl-builder-search" data-deck-key="${esc(deckKey)}" ${state.deckBuilderLoading ? 'disabled' : ''}
             class="nb-btn nb-btn-yellow px-3.5 py-2 text-xs inline-flex items-center gap-1.5 shrink-0">
             ${searchSvg(13)}

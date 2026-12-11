@@ -512,9 +512,27 @@ export function initSharedDeckLinkListener(ctx) {
 function renderExportCardTab() {
   const isDark = dlsState.themeMode !== 'light';
   const hasBothLinks = Boolean(dlsState.rawText && dlsState.externalUrl);
+  const usingExternal = dlsState.qrTarget === 'external' && Boolean(dlsState.externalUrl);
+  const usingPublic = !usingExternal && dlsState.isPublic && Boolean(dlsState.publicUrl);
+  const activeUrlLen = usingExternal
+    ? dlsState.externalUrl.length
+    : (usingPublic ? dlsState.publicUrl.length : (dlsState.shareUrl || '').length);
+  const isDenseQr = !usingExternal && !usingPublic && activeUrlLen > 240;
 
   return `
     <div class="space-y-3.5">
+      ${isDenseQr ? `
+        <div class="p-2.5 rounded-xl bg-[#F6DFD7] border-2 border-[#4E3626] text-[11px] font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span>${esc(tr(
+            'Atenção: este deck ainda está Privado, então o QR Code carrega todas as 100 cartas e fica muito denso para câmeras de celular. Clique em "Tornar Público" acima para gerar um QR curto cristalino!',
+            'Heads up: this deck is still Private, so the QR encodes all 100 cards and is too dense for phone cameras. Click "Make Public" above to get a crisp, instant-scan short QR!'
+          ))}</span>
+          <button type="button" data-dls-publish-public="1" ${dlsState.publicBusy ? 'disabled' : ''}
+            class="nb-btn nb-btn-green px-3 py-1 text-[11px] shrink-0">
+            ${esc(dlsState.publicBusy ? tr('Publicando...', 'Publishing...') : tr('Gerar QR Curto (Público)', 'Make Public (Short QR)'))}
+          </button>
+        </div>
+      ` : ''}
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="inline-flex items-center gap-1 flex-wrap">
           <button type="button" data-dls-theme="midnight" class="nb-pill px-3 py-1 text-xs ${isDark ? 'nb-pill-active' : ''}">
@@ -604,7 +622,7 @@ function renderExportLinkTab() {
         <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
           <input id="dls-share-url-input" type="text" readonly
             value="${esc(dlsState.buildingLink ? tr('Gerando link compacto...', 'Generating compact link...') : (dlsState.shareUrl || ''))}"
-            class="flex-1 min-w-[180px] px-2.5 py-2 text-[11px] font-mono bg-[#FCF8F0]" />
+            class="w-full sm:flex-1 min-w-0 px-2.5 py-2 text-[11px] font-mono bg-[#FCF8F0]" />
           <button type="button" id="btn-dls-copy-link" ${dlsState.buildingLink || !dlsState.shareUrl ? 'disabled' : ''}
             class="nb-btn nb-btn-yellow px-3.5 py-2 text-xs inline-flex items-center gap-1.5 shrink-0">
             ${dlsIcon('link', 13)}
@@ -655,7 +673,7 @@ function renderPublicPageControlBar() {
         </div>
         <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
           <input id="dls-public-url-input" type="text" readonly value="${esc(dlsState.publicUrl)}"
-            class="flex-1 min-w-[170px] px-2.5 py-1.5 text-[11px] font-mono bg-[#FCF8F0]" />
+            class="w-full sm:flex-1 min-w-0 px-2.5 py-1.5 text-[11px] font-mono bg-[#FCF8F0]" />
           <button type="button" id="btn-dls-copy-public-link" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
             ${dlsIcon('link', 12)}
             <span>${esc(tr('Copiar Link', 'Copy Link'))}</span>
@@ -1260,7 +1278,7 @@ export function handleDecklistShareClick(e, ctx) {
     return true;
   }
 
-  if (e.target.closest('#btn-dls-publish-public')) {
+  if (e.target.closest('#btn-dls-publish-public, [data-dls-publish-public]')) {
     if (!cloudState.user || !cloudState.user.uid) {
       showToast(tr('Entre com sua conta Google em Conta para publicar uma página pública de deck.', 'Sign in with Google in Account to publish a public deck page.'), 'error');
       return true;

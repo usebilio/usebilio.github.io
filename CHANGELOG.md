@@ -4,8 +4,9 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.17.0` (`usebilio/usebilio.github.io` · `97` módulos JS, `0` erros em `scripts/validate-arch.py`)
-- **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
+- **Versão Atual em Produção:** `v3.18.0` (`usebilio/usebilio.github.io` · `97` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
+- **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
 
@@ -34,6 +35,14 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.18.0` — Estética Oficial Blueprint v2 (Laguna & Midnight), Responsividade Mobile Estreito & QR Code Pixel-Perfect
+- **Nova Identidade Visual Blueprint v2 — Cores Sun-Washed Laguna & Midnight (`index.html`, `src/styles/tokens.css`, `src/styles/components.css`):**
+  - Malha milimetrada técnica dupla no fundo, moldura perimetral dupla, geometria de cantos vivos (`0px`, preservando cantos arredondados das cartas Scryfall e do Contador de Vida), faixas de cabeçalho em largura total nos cards, 5 módulos KPI com cores e sombras deslocadas da paleta Laguna (e Midnight Periwinkle no escuro + herança automática nos 20 temas de Guildas/Estilhaços/Clãs), e tipografia `Space Grotesk` + `JetBrains Mono` com carregamento não-bloqueante.
+- **Responsividade para Celulares Estreitos (`decks.view.js`, `deck-card-browser-modal.view.js`, `deck-detail-cards.view.js`, `deck-detail-builder.view.js`, `index.html`, `components.css`):**
+  - Botão **`×` (Fechar)** do Navegador de Cartas sempre fixo no canto superior direito, barra de paginação com `flex-wrap`, busca/filtros rolando junto com a galeria no mobile; seletor de ordenação + botão `↓ Decrescente / ↑ Crescente` em `flex-wrap` sem cortar fora do card; removido `+` duplicado em `Nova pasta`; blindagem `max-width: 100%; min-width: 0;` para telas de `320px–420px`.
+- **QR Codes Pixel-Perfect nos Cards de Deck (`qr-code.js`, `deck-share-card.canvas.js`, `decklist-share-modal.view.js`):**
+  - Desenho em grade inteira exata (eliminado o bleed `Math.floor`/`Math.ceil`), preto puro `#000000` sobre `#FFFFFF`, margem branca padrão ISO (`quietModules = 4`), QR ampliado para `296 × 296 px` no card PNG e alerta 1-clique **`Gerar QR Curto (Público)`** quando o deck ainda está privado.
 
 ### `v3.17.0` — Bancada de Construção 2.0 (Pacotes 8×8, Navegador Visual Paginado, Preencher + Desfazer & Feedback Tátil de Botões)
 - **Pacotes de Tema (8×8) & Sugestões Inteligentes (`theme-packages.data.js`, `deck-detail-builder.view.js`, `decklist-storage.service.js`):**

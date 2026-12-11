@@ -367,7 +367,7 @@ function renderExtraZoneSection({ zoneKey, id, tabColor, title, subtitle, countB
           <div class="flex items-center gap-1.5 flex-wrap">
             <input id="${esc(inputId)}" type="text" maxlength="80"
               placeholder="${esc(placeholder)}"
-              class="px-2.5 py-1.5 text-xs w-52 sm:w-60" />
+              class="px-2.5 py-1.5 text-xs w-full sm:w-60 min-w-0" />
             <button type="button" id="${esc(btnId)}" data-deck-key="${esc(deckKey)}"
               class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs shrink-0">
               ${esc(addLabel)}
@@ -545,10 +545,10 @@ export function ddRenderDecklistTab(deckKey) {
             </div>
           </div>
 
-          <div class="flex items-center gap-1.5 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap w-full lg:w-auto min-w-0">
             <input id="dl-card-search" type="search" value="${esc(state.decklistSearch || '')}"
               placeholder="${esc(tr('Buscar ou t:vampire mv<=2 o:draw...', 'Search or t:vampire mv<=2 o:draw...'))}"
-              class="px-2.5 py-1.5 text-xs w-48 sm:w-56" />
+              class="px-2.5 py-1.5 text-xs w-full sm:w-56 min-w-0" />
             <button type="button" data-dl-toggle-builder="1"
               class="nb-btn px-2.5 py-1.5 text-xs ${state.deckBuilderOpen ? 'nb-btn-yellow' : ''}">
               ${esc(state.deckBuilderOpen ? tr('Fechar construtor', 'Close builder') : tr('+ Adicionar cartas', '+ Add cards'))}
@@ -587,7 +587,7 @@ export function ddRenderDecklistTab(deckKey) {
               <div class="flex items-center gap-1.5 flex-wrap">
                 <input id="dl-new-cat-input" type="text" maxlength="32"
                   placeholder="${esc(tr('Criar categoria (ex.: Combo, Proteção, Vampiros)...', 'New category (e.g. Combo, Protection, Synergy)...'))}"
-                  class="px-2.5 py-1.5 text-xs w-64" />
+                  class="px-2.5 py-1.5 text-xs w-full sm:w-64 min-w-0" />
                 <button type="button" id="btn-dl-add-cat" data-deck-key="${esc(deckKey)}" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">
                   ${esc(tr('+ Criar categoria', '+ Add category'))}
                 </button>

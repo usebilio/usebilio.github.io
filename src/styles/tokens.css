@@ -17,7 +17,7 @@ html[data-theme="midnight"] {
   background-color: #0D0F17;
 }
 
-/* Default: Sun-Washed Laguna */
+/* Default: Blueprint v2 — Sun-Washed Laguna */
 body {
   --t-bg: #F3ECE0;
   --t-surface: #FCF8F0;
@@ -27,6 +27,10 @@ body {
   --t-divider: #DCCBAE;
   --t-border: var(--t-ink);
   --t-shadow: var(--t-ink);
+  --t-frame: #4E3626;
+  --t-frame-inner: #E2A64B;
+  --t-grid-minor: rgba(78, 54, 38, 0.065);
+  --t-grid-major: rgba(78, 54, 38, 0.13);
   --t-dot: rgba(78, 54, 38, 0.08);
   --t-accent: #F1D27A;
   --t-accent-ink: #4E3626;
@@ -41,16 +45,23 @@ body {
   --t-bar-6: #D7653A;
   --t-bar-7: #4E3626;
 
+  font-family: 'Space Grotesk', 'Segoe UI', system-ui, -apple-system, sans-serif;
   background-color: var(--t-bg);
   color: var(--t-ink);
   margin: 0;
   padding: 0;
-  background-image: radial-gradient(var(--t-dot) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-image:
+    radial-gradient(ellipse 62% 45% at 54% 30%, rgba(241, 210, 122, 0.24), transparent 72%),
+    linear-gradient(to right, var(--t-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--t-grid-major) 1px, transparent 1px),
+    linear-gradient(to right, var(--t-grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--t-grid-minor) 1px, transparent 1px);
+  background-size: 100% 100%, 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+  background-attachment: fixed;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-/* Midnight Periwinkle — Retro Dark Mode (#53589A · #B8CEE2 · #161823) */
+/* Blueprint v2 — Midnight Periwinkle (#53589A · #B8CEE2 · #161823) */
 html[data-theme="midnight"] body,
 body[data-theme="midnight"] {
   color-scheme: dark;
@@ -60,8 +71,12 @@ body[data-theme="midnight"] {
   --t-ink: #E2ECF6;
   --t-muted: #98AEC7;
   --t-divider: #2A2F4A;
-  --t-border: #53589A;
-  --t-shadow: #292D56;
+  --t-border: #B8CEE2;
+  --t-shadow: #53589A;
+  --t-frame: #53589A;
+  --t-frame-inner: #B8CEE2;
+  --t-grid-minor: rgba(184, 206, 226, 0.065);
+  --t-grid-major: rgba(83, 88, 154, 0.24);
   --t-dot: rgba(184, 206, 226, 0.085);
   --t-accent: #53589A;
   --t-accent-ink: #F2F6FB;
@@ -75,6 +90,13 @@ body[data-theme="midnight"] {
   --t-bar-5: #95AED0;
   --t-bar-6: #B8CEE2;
   --t-bar-7: #53589A;
+  background-image:
+    radial-gradient(ellipse 65% 45% at 50% 25%, rgba(83, 88, 154, 0.18), transparent 72%),
+    linear-gradient(to right, var(--t-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--t-grid-major) 1px, transparent 1px),
+    linear-gradient(to right, var(--t-grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--t-grid-minor) 1px, transparent 1px);
+  background-size: 100% 100%, 100px 100px, 100px 100px, 20px 20px, 20px 20px;
 }
 
 /* Azorius (White / Blue) */

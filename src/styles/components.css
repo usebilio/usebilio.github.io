@@ -829,3 +829,231 @@ body[data-theme="midnight"] .bilio-skeleton {
     transform: none !important;
   }
 }
+
+/* ==========================================================================
+   NARROW MOBILE SAFETY (Galaxy Z Fold outer display / 320px–420px phones)
+   Guarantees buttons, selects & inputs wrap cleanly and never clip off-screen.
+   ========================================================================== */
+@media (max-width: 639px) {
+  .nb-card,
+  .nb-card-sm,
+  .nb-folder,
+  .nb-folder-body,
+  .nb-subtle {
+    max-width: 100%;
+    min-width: 0;
+  }
+  select,
+  input[type="text"],
+  input[type="search"],
+  input[type="number"],
+  input[type="date"],
+  input[type="url"],
+  textarea {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .nb-btn,
+  .nb-pill {
+    max-width: 100%;
+  }
+}
+
+/* ==========================================================================
+   BLUEPRINT v2 — SUN-WASHED LAGUNA & MIDNIGHT EDITION (Bilio v3.18.0)
+   Combines Swiss technical grid geometry, crisp 0px corners, full-width
+   header bars, and Space Grotesk / JetBrains Mono typography with Bilio's
+   signature Sun-Washed Laguna & Midnight Periwinkle palettes (+ all Guilds).
+   ========================================================================== */
+
+/* Double Technical Perimeter Frame (Laguna Espresso + Amber / Midnight Periwinkle) */
+@media (min-width: 640px) {
+  .bilio-blueprint-frame {
+    border: 2px solid var(--t-frame, var(--t-border));
+    box-shadow: inset 0 0 0 3px var(--t-bg), inset 0 0 0 5px var(--t-frame-inner, var(--t-accent2));
+    background: transparent;
+  }
+}
+
+/* Editorial Blueprint Typography */
+h1, h2, h3, #hero-tagline {
+  font-family: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: -0.025em;
+}
+#hero-tagline {
+  text-transform: uppercase;
+  font-weight: 800;
+}
+nav[role="tablist"] button,
+.nb-pill,
+.badge-win,
+.badge-loss,
+.badge-draw,
+.badge-neutral,
+.badge-pop-pink,
+.badge-pop-purple,
+.badge-pop-yellow,
+#header-scope,
+#format-label,
+thead th {
+  font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+}
+
+/* Crisp 0px Blueprint Geometry on UI Chrome (keeping MTG card corners & mana pips intact) */
+.nb-card,
+.nb-card-sm,
+.nb-subtle,
+.nb-folder-body,
+.nb-btn,
+.nb-pill,
+.nb-icon-box,
+#tooltip,
+select,
+input[type="text"],
+input[type="search"],
+input[type="number"],
+input[type="date"],
+input[type="url"],
+textarea {
+  border-radius: 0 !important;
+}
+
+body .rounded-xl:not(img):not(.lc-quadrant),
+body .rounded-lg:not(img),
+body .rounded-md:not(img),
+body .rounded:not(img) {
+  border-radius: 0 !important;
+}
+img[data-dcb-card-img],
+#dl-main-deck-cards img,
+#dl-commander-zone img,
+#dl-wishlist-section img,
+#dl-sideboard-section img {
+  border-radius: 8px !important;
+}
+
+/* Specification Modules: Full-Width Technical Header Strip (instead of rounded folder tab) */
+.nb-folder-tab {
+  width: 100% !important;
+  max-width: none !important;
+  height: 9px !important;
+  margin-left: 0 !important;
+  border-radius: 0 !important;
+  border: 2px solid var(--t-border);
+  border-bottom: none;
+}
+.nb-folder-body {
+  border: 2px solid var(--t-border);
+  box-shadow: 4px 4px 0 var(--t-shadow);
+  margin-top: 0;
+}
+.nb-card {
+  border: 2px solid var(--t-border);
+  box-shadow: 5px 5px 0 var(--t-shadow);
+}
+.nb-card-sm {
+  border: 2px solid var(--t-border);
+  box-shadow: 3px 3px 0 var(--t-shadow);
+}
+
+/* Segmented Technical Navigation Strip (Laguna & Midnight Adaptive) */
+nav[role="tablist"] .nb-btn {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  box-shadow: 2px 2px 0 var(--t-shadow);
+}
+nav[role="tablist"] .nb-btn[aria-selected="true"] {
+  background-color: var(--t-accent) !important;
+  color: var(--t-accent-ink) !important;
+  border-color: var(--t-border) !important;
+  box-shadow: 3px 3px 0 #D7653A !important;
+}
+body[data-theme="midnight"] nav[role="tablist"] .nb-btn[aria-selected="true"] {
+  box-shadow: 3px 3px 0 #B8CEE2 !important;
+}
+nav[role="tablist"] .nb-btn[data-tab="report"] {
+  background-color: #D7653A !important;
+  color: #FCF8F0 !important;
+}
+nav[role="tablist"] .nb-btn[data-tab="report"][aria-selected="true"] {
+  background-color: #C8CF7A !important;
+  color: #2B331A !important;
+  box-shadow: 3px 3px 0 #4E3626 !important;
+}
+body[data-theme="midnight"] nav[role="tablist"] .nb-btn[data-tab="report"] {
+  background-color: #B8CEE2 !important;
+  color: #161823 !important;
+}
+body[data-theme="midnight"] nav[role="tablist"] .nb-btn[data-tab="report"][aria-selected="true"] {
+  background-color: #53589A !important;
+  color: #F2F6FB !important;
+  box-shadow: 3px 3px 0 #B8CEE2 !important;
+}
+
+/* Technical Pills */
+.nb-pill {
+  border: 1.5px solid var(--t-border);
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+}
+.nb-pill-active {
+  box-shadow: 2px 2px 0 var(--t-shadow);
+}
+
+/* Quick Search Bar — Laguna Terracotta Offset Accent Shadow */
+#global-filter-bar > div > .nb-card-sm {
+  box-shadow: 4px 4px 0 #D7653A !important;
+}
+body[data-theme="midnight"] #global-filter-bar > div > .nb-card-sm {
+  box-shadow: 4px 4px 0 #53589A !important;
+}
+
+/* KPI Strip — Laguna Signature 5-Color Specification Cards */
+#kpi-strip .nb-folder:nth-child(1) .nb-folder-tab,
+#kpi-strip .nb-folder:nth-child(1) .nb-icon-box { background-color: #4A5530 !important; color: #FCF8F0 !important; }
+#kpi-strip .nb-folder:nth-child(1) .nb-folder-body { box-shadow: 4px 4px 0 #4A5530 !important; }
+
+#kpi-strip .nb-folder:nth-child(2) .nb-folder-tab,
+#kpi-strip .nb-folder:nth-child(2) .nb-icon-box { background-color: #C8CF7A !important; color: #2B331A !important; }
+#kpi-strip .nb-folder:nth-child(2) .nb-folder-body { box-shadow: 4px 4px 0 #4A5530 !important; }
+
+#kpi-strip .nb-folder:nth-child(3) .nb-folder-tab,
+#kpi-strip .nb-folder:nth-child(3) .nb-icon-box { background-color: #D7653A !important; color: #FCF8F0 !important; }
+#kpi-strip .nb-folder:nth-child(3) .nb-folder-body { box-shadow: 4px 4px 0 #D7653A !important; }
+
+#kpi-strip .nb-folder:nth-child(4) .nb-folder-tab,
+#kpi-strip .nb-folder:nth-child(4) .nb-icon-box { background-color: #F1D27A !important; color: #4E3626 !important; }
+#kpi-strip .nb-folder:nth-child(4) .nb-folder-body { box-shadow: 4px 4px 0 #E2A64B !important; }
+
+#kpi-strip .nb-folder:nth-child(5) .nb-folder-tab,
+#kpi-strip .nb-folder:nth-child(5) .nb-icon-box { background-color: #E2A64B !important; color: #4E3626 !important; }
+#kpi-strip .nb-folder:nth-child(5) .nb-folder-body { box-shadow: 4px 4px 0 #4E3626 !important; }
+
+/* KPI Strip — Midnight Periwinkle Override */
+body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(odd) .nb-folder-tab,
+body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(odd) .nb-icon-box {
+  background-color: #53589A !important;
+  color: #F2F6FB !important;
+  border-color: #B8CEE2 !important;
+}
+body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(odd) .nb-folder-body {
+  box-shadow: 4px 4px 0 #53589A !important;
+}
+body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(even) .nb-folder-tab,
+body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(even) .nb-icon-box {
+  background-color: #B8CEE2 !important;
+  color: #161823 !important;
+  border-color: #53589A !important;
+}
+body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(even) .nb-folder-body {
+  box-shadow: 4px 4px 0 #B8CEE2 !important;
+}
+
+/* Keep Life Counter Fullscreen Unaffected */
+.lc-fullscreen .rounded-xl,
+.lc-fullscreen .rounded-lg,
+.lc-fullscreen .lc-quadrant {
+  border-radius: 16px !important;
+}
