@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.15.2` (`usebilio/usebilio.github.io` · `94` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.16.0` (`usebilio/usebilio.github.io` · `95` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -34,6 +34,14 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.16.0` — Páginas Públicas de Decks (Modo Espectador + Link Curto `?d=...` + QR Code Limpo)
+- **Coleção `publicDecks/{deckId}` no Firestore (`firestore.rules` + `src/services/cloud/public-decks.cloud.js`):**
+  - Regras de segurança auditadas: `allow get: if true;` (qualquer terceiro com o link curto `?d=<slug>` pode ler o deck sem precisar de login), `allow list: if false;` (bloqueia listagem/scraping), e `create`/`update`/`delete` estritamente restritos ao dono autenticado com validação rigorosa dos 23 campos sem PII.
+- **Controle `Público / Privado` & QR Code curto (`decklist-share-modal.view.js`, `deck-detail.view.js`):**
+  - Botão **`Tornar Público`** dentro de `Compartilhar Deck` gera link curto `https://usebilio.github.io/?d=<slug>`, atualiza automaticamente o **QR Code do Card PNG** (muito mais limpo e rápido de ler) e exibe o selo clicável **`Público`** no cabeçalho do deck, com ações de **Copiar Link**, **Ver como espectador**, **Atualizar página** e **Tornar Privado**.
+- **Página Pública em Modo Espectador (`decklist-share-modal.view.js`):**
+  - Terceiros que abrem `?d=<slug>` visualizam uma página somente leitura completa (sem nenhum botão de edição): nome, autor, formato, identidade de cor, Bracket/Poder, estrutura (`Terrenos`, `Ramp`, `Draw`, `Interação`), Curva de Mana, Zona de Comando, busca de cartas, modos **Imagens / Texto** com links clicáveis para o Scryfall, e botões **Copiar Link do Deck**, **Copiar Lista**, **Baixar `.txt`** e **Salvar cópia**.
 
 ### `v3.15.2` — Gestão Rápida de Decks nas Pastas & Ordenação Crescente/Decrescente
 - **Adicionar e remover decks das pastas em 1 clique (`deck-folder-card.view.js`, `decks.view.js`, `decks.handlers.js`):**

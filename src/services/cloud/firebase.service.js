@@ -51,6 +51,15 @@ export function getCloudRuntime() {
   return { db: fbDb, auth: fbAuth, loadSdk: loadFirebaseSdk };
 }
 
+export async function ensureCloudFirestore() {
+  if (!isFirebaseConfigured() || !cloudState.supportedEnv) return null;
+  const { appMod, authMod, fsMod } = await loadFirebaseSdk();
+  if (!fbApp) fbApp = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(FIREBASE_CONFIG);
+  if (!fbAuth) fbAuth = authMod.getAuth(fbApp);
+  if (!fbDb) fbDb = fsMod.getFirestore(fbApp);
+  return { db: fbDb, auth: fbAuth, fsMod };
+}
+
 export function onCloudAuthChange(listener) {
   if (typeof listener !== 'function') return () => {};
   cloudAuthListeners.add(listener);

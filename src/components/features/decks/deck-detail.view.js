@@ -18,6 +18,7 @@ import {
 } from '../../../lib/decks/deck-style.service.js';
 import { getSavedDeckAnalysis } from '../../../lib/deck-analysis/deck-analysis-meta.js';
 import { getSavedDecklistText } from '../../../services/decklist-storage.service.js';
+import { getDeckPublicInfo } from '../../../services/cloud/public-decks.cloud.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
 import { calcStats, calcTurnStats, groupPlayers } from '../../../lib/stats/stats.utils.js';
 import { esc, fmtPct, fmtTurns, wrClass, fmtDateDisp, matchDateLabel, scryfallCardUrl } from '../../../lib/utils/formatters.js';
@@ -49,6 +50,7 @@ export function renderDeckDetailPage(activeDeckObj) {
   const colorCombo = getColorComboLabel(deckColors);
   const currentFolder = getDeckFolder(deckKey);
   const allFolders = getDeckFolders();
+  const publicInfo = getDeckPublicInfo(deckKey);
   const cmdDraft = (state.showDeckCmdEditor && state.cmdDraft && state.cmdDraft.deck === deckKey)
     ? state.cmdDraft
     : { deck: deckKey, partner: cmdInfo.partner, cmd1: cmdInfo.cmd1, cmd2: cmdInfo.cmd2, colors: deckColors.slice() };
@@ -120,6 +122,14 @@ export function renderDeckDetailPage(activeDeckObj) {
                     class="w-6 h-6 rounded-md border-[1.5px] border-[#4E3626] bg-[#F3ECE0] hover:bg-[#F1D27A] inline-flex items-center justify-center text-xs font-black shrink-0 cursor-pointer"
                     aria-label="${esc(tr('Renomear deck', 'Rename deck'))}">✎</button>
                   ${renderDeckBracketPill(deckKey)}
+                  ${publicInfo.isPublic ? `
+                    <button type="button" data-dl-share-deck="${esc(deckKey)}"
+                      data-tip="${esc(tr('Página pública ativa! Clique para copiar o link curto ou gerenciar.', 'Public page active! Click to copy the short link or manage.'))}"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] badge-win cursor-pointer hover:opacity-90">
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                      <span>${esc(tr('Público', 'Public'))}</span>
+                    </button>
+                  ` : ''}
                 </div>
                 <div class="flex items-center gap-2 flex-wrap text-xs">
                   ${deckColors.length ? `<span class="inline-flex items-center gap-1">${renderManaIdentityHtml(deckColors)}${colorCombo ? `<span class="font-bold text-muted">${esc(colorCombo)}</span>` : ''}</span>` : ''}

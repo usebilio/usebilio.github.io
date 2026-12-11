@@ -31,6 +31,7 @@ import {
   isDecklistShareModalOpen,
   closeDecklistShareModal,
   handleDecklistShareClick,
+  handleDecklistShareInput,
   initSharedDeckLinkListener
 } from '../components/ui/decklist-share-modal.view.js';
 import { renderKPIs } from '../components/features/overview/overview.view.js';
@@ -261,6 +262,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('input', e => {
+  if (handleDecklistShareInput(e)) return;
   if (handleFriendsInput(e)) return;
   if (handleDataHubInput(e)) return;
   if (handleFeedbackInput(e)) return;

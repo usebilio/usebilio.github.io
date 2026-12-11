@@ -274,7 +274,7 @@ export function pruneDeckMetaEntry(dk) {
   if (!m) return;
   const hasCats = (m.cardCategories && Object.keys(m.cardCategories).length > 0) || (Array.isArray(m.customCategoryList) && m.customCategoryList.length > 0);
   const hasPrints = m.cardPrints && Object.keys(m.cardPrints).length > 0;
-  if (!m.url && !m.lastUpdated && !m.note && !m.cmdCustom && !m.colorsCustom && !m.customName && !m.archetype && !m.deckAnalysis && !m.companion && !m.folder && !hasCats && !hasPrints) {
+  if (!m.url && !m.lastUpdated && !m.note && !m.cmdCustom && !m.colorsCustom && !m.customName && !m.archetype && !m.deckAnalysis && !m.companion && !m.folder && !m.publicId && !m.isPublic && !hasCats && !hasPrints) {
     delete deckMeta[dk];
   }
 }

@@ -34,14 +34,23 @@ import {
   extractSharedDeckTokenFromLocation,
   clearSharedDeckFromLocation
 } from '../../lib/share/decklist-share.codec.js';
+import {
+  getDeckPublicInfo,
+  publishPublicDeck,
+  unpublishPublicDeck,
+  fetchPublicDeckById,
+  extractPublicDeckIdFromLocation,
+  clearPublicDeckFromLocation
+} from '../../services/cloud/public-decks.cloud.js';
+import { cloudState } from '../../services/cloud/firebase.service.js';
 import { renderDeckShareCardCanvas } from '../../lib/share/deck-share-card.canvas.js';
 import { renderManaIdentityHtml } from './mana-identity.view.js';
-import { esc } from '../../lib/utils/formatters.js';
+import { esc, scryfallCardUrl } from '../../lib/utils/formatters.js';
 import { showToast, copyTextToClipboard } from './toast.js';
 
 const dlsState = {
   open: false,
-  mode: 'export', // 'export' | 'import'
+  mode: 'export', // 'export' | 'import' | 'spectator'
   exportTab: 'card', // 'card' | 'link'
   themeMode: 'midnight', // 'midnight' | 'light'
   qrTarget: 'bilio', // 'bilio' | 'external'
@@ -52,6 +61,13 @@ const dlsState = {
   externalUrl: '',
   rawText: '',
   shareUrl: '',
+  isPublic: false,
+  publicId: '',
+  publicUrl: '',
+  publicBusy: false,
+  publicLoading: false,
+  publicMeta: null,
+  spectatorSearch: '',
   buildingLink: false,
   loadingCard: false,
   artImages: {},
@@ -75,6 +91,10 @@ function dlsIcon(name, size = 14) {
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+    refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
     close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
     send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>'
   };
@@ -192,6 +212,7 @@ function buildDeckShareModel(deckKey, rawText, formatKey) {
     avgMv: analysis ? analysis.avgMv : null,
     curve,
     bracketLabel: analysis && analysis.bracket ? analysis.bracket.label : '',
+    bracketNum: analysis && analysis.bracket ? Number(analysis.bracket.num) || 0 : 0,
     overallPower: analysis && analysis.power ? Number(analysis.power.overall) || 0 : 0,
     archetypeLabel: meta.archetype || (analysis && analysis.detectedArchetype?.key) || '',
     isLegal,
@@ -207,18 +228,25 @@ function buildDeckShareModel(deckKey, rawText, formatKey) {
 function rebuildDeckShareCanvas() {
   if (!dlsState.cardModel) return;
   const useExternal = dlsState.qrTarget === 'external' && Boolean(dlsState.externalUrl);
+  const usePublic = !useExternal && dlsState.isPublic && Boolean(dlsState.publicUrl);
   const qrUrl = useExternal
     ? dlsState.externalUrl
-    : (dlsState.shareUrl || 'https://usebilio.github.io/');
+    : (usePublic
+      ? dlsState.publicUrl
+      : (dlsState.shareUrl || 'https://usebilio.github.io/'));
   let shortDisp = 'usebilio.github.io';
   if (useExternal) {
     try { shortDisp = new URL(dlsState.externalUrl).hostname.replace(/^www\./, ''); } catch (_) {}
+  } else if (usePublic && dlsState.publicId) {
+    shortDisp = `usebilio.github.io/?d=${dlsState.publicId}`;
   }
   const qrLabel = useExternal
     ? tr('QR CODE · LINK EXTERNO', 'QR CODE · EXTERNAL LINK')
-    : (dlsState.rawText
-      ? tr('QR CODE · DECKLIST INTERATIVA', 'QR CODE · INTERACTIVE DECKLIST')
-      : tr('QR CODE · BILIO', 'QR CODE · BILIO'));
+    : (usePublic
+      ? tr('QR CODE · PÁGINA PÚBLICA', 'QR CODE · PUBLIC DECK PAGE')
+      : (dlsState.rawText
+        ? tr('QR CODE · DECKLIST INTERATIVA', 'QR CODE · INTERACTIVE DECKLIST')
+        : tr('QR CODE · BILIO', 'QR CODE · BILIO')));
 
   try {
     const canvas = renderDeckShareCardCanvas(
@@ -255,8 +283,11 @@ export function isDecklistShareModalOpen() {
 
 export function closeDecklistShareModal() {
   if (!dlsState.open) return false;
+  const wasSpectator = dlsState.mode === 'spectator';
   dlsState.open = false;
   dlsState.error = '';
+  dlsState.spectatorSearch = '';
+  if (wasSpectator) clearPublicDeckFromLocation();
   renderDecklistShareModal();
   return true;
 }
@@ -267,13 +298,14 @@ export async function openDecklistShareModal(deckKey) {
   const rawText = getSavedDecklistText(cleanKey).trim();
   const formatKey = state.format || 'commander';
   const model = buildDeckShareModel(cleanKey, rawText, formatKey);
+  const pub = getDeckPublicInfo(cleanKey);
 
   const req = ++dlsState.reqToken;
   dlsState.open = true;
   dlsState.mode = 'export';
   dlsState.exportTab = 'card';
   dlsState.themeMode = state.theme === 'midnight' ? 'midnight' : 'light';
-  dlsState.qrTarget = (!rawText && model.externalUrl) ? 'external' : 'bilio';
+  dlsState.qrTarget = (!rawText && !pub.isPublic && model.externalUrl) ? 'external' : 'bilio';
   dlsState.deckKey = cleanKey;
   dlsState.deckName = model.deckName;
   dlsState.formatKey = formatKey;
@@ -281,6 +313,12 @@ export async function openDecklistShareModal(deckKey) {
   dlsState.externalUrl = model.externalUrl;
   dlsState.rawText = rawText;
   dlsState.shareUrl = '';
+  dlsState.isPublic = pub.isPublic;
+  dlsState.publicId = pub.publicId;
+  dlsState.publicUrl = pub.url;
+  dlsState.publicBusy = false;
+  dlsState.publicLoading = false;
+  dlsState.publicMeta = null;
   dlsState.buildingLink = Boolean(rawText);
   dlsState.loadingCard = true;
   dlsState.artImages = {};
@@ -387,9 +425,81 @@ export async function openSharedDeckFromToken(token) {
   return true;
 }
 
+export async function openPublicDeckSpectator(publicId, prefetchedDeck = null) {
+  const cleanId = String(publicId || '').trim();
+  if (!cleanId && !prefetchedDeck) return false;
+  const req = ++dlsState.reqToken;
+
+  dlsState.open = true;
+  dlsState.mode = 'spectator';
+  dlsState.publicId = cleanId || (prefetchedDeck && prefetchedDeck.id) || '';
+  dlsState.publicUrl = (prefetchedDeck && prefetchedDeck.url) || '';
+  dlsState.publicLoading = !prefetchedDeck;
+  dlsState.publicMeta = prefetchedDeck || null;
+  dlsState.deckName = (prefetchedDeck && prefetchedDeck.deckName) || tr('Carregando deck público...', 'Loading public deck...');
+  dlsState.formatKey = (prefetchedDeck && prefetchedDeck.format) || 'commander';
+  dlsState.companion = (prefetchedDeck && prefetchedDeck.companion) || '';
+  dlsState.rawText = (prefetchedDeck && prefetchedDeck.rawText) || '';
+  dlsState.shareUrl = dlsState.publicUrl;
+  dlsState.cards = [];
+  dlsState.loadingCards = false;
+  dlsState.viewMode = 'visual';
+  dlsState.spectatorSearch = '';
+  dlsState.error = '';
+  renderDecklistShareModal();
+
+  let deckDoc = prefetchedDeck;
+  if (!deckDoc) {
+    const res = await fetchPublicDeckById(cleanId);
+    if (req !== dlsState.reqToken || !dlsState.open) return false;
+    if (!res.ok || !res.deck) {
+      dlsState.publicLoading = false;
+      dlsState.error = res.reason === 'not_found'
+        ? tr('Esta página pública de deck não foi encontrada ou o dono tornou o deck privado.', 'This public deck page was not found or the owner made it private.')
+        : tr('Não foi possível carregar esta página pública agora. Verifique sua conexão.', 'Could not load this public deck page right now. Check your connection.');
+      renderDecklistShareModal();
+      return false;
+    }
+    deckDoc = res.deck;
+  }
+
+  dlsState.publicLoading = false;
+  dlsState.publicMeta = deckDoc;
+  dlsState.deckName = deckDoc.deckName || tr('Deck Público', 'Public Deck');
+  dlsState.formatKey = deckDoc.format || 'commander';
+  dlsState.companion = deckDoc.companion || '';
+  dlsState.rawText = deckDoc.rawText || '';
+  dlsState.publicId = deckDoc.id || cleanId;
+  dlsState.publicUrl = deckDoc.url || dlsState.publicUrl;
+  dlsState.shareUrl = dlsState.publicUrl;
+
+  if (dlsState.rawText) {
+    dlsState.loadingCards = true;
+    renderDecklistShareModal();
+    try {
+      const entries = parseDecklistText(dlsState.rawText);
+      const { cards } = await fetchDeckCardsFromScryfall(entries, {});
+      if (req !== dlsState.reqToken || !dlsState.open) return true;
+      dlsState.cards = cards;
+      dlsState.loadingCards = false;
+    } catch (_) {
+      if (req !== dlsState.reqToken || !dlsState.open) return true;
+      dlsState.loadingCards = false;
+      dlsState.error = tr('Não foi possível carregar as imagens do Scryfall agora, mas você pode copiar o link ou a lista em texto.', 'Could not load Scryfall images right now, but you can still copy the link or text list.');
+    }
+  }
+  renderDecklistShareModal();
+  return true;
+}
+
 export function initSharedDeckLinkListener(ctx) {
   dlsAppCtx = ctx || null;
   const checkNow = () => {
+    const publicId = extractPublicDeckIdFromLocation();
+    if (publicId) {
+      openPublicDeckSpectator(publicId);
+      return;
+    }
     const token = extractSharedDeckTokenFromLocation();
     if (token) openSharedDeckFromToken(token);
   };
@@ -529,12 +639,80 @@ function renderExportLinkTab() {
   `;
 }
 
+function renderPublicPageControlBar() {
+  const signedIn = Boolean(cloudState.user && cloudState.user.uid);
+  if (dlsState.isPublic && dlsState.publicUrl) {
+    return `
+      <div class="nb-subtle p-3 space-y-2 border-2 border-[#4E3626]">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="px-2 py-0.5 rounded text-[10px] badge-win inline-flex items-center gap-1">
+              ${dlsIcon('globe', 11)}
+              <span>${esc(tr('Página Pública Ativa', 'Public Page Live'))}</span>
+            </span>
+            <span class="text-[11px] font-bold text-muted">${esc(tr('Modo espectador (somente leitura) · QR Code curto ativo', 'Read-only spectator page · Short QR active'))}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+          <input id="dls-public-url-input" type="text" readonly value="${esc(dlsState.publicUrl)}"
+            class="flex-1 min-w-[170px] px-2.5 py-1.5 text-[11px] font-mono bg-[#FCF8F0]" />
+          <button type="button" id="btn-dls-copy-public-link" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
+            ${dlsIcon('link', 12)}
+            <span>${esc(tr('Copiar Link', 'Copy Link'))}</span>
+          </button>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" id="btn-dls-preview-public" class="nb-btn px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+            ${dlsIcon('eye', 12)}
+            <span>${esc(tr('Ver como espectador', 'Preview spectator page'))}</span>
+          </button>
+          <button type="button" id="btn-dls-publish-public" ${dlsState.publicBusy ? 'disabled' : ''}
+            class="nb-btn px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+            ${dlsIcon('refresh', 11)}
+            <span>${esc(dlsState.publicBusy ? tr('Atualizando...', 'Updating...') : tr('Atualizar página', 'Sync changes'))}</span>
+          </button>
+          <button type="button" id="btn-dls-unpublish-public" ${dlsState.publicBusy ? 'disabled' : ''}
+            class="nb-btn nb-btn-pink px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+            ${dlsIcon('lock', 11)}
+            <span>${esc(tr('Tornar Privado', 'Make Private'))}</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="nb-subtle p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="space-y-0.5 min-w-0">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="px-2 py-0.5 rounded text-[10px] badge-neutral inline-flex items-center gap-1">
+            ${dlsIcon('lock', 10)}
+            <span>${esc(tr('Deck Privado', 'Private Deck'))}</span>
+          </span>
+          <span class="text-xs font-black">${esc(tr('Página Pública (Modo Espectador)', 'Public Deck Page (Spectator Mode)'))}</span>
+        </div>
+        <p class="text-[11px] font-semibold text-muted">
+          ${esc(signedIn
+            ? tr('Gere um link curto (?d=...) e QR Code limpo para qualquer pessoa ver a decklist como espectador (sem poder editar).', 'Create a short link (?d=...) & clean QR Code so anyone can view this deck read-only.')
+            : tr('Entre com sua conta Google em Conta para ativar links curtos de página pública (ou use o card e link compactado normalmente).', 'Sign in with Google in Account to enable short public deck pages (or use the card & compact link normally).'))}
+        </p>
+      </div>
+      <button type="button" id="btn-dls-publish-public" ${dlsState.publicBusy ? 'disabled' : ''}
+        class="nb-btn nb-btn-green px-3 py-1.5 text-xs inline-flex items-center justify-center gap-1.5 shrink-0">
+        ${dlsIcon('globe', 13)}
+        <span>${esc(dlsState.publicBusy ? tr('Publicando...', 'Publishing...') : tr('Tornar Público', 'Make Public'))}</span>
+      </button>
+    </div>
+  `;
+}
+
 function renderExportModalBody() {
   const hasList = Boolean(dlsState.rawText);
   const activeTab = (hasList && dlsState.exportTab === 'link') ? 'link' : 'card';
 
   return `
     <div class="space-y-3.5">
+      ${renderPublicPageControlBar()}
       ${hasList ? `
         <div class="flex items-center gap-1.5 pb-2.5 border-b border-[#DCCBAE] flex-wrap">
           <button type="button" data-dls-export-tab="card"
@@ -676,6 +854,253 @@ function renderImportModalBody() {
   `;
 }
 
+function renderSpectatorModalBody() {
+  if (dlsState.publicLoading) {
+    return `
+      <div class="p-10 text-center space-y-2">
+        <div class="text-sm font-black">${esc(tr('Carregando página pública do deck...', 'Loading public deck page...'))}</div>
+        <p class="text-xs font-semibold text-muted">${esc(tr('Buscando informações e cartas no Bilio e no Scryfall.', 'Fetching deck details and cards from Bilio & Scryfall.'))}</p>
+      </div>
+    `;
+  }
+
+  const meta = dlsState.publicMeta || {};
+  if (!meta.deckName && dlsState.error) {
+    return `
+      <div class="p-8 text-center space-y-3">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs badge-loss">
+          ${dlsIcon('lock', 12)}
+          <span>${esc(tr('Deck indisponível', 'Deck unavailable'))}</span>
+        </div>
+        <p class="text-sm font-bold max-w-md mx-auto">${esc(dlsState.error)}</p>
+        <button type="button" id="btn-close-dls" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">
+          ${esc(tr('Abrir meu Bilio', 'Open my Bilio'))}
+        </button>
+      </div>
+    `;
+  }
+
+  const fmt = getFormatDef(dlsState.formatKey || meta.format || 'commander');
+  const isCmdFormat = Boolean(fmt && fmt.cmdFormat);
+  const parsed = dlsState.rawText ? parseDecklistText(dlsState.rawText) : [];
+  const rawCount = parsed.filter(e => !e.isWishlist && !e.isSideboard).reduce((a, e) => a + e.qty, 0) || meta.cardCount || 0;
+  const colors = Array.isArray(meta.colors) ? meta.colors : [];
+  const curve = Array.isArray(meta.curve) && meta.curve.length >= 7 ? meta.curve.slice(0, 7) : null;
+  const hasStats = Boolean(meta.lands || meta.ramp || meta.draw || meta.interaction);
+
+  const cards = Array.isArray(dlsState.cards) ? dlsState.cards : [];
+  const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+  const legality = cards.length
+    ? evaluateDeckLegality(cards, {
+        deckKey: dlsState.deckName,
+        formatKey: dlsState.formatKey,
+        isCommanderFn: c => isDeckCommanderCard(c, dlsState.deckName, dlsState.formatKey, hasExplicit)
+      })
+    : null;
+  const part = cards.length
+    ? partitionDeckCardsForDisplay(cards, {
+        groupBy: 'type',
+        deckKey: dlsState.deckName,
+        formatKey: dlsState.formatKey,
+        search: dlsState.spectatorSearch || '',
+        isCmdFormat
+      })
+    : { commanders: [], companions: [], groups: [], sideboard: [], wishlist: [], shownCount: 0 };
+
+  const cmdSubtitle = meta.cmd2 ? `${meta.cmd1} // ${meta.cmd2}` : (meta.cmd1 || '');
+
+  return `
+    <div class="space-y-4">
+      <!-- Read-Only Spectator Banner & Actions -->
+      <div class="nb-subtle p-4 space-y-3 border-2 border-[#4E3626]">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded text-[10px] badge-win inline-flex items-center gap-1">
+                ${dlsIcon('eye', 11)}
+                <span>${esc(tr('Modo Espectador · Somente leitura', 'Spectator Mode · Read-Only'))}</span>
+              </span>
+              <span class="px-2 py-0.5 rounded text-[10px] badge-pop-purple">${esc(tr(fmt.pt, fmt.en))}</span>
+              ${rawCount ? `<span class="px-2 py-0.5 rounded text-[10px] badge-pop-yellow tabular-nums">${rawCount} ${esc(tr('cartas', 'cards'))}</span>` : ''}
+              ${meta.bracketLabel ? `<span class="px-2 py-0.5 rounded text-[10px] badge-pop-yellow font-black">★ ${esc(meta.bracketLabel)}${meta.powerOverall ? ` · ${Number(meta.powerOverall).toFixed(1)}/10` : ''}</span>` : ''}
+              ${legality ? `<span class="px-2 py-0.5 rounded text-[10px] ${legality.isLegal ? 'badge-win' : 'badge-loss'}">${esc(legality.isLegal ? tr('✓ Deck Legal', '✓ Legal Deck') : `! ${legality.issues.length}`)}</span>` : ''}
+            </div>
+            <h3 class="text-lg sm:text-xl font-black leading-tight break-words">${esc(dlsState.deckName)}</h3>
+            <div class="flex items-center gap-2 flex-wrap text-xs font-semibold text-muted">
+              ${meta.ownerName ? `<span>${esc(tr(`por ${meta.ownerName}`, `by ${meta.ownerName}`))}</span>` : ''}
+              ${cmdSubtitle && cmdSubtitle.toLowerCase() !== dlsState.deckName.toLowerCase() ? `<span>· ★ ${esc(cmdSubtitle)}</span>` : ''}
+              ${meta.companion ? `<span>· Companion: ${esc(meta.companion)}</span>` : ''}
+            </div>
+            ${colors.length ? `<div class="pt-0.5">${renderManaIdentityHtml(colors, { size: 'sm' })}</div>` : ''}
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+            <button type="button" id="btn-dls-copy-public-link" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+              ${dlsIcon('link', 13)}
+              <span>${esc(tr('Copiar Link do Deck', 'Copy Deck Link'))}</span>
+            </button>
+            ${dlsState.rawText ? `
+              <button type="button" id="btn-dls-copy-text" class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+                ${dlsIcon('copy', 12)}
+                <span>${esc(tr('Copiar Lista', 'Copy List'))}</span>
+              </button>
+              <button type="button" id="btn-dls-download-txt" class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+                ${dlsIcon('download', 12)}
+                <span>.txt</span>
+              </button>
+              <button type="button" id="btn-dls-import-deck" class="nb-btn nb-btn-green px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+                ${dlsIcon('plus', 12)}
+                <span>${esc(tr('Salvar cópia', 'Save copy'))}</span>
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        ${(hasStats || (curve && curve.some(n => n > 0))) ? `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-[#DCCBAE]">
+            ${hasStats ? `
+              <div class="grid grid-cols-4 gap-1.5 text-center">
+                <div class="p-1.5 rounded-lg bg-[#FCF8F0] border border-[#DCCBAE]">
+                  <div class="text-[9px] font-black uppercase text-muted">${esc(tr('Terrenos', 'Lands'))}</div>
+                  <div class="text-sm font-black tabular-nums">${meta.lands || 0}</div>
+                </div>
+                <div class="p-1.5 rounded-lg bg-[#FCF8F0] border border-[#DCCBAE]">
+                  <div class="text-[9px] font-black uppercase text-muted">Ramp</div>
+                  <div class="text-sm font-black tabular-nums">${meta.ramp || 0}</div>
+                </div>
+                <div class="p-1.5 rounded-lg bg-[#FCF8F0] border border-[#DCCBAE]">
+                  <div class="text-[9px] font-black uppercase text-muted">Draw</div>
+                  <div class="text-sm font-black tabular-nums">${meta.draw || 0}</div>
+                </div>
+                <div class="p-1.5 rounded-lg bg-[#FCF8F0] border border-[#DCCBAE]">
+                  <div class="text-[9px] font-black uppercase text-muted">${esc(tr('Interação', 'Interact'))}</div>
+                  <div class="text-sm font-black tabular-nums">${meta.interaction || 0}</div>
+                </div>
+              </div>
+            ` : ''}
+            ${curve && curve.some(n => n > 0) ? (() => {
+              const maxV = Math.max(1, ...curve);
+              const labels = ['0', '1', '2', '3', '4', '5', '6+'];
+              return `
+                <div class="p-2 rounded-lg bg-[#FCF8F0] border border-[#DCCBAE] space-y-1">
+                  <div class="flex items-center justify-between text-[10px] font-black uppercase text-muted">
+                    <span>${esc(tr('Curva de Mana', 'Mana Curve'))}</span>
+                    ${meta.avgMv ? `<span class="tabular-nums">AVG MV ${Number(meta.avgMv).toFixed(2)}</span>` : ''}
+                  </div>
+                  <div class="grid grid-cols-7 gap-1 items-end h-12 pt-1">
+                    ${curve.map((v, i) => `
+                      <div class="flex flex-col items-center gap-0.5">
+                        <div class="w-full rounded-t border border-[#4E3626]" style="height:${v ? Math.max(5, Math.round((v / maxV) * 28)) : 2}px; background:${i <= 2 ? '#C8CF7A' : (i <= 4 ? '#F1D27A' : '#E06D53')};" title="MV ${labels[i]}: ${v}"></div>
+                        <span class="text-[9px] font-black text-muted">${labels[i]}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+          </div>
+        ` : ''}
+      </div>
+
+      ${dlsState.error ? `
+        <div class="p-2.5 rounded-lg bg-[#F6DFD7] border border-[#4E3626] text-xs font-bold">${esc(dlsState.error)}</div>
+      ` : ''}
+
+      ${!dlsState.rawText ? `
+        <div class="p-6 text-center nb-subtle text-xs font-bold text-muted">
+          ${esc(tr('Este deck público ainda não tem uma lista de cartas anexada pelo autor.', 'This public deck does not have a card list attached by the author yet.'))}
+        </div>
+      ` : (dlsState.loadingCards ? `
+        <div class="p-8 text-center text-xs font-black text-muted">
+          ${esc(tr(`Carregando ${rawCount} cartas do Scryfall...`, `Loading ${rawCount} cards from Scryfall...`))}
+        </div>
+      ` : (cards.length ? `
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-black uppercase tracking-wider text-muted">${esc(tr('Decklist', 'Decklist'))}</span>
+            <input id="dls-spectator-search" type="search" value="${esc(dlsState.spectatorSearch || '')}"
+              placeholder="${esc(tr('Buscar carta nesta lista...', 'Search card in this list...'))}"
+              class="px-2.5 py-1 text-xs w-52 bg-[#FCF8F0]" />
+          </div>
+          <div class="inline-flex items-center gap-1">
+            <button type="button" data-dls-view="visual" class="nb-pill px-2.5 py-1 text-xs ${dlsState.viewMode === 'visual' ? 'nb-pill-active' : ''}">${esc(tr('Imagens', 'Images'))}</button>
+            <button type="button" data-dls-view="text" class="nb-pill px-2.5 py-1 text-xs ${dlsState.viewMode === 'text' ? 'nb-pill-active' : ''}">${esc(tr('Texto', 'Text'))}</button>
+          </div>
+        </div>
+
+        ${(part.commanders.length || part.companions.length) ? `
+          <div class="nb-subtle p-3 space-y-2">
+            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Zona de Comando', 'Command Zone'))}</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              ${part.commanders.map(c => `
+                <a href="${esc(scryfallCardUrl(c.name))}" target="_blank" rel="noopener noreferrer" class="space-y-1 block hover:opacity-90">
+                  ${c.imageNormal ? `<img src="${esc(c.imageNormal)}" alt="${esc(c.name)}" loading="lazy" class="w-full rounded-xl border-2 border-[#4E3626] aspect-[488/680] object-cover" />` : ''}
+                  <div class="text-[11px] font-black truncate">★ ${esc(c.name)}</div>
+                </a>
+              `).join('')}
+              ${part.companions.map(c => `
+                <a href="${esc(scryfallCardUrl(c.name))}" target="_blank" rel="noopener noreferrer" class="space-y-1 block hover:opacity-90">
+                  ${c.imageNormal ? `<img src="${esc(c.imageNormal)}" alt="${esc(c.name)}" loading="lazy" class="w-full rounded-xl border-2 border-[#53589A] aspect-[488/680] object-cover" />` : ''}
+                  <div class="text-[11px] font-black truncate">★ Companion · ${esc(c.name)}</div>
+                </a>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${dlsState.viewMode === 'visual' ? `
+          <div class="space-y-4">
+            ${part.groups.map(g => `
+              <div class="space-y-2">
+                <div class="flex items-center gap-2 pb-1 border-b border-[#DCCBAE]">
+                  <span class="text-xs font-black">${esc(g.label)}</span>
+                  <span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-yellow tabular-nums">${g.count}</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  ${g.cards.map(c => `
+                    <a href="${esc(scryfallCardUrl(c.name))}" target="_blank" rel="noopener noreferrer" class="space-y-1 block hover:opacity-90">
+                      <div class="relative">
+                        ${c.imageNormal ? `<img src="${esc(c.imageNormal)}" alt="${esc(c.name)}" loading="lazy" class="w-full rounded-lg border border-[#4E3626] aspect-[488/680] object-cover bg-[#F3ECE0]" />` : `<div class="w-full rounded-lg border border-[#4E3626] aspect-[488/680] p-2 text-[10px] font-bold bg-[#FCF8F0]">${esc(c.name)}</div>`}
+                        ${c.qty > 1 ? `<span class="absolute top-1 left-1 px-1 py-0.2 rounded bg-[#4E3626] text-[#F1D27A] text-[10px] font-black">×${c.qty}</span>` : ''}
+                      </div>
+                      <div class="text-[10px] font-extrabold truncate">${esc(c.name)}</div>
+                    </a>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${part.groups.map(g => `
+              <div class="nb-subtle p-3 space-y-1">
+                <div class="flex items-center justify-between pb-1 border-b border-[#DCCBAE]">
+                  <span class="text-xs font-black">${esc(g.label)}</span>
+                  <span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-yellow tabular-nums">${g.count}</span>
+                </div>
+                <div class="divide-y divide-[#DCCBAE] text-xs">
+                  ${g.cards.map(c => `<a href="${esc(scryfallCardUrl(c.name))}" target="_blank" rel="noopener noreferrer" class="py-1 flex items-center justify-between gap-2 hover:underline"><span class="truncate"><strong class="text-muted mr-1">${c.qty}</strong>${esc(c.name)}</span><span class="text-[10px] font-mono text-muted shrink-0">${esc((c.manaCost || '').replace(/[{}]/g, ''))}</span></a>`).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+
+        ${part.sideboard && part.sideboard.length ? `
+          <div class="nb-subtle p-3 space-y-1.5">
+            <div class="text-xs font-black">Sideboard (${part.sideboard.reduce((a, c) => a + (Number(c.qty) || 1), 0)})</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${part.sideboard.map(c => `<a href="${esc(scryfallCardUrl(c.name))}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded bg-[#FCF8F0] border border-[#4E3626] text-[11px] font-bold hover:bg-[#F1D27A]/50">${c.qty}× ${esc(c.name)}</a>`).join('')}
+            </div>
+          </div>
+        ` : ''}
+      ` : `
+        <textarea readonly rows="10" class="w-full p-2.5 text-xs font-mono bg-[#F3ECE0] leading-relaxed">${esc(dlsState.rawText)}</textarea>
+      `))}
+    </div>
+  `;
+}
+
 export function renderDecklistShareModal() {
   const host = document.getElementById('decklist-share-modal');
   if (!host) return;
@@ -686,18 +1111,22 @@ export function renderDecklistShareModal() {
   }
 
   const isImport = dlsState.mode === 'import';
-  const title = isImport
-    ? tr('Decklist Compartilhada · Bilio', 'Shared Decklist · Bilio')
-    : tr('Compartilhar Deck', 'Share Deck Card');
+  const isSpectator = dlsState.mode === 'spectator';
+  const isWide = isImport || isSpectator;
+  const title = isSpectator
+    ? tr('Página Pública do Deck · Bilio', 'Public Deck Page · Bilio')
+    : (isImport
+      ? tr('Decklist Compartilhada · Bilio', 'Shared Decklist · Bilio')
+      : tr('Compartilhar Deck', 'Share Deck Card'));
 
   host.classList.remove('hidden');
   host.innerHTML = `
     <div id="dls-backdrop" class="rc-backdrop flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div class="nb-card w-full ${isImport ? 'max-w-3xl' : 'max-w-lg'} max-h-[92dvh] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="nb-card w-full ${isSpectator ? 'max-w-4xl' : (isWide ? 'max-w-3xl' : 'max-w-lg')} max-h-[92dvh] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label="${esc(title)}">
         <div class="px-4 sm:px-5 py-3.5 bg-[#F1D27A] border-b-2 border-[#4E3626] flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-8 h-8 rounded-lg bg-[#FCF8F0] border-2 border-[#4E3626] inline-flex items-center justify-center text-[#4E3626] shrink-0">
-              ${dlsIcon('share', 15)}
+              ${dlsIcon(isSpectator ? 'globe' : 'share', 15)}
             </span>
             <h2 class="text-sm sm:text-base font-black truncate">${esc(title)}</h2>
           </div>
@@ -706,7 +1135,7 @@ export function renderDecklistShareModal() {
           </button>
         </div>
         <div class="p-4 sm:p-5 overflow-y-auto scroll-thin flex-1">
-          ${isImport ? renderImportModalBody() : renderExportModalBody()}
+          ${isSpectator ? renderSpectatorModalBody() : (isImport ? renderImportModalBody() : renderExportModalBody())}
         </div>
       </div>
     </div>
@@ -831,6 +1260,100 @@ export function handleDecklistShareClick(e, ctx) {
     return true;
   }
 
+  if (e.target.closest('#btn-dls-publish-public')) {
+    if (!cloudState.user || !cloudState.user.uid) {
+      showToast(tr('Entre com sua conta Google em Conta para publicar uma página pública de deck.', 'Sign in with Google in Account to publish a public deck page.'), 'error');
+      return true;
+    }
+    if (dlsState.publicBusy || !dlsState.deckKey) return true;
+    dlsState.publicBusy = true;
+    renderDecklistShareModal();
+    publishPublicDeck(dlsState.deckKey, dlsState.cardModel, dlsState.rawText, state.playerName || '').then(res => {
+      dlsState.publicBusy = false;
+      if (!res.ok) {
+        const msg = res.reason === 'permission-denied'
+          ? tr('Permissão negada no Firestore — verifique se as firestore.rules v3.16.0 foram publicadas no Firebase Console.', 'Firestore permission denied — verify firestore.rules v3.16.0 are published in Firebase Console.')
+          : tr('Não foi possível publicar a página pública agora.', 'Could not publish public page right now.');
+        showToast(msg, 'error');
+        renderDecklistShareModal();
+        return;
+      }
+      dlsState.isPublic = true;
+      dlsState.publicId = res.publicId;
+      dlsState.publicUrl = res.url;
+      dlsState.qrTarget = 'bilio';
+      rebuildDeckShareCanvas();
+      renderDecklistShareModal();
+      const appCtx = ctx || dlsAppCtx;
+      if (appCtx && typeof appCtx.render === 'function') appCtx.render();
+      showToast(tr('Página pública ativa! Link curto e QR Code atualizados.', 'Public deck page live! Short link & QR Code updated.'));
+    });
+    return true;
+  }
+
+  if (e.target.closest('#btn-dls-unpublish-public')) {
+    if (dlsState.publicBusy || !dlsState.deckKey) return true;
+    dlsState.publicBusy = true;
+    renderDecklistShareModal();
+    unpublishPublicDeck(dlsState.deckKey).then(res => {
+      dlsState.publicBusy = false;
+      if (!res.ok) {
+        showToast(tr('Não foi possível tornar o deck privado agora.', 'Could not unpublish deck right now.'), 'error');
+        renderDecklistShareModal();
+        return;
+      }
+      dlsState.isPublic = false;
+      dlsState.publicId = '';
+      dlsState.publicUrl = '';
+      rebuildDeckShareCanvas();
+      renderDecklistShareModal();
+      const appCtx = ctx || dlsAppCtx;
+      if (appCtx && typeof appCtx.render === 'function') appCtx.render();
+      showToast(tr('Deck voltou a ser privado (página pública removida).', 'Deck is now private (public page removed).'));
+    });
+    return true;
+  }
+
+  if (e.target.closest('#btn-dls-copy-public-link')) {
+    const url = dlsState.publicUrl || dlsState.shareUrl;
+    if (url) {
+      copyTextToClipboard(url, tr('Link público do deck copiado! Qualquer pessoa pode visualizar como espectador.', 'Public deck link copied! Anyone can view it read-only.'));
+    }
+    return true;
+  }
+
+  if (e.target.closest('#btn-dls-preview-public')) {
+    if (dlsState.publicId && dlsState.cardModel) {
+      const m = dlsState.cardModel;
+      openPublicDeckSpectator(dlsState.publicId, {
+        id: dlsState.publicId,
+        ownerUid: cloudState.user?.uid || '',
+        ownerName: state.playerName || cloudState.user?.displayName || '',
+        deckName: m.deckName,
+        format: m.formatKey,
+        cmd1: m.cmd1,
+        cmd2: m.cmd2,
+        companion: m.companionName,
+        colors: m.colors || [],
+        archetype: m.archetypeLabel || '',
+        bracketLabel: m.bracketLabel || '',
+        bracketNum: m.bracketNum || 0,
+        powerOverall: m.overallPower || 0,
+        lands: m.lands || 0,
+        ramp: m.ramp || 0,
+        draw: m.draw || 0,
+        interaction: m.interaction || 0,
+        avgMv: m.avgMv || 0,
+        curve: m.curve || [],
+        cardCount: m.cardCount || 0,
+        externalUrl: m.externalUrl || '',
+        rawText: dlsState.rawText,
+        url: dlsState.publicUrl
+      });
+    }
+    return true;
+  }
+
   if (e.target.closest('#btn-dls-copy-link')) {
     if (dlsState.shareUrl) {
       copyTextToClipboard(dlsState.shareUrl, tr('Link da decklist copiado! Qualquer pessoa pode abrir no Bilio.', 'Decklist link copied! Anyone can open it in Bilio.'));
@@ -911,5 +1434,22 @@ export function handleDecklistShareClick(e, ctx) {
     return true;
   }
 
+  return false;
+}
+
+export function handleDecklistShareInput(e) {
+  if (!dlsState.open || dlsState.mode !== 'spectator') return false;
+  if (e.target && e.target.id === 'dls-spectator-search') {
+    const val = e.target.value;
+    const pos = e.target.selectionStart;
+    dlsState.spectatorSearch = val;
+    renderDecklistShareModal();
+    const nextInp = document.getElementById('dls-spectator-search');
+    if (nextInp) {
+      nextInp.focus();
+      if (pos !== null && nextInp.setSelectionRange) nextInp.setSelectionRange(pos, pos);
+    }
+    return true;
+  }
   return false;
 }
