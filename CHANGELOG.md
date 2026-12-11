@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.19.0` (`usebilio/usebilio.github.io` · `97` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.20.0` (`usebilio/usebilio.github.io` · `98` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,19 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-10 — Fechamento do Dia (`v3.13.0` → `v3.19.0`)
+- **Publicação atômica no GitHub Pages:** `v3.19.0` publicada ao vivo em `usebilio/usebilio.github.io` (Commit **`35e3801b6b`** · `116` arquivos limpos, `97` módulos JS, `0` erros em `scripts/validate-arch.py`).
+- **Âncora estável criada e verificada (`Rar.exe t` → Tudo OK):** `bilio-v3.17.0-ancora-estavel.rar` (510 KB · Commit `174d7f3ffa`).
+- **Regra permanente estabelecida:** **Fluxo Test-First** — toda novidade é desenvolvida primeiro em staging isolado e compilada no arquivo fixo `bilio-testes.html` (com cópia no chat) para teste prévio antes de promover para `commander-match-tracker/` e subir no GitHub Pages.
+- **Entregas do dia:**
+  - `v3.13.0` → `v3.13.2`: link clicável de convite de amigo direcionado ao perfil, compartilhamento de decklist, limpeza automática da caixa de decklist ao abrir novo deck, som de clique em todos os botões/cards clicáveis do app e link do canal da Rebell Lily (`https://www.youtube.com/@RebellLily`) no rodapé.
+  - `v3.14.0` → `v3.14.1`: **Card Visual de Compartilhamento de Deck (`1080 × 1350 PNG`)** com QR Code (corrigido travamento com timeout de 4,5s na arte Scryfall), **Sistema de Pastas** (criar/renomear/excluir + mover/remover direto nos cards), **Filtro por Bracket (`B1–B5`)**, **Ordenação de Decks** (Volume, Winrate, Alfabética × Crescente/Decrescente), **Busca de Comandante no Scryfall + colar/construir do 0** no cadastro de novo deck e **Filtro Multi-Oponentes** (ver jogos com 2+ amigos juntos).
+  - `v3.16.0`: **Páginas Públicas de Decks (Modo Espectador + Link Curto `?d=...`)** usando a coleção `publicDecks/{deckId}` no Firestore (`firestore.rules v3.16.0` publicadas no Firebase Console).
+  - `v3.17.0`: **Bancada de Construção 2.0** — 26 Pacotes de Tema `8×8` + `+ Novo Pacote`, **Navegador Visual Paginado** (`← Anterior` / `Próxima →`, `Ampliar 3×`, preços USD, patch cirúrgico in-place sem piscada e sem pulo de rolagem), **Preencher automático (`Auto-Fill`) + Barra Flutuante `Desfazer`**, atalhos de base de mana e clique tátil exclusivo em botões-chave (`bilio-key-press`).
+  - `v3.18.0`: **Nova Estética Oficial Blueprint v2 (Sun-Washed Laguna & Midnight Periwinkle)** — malha milimetrada dupla, moldura perimetral dupla, cantos vivos `0px`, faixas técnicas, `Space Grotesk` + `JetBrains Mono`, responsividade para celulares estreitos e **QR Code Pixel-Perfect ISO** (`#000000` sobre `#FFFFFF`, `quietModules = 4`, `296 × 296 px` + alerta 1-clique **`Gerar QR Curto (Público)`**).
+  - `v3.19.0`: **Contenção Mobile de Menus Flutuantes & Tags nas Caixas** — dropdowns (`Temas`, `Formato`, `Idioma`) em `position: fixed` sempre legíveis e dentro da tela (corrigido esmagamento de 52px e corte pela direita), `clampFloatingPopovers()` em filtros/pastas/menu da carta, `#kpi-strip` responsivo em 1 coluna abaixo de `480px` e `flex-wrap` + contenção de tags validados em `320px`, `375px` e `500px`.
+- **Pendências / lembretes:** testar `v3.19.0` no celular em `https://usebilio.github.io` na próxima sessão e revogar o token temporário do GitHub quando encerrar os deploys assistidos.
 
 ### 2026-12-08 / 2026-12-09 — Fechamento do Dia (`v3.5.2` → `v3.12.2`)
 - **Publicação atômica no GitHub Pages:** `v3.12.2` publicada ao vivo em `usebilio/usebilio.github.io` (`109` arquivos limpos, `90` módulos JS, `0` erros em `scripts/validate-arch.py`).
@@ -35,6 +48,12 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.20.0` — Tema Claro Padrão, Logo Botão Home (Animação Jingle + Bell), Loader Giratório em Loop & KPIs Exclusivos na Visão Geral
+- **Tema Claro (Sun-Washed Laguna) como Padrão Oficial (`index.html`, `src/lib/config/themes.config.js`):** novos acessos abrem sempre no tema Claro (`default`) com a pílula **`Claro`** ativa, mantendo **`Auto`** e **`Noturno`** opcionais no menu de Temas.
+- **Logo Botão Home com Animação do Jingle + Som Bell (`index.html`, `src/components/ui/header.view.js`, `src/services/sound.service.js`, `src/styles/components.css`):** clicar no quadrado do logo ou na palavra `Bilio` retorna imediatamente para a `Visão Geral` (fechando decks/menus abertos e rolando ao topo), executando a animação sincronizada do Jingle (`0,82s`: impacto na sombra, giro/flash da estrela de 4 pontas, shockwave Terracotta + anel dourado do sino e rebote elástico) acompanhada apenas pelo toque cristalino do **Bell (`1760 Hz`)**.
+- **Logo Girando em Loop nas Telas de Carregamento (`src/components/ui/bilio-loader.view.js`, `src/app/main.js`, views de Scryfall/Cards/Artes/Bancada/Páginas Públicas):** componente reutilizável `renderBilioSpinner` integrado em todas as telas de carregamento + watchdog automático `syncBilioSlowLoader` (`> 1,1s`) para qualquer operação mais demorada.
+- **KPI Strip Exclusivo na `Visão Geral` (`src/styles/components.css`):** corrigida a especificidade de `#kpi-strip:not(.hidden)` / `#kpi-strip.hidden { display: none !important; }` para os 5 cards de resumo aparecerem apenas na `Visão Geral`.
 
 ### `v3.19.0` — Contenção Mobile de Menus Flutuantes & Tags nas Caixas (`320px–500px`)
 - **Menus Flutuantes Sempre Legíveis no Viewport (`index.html`, `src/components/ui/header.view.js`, `src/app/main.js`, `src/styles/components.css`):**

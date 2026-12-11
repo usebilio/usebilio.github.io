@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="light dark" />
+  <meta name="color-scheme" content="only light" />
   <meta name="supported-color-schemes" content="light dark" />
   <meta name="theme-color" content="#F1D27A" />
-  <script>(function(){try{var s=localStorage.getItem('cmt_theme_v1')||'';var ex=localStorage.getItem('cmt_theme_explicit_v1')==='1';var isAuto=!s||s==='auto'||(s==='default'&&!ex);var dark=isAuto?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches):(s==='midnight');var t=isAuto?(dark?'midnight':'default'):s;var r=document.documentElement;if(t&&t!=='default')r.setAttribute('data-theme',t);r.style.colorScheme=dark?'dark':'only light';var cs=document.querySelector('meta[name="color-scheme"]');if(cs)cs.setAttribute('content',dark?'dark':'only light');var tc=document.querySelector('meta[name="theme-color"]');if(tc&&dark)tc.setAttribute('content','#161823');}catch(_){}})();</script>
+  <script>(function(){try{var s=(localStorage.getItem('cmt_theme_v1')||'').trim();var isAuto=s==='auto';var dark=isAuto?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches):(s==='midnight');var t=isAuto?(dark?'midnight':'default'):(s||'default');var r=document.documentElement;if(t&&t!=='default')r.setAttribute('data-theme',t);r.style.colorScheme=dark?'dark':'only light';var cs=document.querySelector('meta[name="color-scheme"]');if(cs)cs.setAttribute('content',dark?'dark':'only light');var tc=document.querySelector('meta[name="theme-color"]');if(tc&&dark)tc.setAttribute('content','#161823');}catch(_){}})();</script>
   <title>Bilio — Commander (EDH)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,8 +15,8 @@
   <link rel="icon" type="image/svg+xml" href="./logo.svg" />
   <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png" />
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
-  <link rel="stylesheet" href="./src/styles/tokens.css?v=3.19.0" />
-  <link rel="stylesheet" href="./src/styles/components.css?v=3.19.0" />
+  <link rel="stylesheet" href="./src/styles/tokens.css?v=3.20.0" />
+  <link rel="stylesheet" href="./src/styles/components.css?v=3.20.0" />
 </head>
 <body class="antialiased min-h-screen overflow-x-hidden">
   <!-- Floating Neo-Brutalist Tooltip -->
@@ -24,6 +24,9 @@
 
   <!-- Toast Notification -->
   <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-[calc(100vw-24px)] nb-card-sm px-4 py-2.5 text-xs font-extrabold flex items-center gap-2"></div>
+
+  <!-- Global Slow-Loading Spinning Bilio Logo Overlay -->
+  <div id="bilio-loading-overlay" class="hidden"></div>
 
   <!-- Local Data Hub & Backup Modal -->
   <div id="data-hub-modal" class="hidden"></div>
@@ -66,17 +69,26 @@
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <!-- Brand & Punchy Title -->
         <div class="flex items-start gap-3">
-          <div class="bilio-brand-logo nb-icon-box !w-12 !h-12 !rounded-none bg-[#F1D27A] !border-2 !border-[#4E3626] mt-0.5 overflow-hidden" aria-hidden="true">
-            <svg width="48" height="48" viewBox="0 0 56 56" fill="none" stroke="#4E3626" stroke-linecap="square" stroke-linejoin="miter">
-              <rect class="logo-bg" x="0" y="0" width="56" height="56" rx="0" fill="#F1D27A" stroke="none"/>
-              <path class="logo-b" d="M14.5 12.2H29.5C35.2 12.2 39.0 15.2 39.0 20.0C39.0 23.4 36.8 26.0 33.5 27.0C37.8 28.0 41.0 31.0 41.0 35.5C41.0 40.6 36.8 43.8 30.6 43.8H14.5V12.2Z" fill="#FCF8F0" stroke-width="2.5"/>
-              <path class="logo-spark" d="M26.8 15.6L28.1 18.8L31.3 20.1L28.1 21.4L26.8 24.6L25.5 21.4L22.3 20.1L25.5 18.8Z" fill="#D7653A" stroke-width="1.7"/>
-              <rect class="logo-pill" x="22.4" y="31.5" width="11.4" height="6.2" rx="0" fill="#E2A64B" stroke-width="2.0"/>
-            </svg>
+          <div class="bilio-logo-wrap relative mt-0.5 shrink-0">
+            <span class="bilio-logo-shockwave" aria-hidden="true"></span>
+            <span class="bilio-logo-bell-ring" aria-hidden="true"></span>
+            <span class="bilio-logo-shadow" aria-hidden="true"></span>
+            <button id="btn-bilio-home" type="button" data-bilio-home="1"
+              aria-label="Bilio — Voltar para a página inicial"
+              data-tip="Voltar para a página inicial"
+              class="bilio-brand-logo bilio-logo-btn nb-icon-box !w-12 !h-12 !rounded-none bg-[#F1D27A] !border-2 !border-[#4E3626] overflow-hidden cursor-pointer relative z-10 block p-0">
+              <svg width="48" height="48" viewBox="0 0 56 56" fill="none" stroke="#4E3626" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                <rect class="logo-bg" x="0" y="0" width="56" height="56" rx="0" fill="#F1D27A" stroke="none"/>
+                <path class="logo-b" d="M14.5 12.2H29.5C35.2 12.2 39.0 15.2 39.0 20.0C39.0 23.4 36.8 26.0 33.5 27.0C37.8 28.0 41.0 31.0 41.0 35.5C41.0 40.6 36.8 43.8 30.6 43.8H14.5V12.2Z" fill="#FCF8F0" stroke-width="2.5"/>
+                <path class="logo-spark" d="M26.8 15.6L28.1 18.8L31.3 20.1L28.1 21.4L26.8 24.6L25.5 21.4L22.3 20.1L25.5 18.8Z" fill="#D7653A" stroke-width="1.7"/>
+                <rect class="logo-pill" x="22.4" y="31.5" width="11.4" height="6.2" rx="0" fill="#E2A64B" stroke-width="2.0"/>
+                <rect class="logo-flash" x="0" y="0" width="56" height="56" fill="#FCF8F0" stroke="none" opacity="0"/>
+              </svg>
+            </button>
           </div>
           <div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-base font-black tracking-[-0.04em] leading-none text-[#4E3626]">Bilio</span>
+              <button type="button" data-bilio-home="1" class="text-base font-black tracking-[-0.04em] leading-none text-[#4E3626] cursor-pointer hover:opacity-75 bg-transparent border-0 p-0">Bilio</button>
               <div id="format-menu-wrap" class="relative">
                 <button id="btn-format-menu" type="button" aria-haspopup="menu" aria-expanded="false"
                   data-tip="Selecionar formato de Magic: The Gathering"
@@ -273,6 +285,6 @@
   </div>
   </div>
 
-  <script type="module" src="./src/app/main.js?v=3.19.0"></script>
+  <script type="module" src="./src/app/main.js?v=3.20.0"></script>
 </body>
 </html>

@@ -6,8 +6,24 @@ import { getMatches, getFormatMatches, rebuildMatches } from '../../lib/data/mat
 import { canAccessProFeatures } from '../../services/cloud/firebase.service.js';
 import { renderManaIdentityHtml } from './mana-identity.view.js';
 import { esc } from '../../lib/utils/formatters.js';
-import { isSoundEnabled, toggleSoundEnabled } from '../../services/sound.service.js';
+import { isSoundEnabled, toggleSoundEnabled, playBilioLogoBell } from '../../services/sound.service.js';
 import { showToast } from './toast.js';
+
+let bilioJingleAnimTimer = null;
+
+export function triggerBilioLogoJingle() {
+  playBilioLogoBell();
+  const wrap = document.querySelector('.bilio-logo-wrap');
+  if (!wrap) return;
+  wrap.classList.remove('is-jingling');
+  void wrap.offsetWidth;
+  wrap.classList.add('is-jingling');
+  if (bilioJingleAnimTimer) clearTimeout(bilioJingleAnimTimer);
+  bilioJingleAnimTimer = setTimeout(() => {
+    wrap.classList.remove('is-jingling');
+    bilioJingleAnimTimer = null;
+  }, 880);
+}
 
 function positionHeaderDropdown(dropEl, anchorBtn) {
   if (!dropEl || !anchorBtn || dropEl.classList.contains('hidden')) return;
@@ -147,6 +163,11 @@ export function syncHeaderAndI18n() {
   }
 
   const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  const homeLogoBtn = document.getElementById('btn-bilio-home');
+  if (homeLogoBtn) {
+    homeLogoBtn.setAttribute('aria-label', tr('Bilio — Voltar para a página inicial', 'Bilio — Back to home page'));
+    homeLogoBtn.setAttribute('data-tip', tr('Voltar para a página inicial', 'Back to home page'));
+  }
   setText('hero-tagline', tr('Seu legado em números.', 'The numbers of your legacy.'));
   setText('nav-lbl-overview', tr('Visão Geral', 'Overview'));
   setText('nav-lbl-decks', 'Decks');
@@ -337,6 +358,21 @@ function commitPlayerName(rawVal, { render }) {
 }
 
 export function handleHeaderClick(e, { render, onDataChange }) {
+  if (e.target.closest('[data-bilio-home]')) {
+    state.formatMenuOpen = false;
+    state.themeMenuOpen = false;
+    state.langMenuOpen = false;
+    state.editingPlayerName = false;
+    state.selectedDeck = null;
+    state.deckDetailTab = 'summary';
+    state.selectedPlayer = null;
+    state.tab = 'overview';
+    render();
+    triggerBilioLogoJingle();
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
+    return true;
+  }
+
   if (e.target.closest('#btn-sound-toggle')) {
     const on = toggleSoundEnabled();
     syncHeaderAndI18n();

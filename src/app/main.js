@@ -2,9 +2,11 @@ import { state } from '../lib/state/store.js';
 import { applyTheme, initSystemThemeListener } from '../lib/config/themes.config.js';
 import { tr } from '../services/i18n.service.js';
 import { initAutoFileSync } from '../services/storage/backup.service.js';
-import { initCloudSync } from '../services/cloud/firebase.service.js';
-import { initFriendsCloud } from '../services/cloud/friends.cloud.js';
-import { initMetricsCloud } from '../services/cloud/metrics.cloud.js';
+import { initCloudSync, cloudState } from '../services/cloud/firebase.service.js';
+import { initFriendsCloud, friendsState } from '../services/cloud/friends.cloud.js';
+import { initMetricsCloud, metricsState } from '../services/cloud/metrics.cloud.js';
+import { daUiState } from '../lib/deck-analysis/deck-analysis-meta.js';
+import { syncBilioSlowLoader } from '../components/ui/bilio-loader.view.js';
 import { getMatches, getFilteredMatches, isDemoMode, rebuildMatches } from '../lib/data/matches.repository.js';
 import { renderActiveTab } from './tabs.registry.js';
 import { initTooltipSystem, normalizeNativeTitles } from '../components/ui/tooltip.js';
@@ -143,6 +145,25 @@ function render(preserveFocusId = null) {
   renderRecapModal();
   renderFriendsModal();
   renderDeckCardBrowserModal();
+
+  // Global watchdog: if any background/on-page load takes > 1.1s, display looping spinning Bilio logo
+  let slowBusy = false;
+  let slowLabel = '';
+  let slowSub = '';
+  if (state.deckXrayAnalyzing || daUiState.loading) {
+    slowBusy = true;
+    slowLabel = tr('Analisando deck no Scryfall...', 'Analyzing deck via Scryfall...');
+    slowSub = tr('Calculando curva, sinergia, Karsten e 4 Quadrantes.', 'Computing curve, synergy, Karsten, and 4 Quadrants.');
+  } else if (daUiState.goldfishLoading) {
+    slowBusy = true;
+    slowLabel = tr('Rodando simulação Goldfish...', 'Running Goldfish simulation...');
+    slowSub = tr('Testando milhares de mãos iniciais e curvas de mana.', 'Testing thousands of opening hands and mana curves.');
+  } else if (cloudState.feedbackLoading || friendsState.loading || metricsState.loading) {
+    slowBusy = true;
+    slowLabel = tr('Sincronizando com o Bilio Cloud...', 'Syncing with Bilio Cloud...');
+    slowSub = tr('Carregando dados atualizados da sua conta.', 'Fetching up-to-date account data.');
+  }
+  syncBilioSlowLoader({ busy: slowBusy, label: slowLabel, sublabel: slowSub, delayMs: 1100 });
 
   normalizeNativeTitles(document);
   requestAnimationFrame(() => {

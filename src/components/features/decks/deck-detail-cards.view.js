@@ -17,6 +17,7 @@ import {
   evaluateDeckLegality
 } from '../../../lib/deck-analysis/deck-legality.js';
 import { esc } from '../../../lib/utils/formatters.js';
+import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
 import {
   ddIcon,
   ddRenderCardCategoryPicker,
@@ -617,9 +618,12 @@ export function ddRenderDecklistTab(deckKey) {
       ${!isLoading && !(cache && cache.error) && templateBp ? ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { commanders, formatKey }) : ''}
 
       ${isLoading ? `
-        <div class="nb-card p-8 text-center space-y-2">
-          <div class="text-sm font-black">${esc(tr(`Carregando ${parsedCount} cartas e imagens oficiais do Scryfall...`, `Loading ${parsedCount} cards & official Scryfall images...`))}</div>
-          <p class="text-xs font-semibold text-muted">${esc(tr('A primeira carga leva ~1 segundo e fica em cache na sessão.', 'First load takes ~1 second and stays cached in memory.'))}</p>
+        <div class="nb-card p-8 text-center">
+          ${renderBilioSpinner({
+            size: 'lg',
+            label: tr(`Carregando ${parsedCount} cartas e imagens oficiais do Scryfall...`, `Loading ${parsedCount} cards & official Scryfall images...`),
+            sublabel: tr('A primeira carga leva alguns segundos e fica em cache na sessão.', 'First load takes a few seconds and stays cached in memory.')
+          })}
         </div>
       ` : (cache && cache.error ? `
         <div class="nb-card p-6 text-center space-y-3">

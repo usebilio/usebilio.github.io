@@ -14,6 +14,7 @@ import {
 } from '../../../lib/deck-analysis/deck-legality.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { esc } from '../../../lib/utils/formatters.js';
+import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
 
 function plusSvg(size = 12) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
@@ -407,8 +408,12 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
         ` : ''}
 
         ${state.deckBuilderLoading ? `
-          <div class="p-4 text-center text-xs font-bold text-muted">
-            ${esc(tr('Consultando Scryfall com as regras do formato...', 'Querying Scryfall with format rules...'))}
+          <div class="p-4 text-center">
+            ${renderBilioSpinner({
+              size: 'sm',
+              compact: true,
+              label: tr('Consultando Scryfall com as regras do formato...', 'Querying Scryfall with format rules...')
+            })}
           </div>
         ` : (results.length ? `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 max-h-[420px] overflow-y-auto scroll-thin pr-1">

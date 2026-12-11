@@ -23,6 +23,7 @@ import {
 import { parseDecklistText } from '../../lib/deck-analysis/decklist-parser.js';
 import { fetchDeckCardsFromScryfall } from '../../services/scryfall-collection.service.js';
 import { loadCommanderArtImages } from '../../services/scryfall-art.service.js';
+import { renderBilioSpinner } from './bilio-loader.view.js';
 import { isDeckCommanderCard, partitionDeckCardsForDisplay } from '../../lib/deck-analysis/deck-grouping.js';
 import { evaluateDeckLegality } from '../../lib/deck-analysis/deck-legality.js';
 import { analyzeResolvedDeck } from '../../lib/deck-analysis/deck-scoring.js';
@@ -556,9 +557,12 @@ function renderExportCardTab() {
 
       <div class="flex items-center justify-center rounded-xl bg-[#0D0F17]/30 p-2 border border-[#4E3626]/40">
         ${dlsState.loadingCard ? `
-          <div class="py-16 text-center space-y-2">
-            <div class="text-sm font-black">${esc(tr('Gerando Card do Deck & QR Code...', 'Rendering Deck Card & QR Code...'))}</div>
-            <p class="text-xs font-semibold text-muted">${esc(tr('Buscando arte oficial do comandante no Scryfall.', 'Fetching official commander artwork from Scryfall.'))}</p>
+          <div class="py-14 px-4">
+            ${renderBilioSpinner({
+              size: 'lg',
+              label: tr('Gerando Card do Deck & QR Code...', 'Rendering Deck Card & QR Code...'),
+              sublabel: tr('Buscando arte oficial do comandante no Scryfall.', 'Fetching official commander artwork from Scryfall.')
+            })}
           </div>
         ` : (dlsState.cardDataUrl ? `
           <img id="deck-share-preview-img" src="${dlsState.cardDataUrl}"
@@ -802,8 +806,11 @@ function renderImportModalBody() {
       ` : ''}
 
       ${dlsState.loadingCards ? `
-        <div class="p-8 text-center text-xs font-black text-muted">
-          ${esc(tr(`Carregando ${rawCount} cartas do Scryfall...`, `Loading ${rawCount} cards from Scryfall...`))}
+        <div class="p-8 text-center">
+          ${renderBilioSpinner({
+            size: 'md',
+            label: tr(`Carregando ${rawCount} cartas do Scryfall...`, `Loading ${rawCount} cards from Scryfall...`)
+          })}
         </div>
       ` : (cards.length ? `
         <div class="flex items-center justify-between gap-2">
@@ -875,9 +882,12 @@ function renderImportModalBody() {
 function renderSpectatorModalBody() {
   if (dlsState.publicLoading) {
     return `
-      <div class="p-10 text-center space-y-2">
-        <div class="text-sm font-black">${esc(tr('Carregando página pública do deck...', 'Loading public deck page...'))}</div>
-        <p class="text-xs font-semibold text-muted">${esc(tr('Buscando informações e cartas no Bilio e no Scryfall.', 'Fetching deck details and cards from Bilio & Scryfall.'))}</p>
+      <div class="p-10 text-center">
+        ${renderBilioSpinner({
+          size: 'lg',
+          label: tr('Carregando página pública do deck...', 'Loading public deck page...'),
+          sublabel: tr('Buscando informações e cartas no Bilio e no Scryfall.', 'Fetching deck details and cards from Bilio & Scryfall.')
+        })}
       </div>
     `;
   }
@@ -1029,8 +1039,11 @@ function renderSpectatorModalBody() {
           ${esc(tr('Este deck público ainda não tem uma lista de cartas anexada pelo autor.', 'This public deck does not have a card list attached by the author yet.'))}
         </div>
       ` : (dlsState.loadingCards ? `
-        <div class="p-8 text-center text-xs font-black text-muted">
-          ${esc(tr(`Carregando ${rawCount} cartas do Scryfall...`, `Loading ${rawCount} cards from Scryfall...`))}
+        <div class="p-8 text-center">
+          ${renderBilioSpinner({
+            size: 'md',
+            label: tr(`Carregando ${rawCount} cartas do Scryfall...`, `Loading ${rawCount} cards from Scryfall...`)
+          })}
         </div>
       ` : (cards.length ? `
         <div class="flex items-center justify-between gap-2 flex-wrap">

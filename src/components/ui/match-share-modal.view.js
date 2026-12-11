@@ -6,6 +6,7 @@ import { extractMatchShareModel, renderMatchShareCardCanvas } from '../../lib/sh
 import { deckDisplayName } from '../../lib/decks/deck-style.service.js';
 import { esc } from '../../lib/utils/formatters.js';
 import { showToast } from './toast.js';
+import { renderBilioSpinner } from './bilio-loader.view.js';
 
 const msModalState = {
   open: false,
@@ -96,9 +97,12 @@ export function renderMatchShareModal() {
       <!-- Card Preview -->
       <div class="flex-1 min-h-0 overflow-y-auto scroll-thin flex items-center justify-center rounded-xl bg-[#0D0F17]/30 p-2 border border-[#4E3626]/40">
         ${msModalState.loading ? `
-          <div class="py-16 text-center space-y-2">
-            <div class="text-sm font-black">${esc(tr('Buscando artes dos comandantes no Scryfall...', 'Fetching commander artworks from Scryfall...'))}</div>
-            <p class="text-xs font-semibold text-muted">${esc(tr('Montando o card da partida em alta definição.', 'Rendering your high-resolution match card.'))}</p>
+          <div class="py-14 px-4">
+            ${renderBilioSpinner({
+              size: 'lg',
+              label: tr('Buscando artes dos comandantes no Scryfall...', 'Fetching commander artworks from Scryfall...'),
+              sublabel: tr('Montando o card da partida em alta definição.', 'Rendering your high-resolution match card.')
+            })}
           </div>
         ` : (msModalState.dataUrl ? `
           <img id="match-share-preview-img" src="${msModalState.dataUrl}"

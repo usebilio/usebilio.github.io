@@ -4,6 +4,7 @@ let sndCtx = null;
 let sndNoiseBuf = null;
 let sndInitialized = false;
 let sndLastClickAt = 0;
+let sndJingleActiveStoppers = [];
 // Off by default — users can opt in via the header speaker toggle
 let sndEnabled = readString(STORAGE_KEYS.SOUND_ENABLED, '0') === '1';
 
@@ -138,7 +139,7 @@ function sndMechKey({
   } catch (_) {}
 }
 
-function sndTypewriterBell(delay = 0.032) {
+function sndTypewriterBell(delay = 0.032, { gain = 0.032, dur = 0.16, shimmer = false } = {}) {
   const ctx = sndEnsureContext();
   if (!ctx) return;
   try {
@@ -148,12 +149,189 @@ function sndTypewriterBell(delay = 0.032) {
     osc.frequency.setValueAtTime(1760, now);
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0.0001, now);
-    amp.gain.linearRampToValueAtTime(0.032, now + 0.004);
-    amp.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    amp.gain.linearRampToValueAtTime(gain, now + 0.004);
+    amp.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(amp);
     amp.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.17);
+    osc.stop(now + dur + 0.02);
+    if (shimmer) {
+      const hi = ctx.createOscillator();
+      hi.type = 'sine';
+      hi.frequency.setValueAtTime(3520, now);
+      const hiAmp = ctx.createGain();
+      hiAmp.gain.setValueAtTime(0.0001, now);
+      hiAmp.gain.linearRampToValueAtTime(gain * 0.28, now + 0.003);
+      hiAmp.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(0.18, dur * 0.55));
+      hi.connect(hiAmp);
+      hiAmp.connect(ctx.destination);
+      hi.start(now);
+      hi.stop(now + dur + 0.02);
+    }
+  } catch (_) {}
+}
+
+/**
+ * Plays only the signature crisp Bilio vintage bell (1760Hz + harmonic shimmer)
+ * for the interactive Home Logo button.
+ */
+export function playBilioLogoBell() {
+  const ctx = sndEnsureContext();
+  if (!ctx) return;
+  while (sndJingleActiveStoppers.length) {
+    const fn = sndJingleActiveStoppers.pop();
+    try { fn(); } catch (_) {}
+  }
+  try {
+    const now = ctx.currentTime + 0.015;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(1, now);
+    master.connect(ctx.destination);
+    sndJingleActiveStoppers.push(() => {
+      try {
+        master.gain.cancelScheduledValues(ctx.currentTime);
+        master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.012);
+      } catch (_) {}
+    });
+
+    // Primary 1760 Hz vintage typewriter/service bell
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1760, now);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, now);
+    amp.gain.linearRampToValueAtTime(0.095, now + 0.004);
+    amp.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+    osc.connect(amp);
+    amp.connect(master);
+    osc.start(now);
+    osc.stop(now + 0.48);
+
+    // Subtle 3520 Hz bright metallic shimmer overtone
+    const hi = ctx.createOscillator();
+    hi.type = 'sine';
+    hi.frequency.setValueAtTime(3520, now);
+    const hiAmp = ctx.createGain();
+    hiAmp.gain.setValueAtTime(0.0001, now);
+    hiAmp.gain.linearRampToValueAtTime(0.028, now + 0.003);
+    hiAmp.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    hi.connect(hiAmp);
+    hiAmp.connect(master);
+    hi.start(now);
+    hi.stop(now + 0.24);
+  } catch (_) {}
+}
+
+/**
+ * Plays the official Bilio Laguna Rhodes + Enter & Sino (1760Hz) jingle.
+ * Exact cues synced with the Bilio brand vinheta:
+ *   - 0.04s: C5 (523.25 Hz) + warm Fmaj9 root
+ *   - 0.25s: D5 (587.33 Hz)
+ *   - 0.46s: F5 (698.46 Hz)
+ *   - 0.72s: A5 (880.00 Hz) sparkle top note
+ *   - 1.62s: Firm Bilio Enter mechanical key click
+ *   - 1.65s: Vintage 1760 Hz typewriter bell shimmer
+ */
+export function playBilioJingle() {
+  const ctx = sndEnsureContext();
+  if (!ctx) return;
+  // Cleanly stop any previous jingle instance if user taps the logo rapidly
+  while (sndJingleActiveStoppers.length) {
+    const fn = sndJingleActiveStoppers.pop();
+    try { fn(); } catch (_) {}
+  }
+
+  try {
+    const t0 = ctx.currentTime + 0.015;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.88, t0);
+
+    const warmth = ctx.createBiquadFilter();
+    warmth.type = 'lowpass';
+    warmth.frequency.setValueAtTime(4400, t0);
+    warmth.Q.setValueAtTime(0.7, t0);
+    master.connect(warmth);
+    warmth.connect(ctx.destination);
+
+    sndJingleActiveStoppers.push(() => {
+      try {
+        master.gain.cancelScheduledValues(ctx.currentTime);
+        master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.015);
+      } catch (_) {}
+    });
+
+    const playRhodesNote = (freq, startOff, dur, peakGain, { sparkle = false } = {}) => {
+      const start = t0 + startOff;
+      // Fundamental warm Rhodes body
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(freq, start);
+
+      // Gentle 2nd harmonic warmth
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(freq * 2, start);
+
+      // Soft tine bell attack (3rd harmonic transient)
+      const tine = ctx.createOscillator();
+      tine.type = 'sine';
+      tine.frequency.setValueAtTime(freq * (sparkle ? 4 : 3), start);
+
+      const g1 = ctx.createGain();
+      g1.gain.setValueAtTime(0.0001, start);
+      g1.gain.linearRampToValueAtTime(peakGain, start + 0.009);
+      g1.gain.exponentialRampToValueAtTime(peakGain * 0.42, start + Math.min(0.24, dur * 0.35));
+      g1.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.0001, start);
+      g2.gain.linearRampToValueAtTime(peakGain * 0.22, start + 0.008);
+      g2.gain.exponentialRampToValueAtTime(0.0001, start + Math.min(0.45, dur * 0.55));
+
+      const gTine = ctx.createGain();
+      gTine.gain.setValueAtTime(0.0001, start);
+      gTine.gain.linearRampToValueAtTime(peakGain * (sparkle ? 0.24 : 0.13), start + 0.004);
+      gTine.gain.exponentialRampToValueAtTime(0.0001, start + (sparkle ? 0.18 : 0.09));
+
+      osc1.connect(g1); g1.connect(master);
+      osc2.connect(g2); g2.connect(master);
+      tine.connect(gTine); gTine.connect(master);
+
+      osc1.start(start); osc1.stop(start + dur + 0.04);
+      osc2.start(start); osc2.stop(start + dur + 0.04);
+      tine.start(start); tine.stop(start + 0.24);
+    };
+
+    // Soft Fmaj9 electric piano pad bed
+    playRhodesNote(174.61, 0.04, 1.85, 0.055); // F3
+    playRhodesNote(220.00, 0.25, 1.65, 0.042); // A3
+    playRhodesNote(261.63, 0.46, 1.48, 0.042); // C4
+    playRhodesNote(329.63, 0.46, 1.48, 0.036); // E4
+    playRhodesNote(392.00, 0.72, 1.35, 0.038); // G4
+
+    // Signature 4-note Laguna Rhodes arpeggio: C5 -> D5 -> F5 -> A5
+    playRhodesNote(523.25, 0.04, 1.15, 0.155); // C5
+    playRhodesNote(587.33, 0.25, 1.10, 0.160); // D5
+    playRhodesNote(698.46, 0.46, 1.18, 0.168); // F5
+    playRhodesNote(880.00, 0.72, 1.45, 0.185, { sparkle: true }); // A5 ✦
+
+    // Exact Bilio Enter mechanical click at 1.620s + 1760Hz vintage typewriter bell at 1.650s
+    const enterTimer = setTimeout(() => {
+      sndMechKey({
+        delay: 0,
+        clickFreq: 3100,
+        clickGain: 0.17,
+        clickDur: 0.010,
+        thockStart: 185,
+        thockEnd: 70,
+        thockGain: 0.17,
+        thockDur: 0.038,
+        bodyFreq: 780,
+        bodyGain: 0.10
+      });
+      sndTypewriterBell(0.03, { gain: 0.068, dur: 0.42, shimmer: true });
+    }, 1620);
+    sndJingleActiveStoppers.push(() => clearTimeout(enterTimer));
   } catch (_) {}
 }
 
@@ -221,7 +399,7 @@ export function initSoundSystem() {
     if (!sndEnabled) return;
     const el = e.target && e.target.closest ? e.target.closest(INTERACTIVE_SOUND_SELECTOR) : null;
     if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
-    if (el.id === 'btn-sound-toggle') return;
+    if (el.id === 'btn-sound-toggle' || el.id === 'btn-bilio-home' || el.closest('#btn-bilio-home, [data-bilio-home]')) return;
 
     const nowMs = Date.now();
     if (nowMs - sndLastClickAt < 35) return;

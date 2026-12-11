@@ -266,22 +266,24 @@ export function isDarkTheme(key) {
   return key === 'midnight';
 }
 
+export function isAutoThemeChoice() {
+  return readString(STORAGE_KEYS.THEME, '').trim() === 'auto';
+}
+
 export function hasExplicitThemeChoice() {
-  const saved = readString(STORAGE_KEYS.THEME, '').trim();
-  if (!saved || saved === 'auto') return false;
-  if (!MTG_THEMES.some(t => t.key === saved)) return false;
-  // Legacy 'default' written before dark mode existed is treated as automatic unless explicitly chosen
-  if (saved === 'default') {
-    return readString(STORAGE_KEYS.THEME_EXPLICIT, '') === '1';
-  }
-  return true;
+  return !isAutoThemeChoice();
 }
 
 export function loadTheme() {
-  if (hasExplicitThemeChoice()) {
-    return readString(STORAGE_KEYS.THEME, 'default').trim();
+  const saved = readString(STORAGE_KEYS.THEME, '').trim();
+  if (saved === 'auto') {
+    return prefersSystemDark() ? 'midnight' : 'default';
   }
-  return prefersSystemDark() ? 'midnight' : 'default';
+  if (saved && MTG_THEMES.some(t => t.key === saved)) {
+    return saved;
+  }
+  // Bilio official default theme: Light (Sun-Washed Laguna)
+  return 'default';
 }
 
 export function saveTheme(key, { explicit = true } = {}) {
@@ -300,7 +302,7 @@ export function initSystemThemeListener(onSystemThemeChange) {
   try {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const handler = evt => {
-      if (hasExplicitThemeChoice()) return;
+      if (!isAutoThemeChoice()) return;
       const nextKey = evt.matches ? 'midnight' : 'default';
       if (typeof onSystemThemeChange === 'function') onSystemThemeChange(nextKey);
     };

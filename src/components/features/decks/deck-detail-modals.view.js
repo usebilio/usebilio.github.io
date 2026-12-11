@@ -2,6 +2,7 @@ import { state } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { getDeckCardCategories, getDeckCardPrints } from '../../../services/decklist-storage.service.js';
 import { esc, scryfallCardUrl } from '../../../lib/utils/formatters.js';
+import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
 
 export function ddIcon(name, size = 14) {
   const paths = {
@@ -134,9 +135,12 @@ export function ddRenderArtPickerModal(deckKey, cards) {
 
         <div class="overflow-y-auto scroll-thin pr-1 flex-1">
           ${state.decklistArtPickerLoading ? `
-            <div class="py-12 text-center space-y-2">
-              <div class="text-sm font-black">${esc(tr(`Buscando artes de "${target.name}" no Scryfall...`, `Loading "${target.name}" printings from Scryfall...`))}</div>
-              <p class="text-xs font-semibold text-muted">${esc(tr('Carregando edições, showcase, borderless e promos.', 'Fetching sets, showcase, borderless, and promos.'))}</p>
+            <div class="py-12 text-center">
+              ${renderBilioSpinner({
+                size: 'md',
+                label: tr(`Buscando artes de "${target.name}" no Scryfall...`, `Loading "${target.name}" printings from Scryfall...`),
+                sublabel: tr('Carregando edições, showcase, borderless e promos.', 'Fetching sets, showcase, borderless, and promos.')
+              })}
             </div>
           ` : (state.decklistArtPickerError ? `
             <div class="py-8 text-center space-y-2">

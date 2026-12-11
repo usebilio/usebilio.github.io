@@ -5,6 +5,7 @@ import { getDeckCardsCacheEntry, getDeckCardPackageMap } from '../../../services
 import { isDeckCommanderCard } from '../../../lib/deck-analysis/deck-grouping.js';
 import { canPairAsCommanders, validateCardAddition } from '../../../lib/deck-analysis/deck-legality.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
+import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
 import { esc } from '../../../lib/utils/formatters.js';
 
 function cbIcon(name, size = 14) {
@@ -253,13 +254,23 @@ export function renderDeckCardBrowserModal() {
           ${state.deckBrowserError ? `
             <div class="p-3 rounded-xl bg-[#F6DFD7] border-2 border-[#4E3626] text-xs font-extrabold">${esc(state.deckBrowserError)}</div>
           ` : (state.deckBrowserLoading ? `
-            <div class="grid ${gridCls}">
-              ${Array.from({ length: isLarge ? 6 : 15 }, () => `
-                <div class="space-y-2">
-                  <div class="w-full aspect-[488/680] rounded-xl border-2 border-[#4E3626]/30 bilio-skeleton"></div>
-                  <div class="h-3 w-3/4 rounded bilio-skeleton"></div>
-                </div>
-              `).join('')}
+            <div class="space-y-4">
+              <div class="flex justify-center">
+                ${renderBilioSpinner({
+                  size: 'sm',
+                  compact: true,
+                  label: tr('Buscando cartas no Scryfall...', 'Fetching cards from Scryfall...'),
+                  sublabel: tr('Organizando sugestões para o seu comandante.', 'Sorting suggestions for your commander.')
+                })}
+              </div>
+              <div class="grid ${gridCls}">
+                ${Array.from({ length: isLarge ? 6 : 15 }, () => `
+                  <div class="space-y-2">
+                    <div class="w-full aspect-[488/680] rounded-xl border-2 border-[#4E3626]/30 bilio-skeleton"></div>
+                    <div class="h-3 w-3/4 rounded bilio-skeleton"></div>
+                  </div>
+                `).join('')}
+              </div>
             </div>
           ` : (results.length ? `
             <div class="grid ${gridCls}">

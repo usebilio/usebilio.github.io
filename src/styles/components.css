@@ -871,10 +871,13 @@ body[data-theme="midnight"] .bilio-skeleton {
   max-width: calc(100vw - 24px);
 }
 /* Responsive KPI Strip: 1 col (< 480px), 2 cols (480–1023px), 5 cols (>= 1024px) */
-#kpi-strip {
+#kpi-strip:not(.hidden) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+#kpi-strip.hidden {
+  display: none !important;
 }
 @media (min-width: 480px) {
   #kpi-strip {
@@ -1115,4 +1118,182 @@ body[data-theme="midnight"] #kpi-strip .nb-folder:nth-child(even) .nb-folder-bod
 .lc-fullscreen .rounded-lg,
 .lc-fullscreen .lc-quadrant {
   border-radius: 16px !important;
+}
+
+/* ==========================================================================
+   BILIO LOGO HOME BUTTON — SYNCHRONIZED JINGLE ANIMATION (v3.20)
+   Exact choreography from bilio-vinheta-laguna-enter-sino (2.35s):
+   Notes (0.04/0.25/0.46/0.72s) -> Hover lift (1.44s) -> Enter slam (1.62s)
+   + Terracotta Shockwave + 1760Hz Golden Bell Ring (1.65s) + Elastic rebound
+   ========================================================================== */
+.bilio-logo-wrap {
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+}
+.bilio-logo-shadow {
+  position: absolute;
+  inset: 0;
+  transform: translate(4px, 4px);
+  background: var(--t-shadow, #4E3626);
+  pointer-events: none;
+  z-index: 1;
+}
+.bilio-logo-btn {
+  position: relative;
+  z-index: 10;
+  box-shadow: none !important;
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bilio-logo-btn:hover {
+  transform: translate(-1.5px, -1.5px);
+}
+.bilio-logo-btn:active {
+  transform: translate(3px, 3px);
+}
+.bilio-logo-btn .logo-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.bilio-logo-shockwave,
+.bilio-logo-bell-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+}
+.bilio-logo-shockwave {
+  border: 2.5px solid #D7653A;
+}
+.bilio-logo-bell-ring {
+  border: 2px solid #E2A64B;
+}
+body[data-theme="midnight"] .bilio-logo-shockwave {
+  border-color: #B8CEE2;
+}
+body[data-theme="midnight"] .bilio-logo-bell-ring {
+  border-color: #53589A;
+}
+
+/* Synchronized 0.82s Jingle-style Logo Impact + Bell Ring choreography */
+@keyframes bilioJingleTile {
+  0%    { transform: translate(0, 0) scale(1); }
+  10%   { transform: translate(4px, 4px) scale(0.94); }
+  28%   { transform: translate(-2px, -2px) scale(1.05); }
+  48%   { transform: translate(1px, 1px) scale(0.985); }
+  68%   { transform: translate(-0.5px, -0.5px) scale(1.01); }
+  100%  { transform: translate(0, 0) scale(1); }
+}
+
+@keyframes bilioJingleSpark {
+  0%    { transform: rotate(0deg) scale(1); fill: #D7653A; }
+  14%   { transform: rotate(90deg) scale(1.38); fill: #FCF8F0; }
+  45%   { transform: rotate(180deg) scale(1.16); fill: #D7653A; }
+  75%   { transform: rotate(180deg) scale(0.96); fill: #D7653A; }
+  100%  { transform: rotate(180deg) scale(1); fill: #D7653A; }
+}
+
+@keyframes bilioJingleFlash {
+  0%    { opacity: 0; }
+  10%   { opacity: 0.48; }
+  36%, 100% { opacity: 0; }
+}
+
+@keyframes bilioJingleShockwave {
+  0%    { opacity: 0; transform: scale(1); }
+  8%    { opacity: 0.95; transform: scale(1.02); }
+  65%   { opacity: 0; transform: scale(1.65); }
+  100%  { opacity: 0; transform: scale(1.65); }
+}
+
+@keyframes bilioJingleBellRing {
+  0%, 6% { opacity: 0; transform: scale(1); }
+  14%   { opacity: 0.92; transform: scale(1.06); }
+  88%   { opacity: 0; transform: scale(1.96); }
+  100%  { opacity: 0; transform: scale(1.96); }
+}
+
+.bilio-logo-wrap.is-jingling .bilio-logo-btn {
+  animation: bilioJingleTile 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.bilio-logo-wrap.is-jingling .logo-spark {
+  animation: bilioJingleSpark 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.bilio-logo-wrap.is-jingling .logo-flash {
+  animation: bilioJingleFlash 0.82s linear forwards;
+}
+.bilio-logo-wrap.is-jingling .bilio-logo-shockwave {
+  animation: bilioJingleShockwave 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.bilio-logo-wrap.is-jingling .bilio-logo-bell-ring {
+  animation: bilioJingleBellRing 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ==========================================================================
+   BILIO SPINNING LOGO LOADER — LOOPING ANIMATION FOR SLOW SCREENS (v3.20)
+   ========================================================================== */
+@keyframes bilioLoaderSpin {
+  0%   { transform: rotate(0deg) scale(1); }
+  12%  { transform: rotate(-10deg) scale(0.95); }
+  58%  { transform: rotate(374deg) scale(1.04); }
+  74%  { transform: rotate(356deg) scale(0.99); }
+  86%, 100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes bilioLoaderSparkPulse {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50%      { transform: rotate(-180deg) scale(1.24); }
+}
+
+@keyframes bilioLoaderHalo {
+  0%   { opacity: 0.72; transform: scale(0.98); }
+  70%  { opacity: 0; transform: scale(1.48); }
+  100% { opacity: 0; transform: scale(1.48); }
+}
+
+.bilio-spin-loader {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.bilio-spin-loader-halo {
+  position: absolute;
+  inset: -3px;
+  border: 2px solid #D7653A;
+  pointer-events: none;
+  animation: bilioLoaderHalo 1.35s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+body[data-theme="midnight"] .bilio-spin-loader-halo {
+  border-color: #B8CEE2;
+}
+.bilio-spin-loader-tile {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--t-border, #4E3626);
+  background: #F1D27A;
+  box-shadow: 3px 3px 0 var(--t-shadow, #4E3626);
+  animation: bilioLoaderSpin 1.35s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.bilio-spin-loader-tile .logo-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bilioLoaderSparkPulse 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bilio-logo-wrap.is-jingling .bilio-logo-btn,
+  .bilio-logo-wrap.is-jingling .logo-spark,
+  .bilio-logo-wrap.is-jingling .bilio-logo-shockwave,
+  .bilio-logo-wrap.is-jingling .bilio-logo-bell-ring {
+    animation-duration: 0.01ms !important;
+  }
+  .bilio-spin-loader-tile {
+    animation: bilioLoaderSpin 2.8s linear infinite !important;
+  }
 }
