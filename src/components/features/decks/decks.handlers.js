@@ -15,7 +15,11 @@ import {
   getDeckColorIdentity,
   getEnemyCmdColorIdentity,
   deckDisplayName,
-  pruneDeckMetaEntry
+  pruneDeckMetaEntry,
+  addDeckFolder,
+  setDeckFolder,
+  renameDeckFolder,
+  deleteDeckFolder
 } from '../../../lib/decks/deck-style.service.js';
 import { calcStats, calcTurnStats } from '../../../lib/stats/stats.utils.js';
 import {
@@ -278,8 +282,32 @@ async function runDeckXrayAnalysis(deckKey, render, { fromSaved = false } = {}) 
   }
 }
 
+let newDeckCmdSearchTimer = null;
+let newDeckCmdSearchSeq = 0;
+
 function blankNewDeckDraft() {
-  return { name: '', cmd1: '', cmd2: '', partner: false, colors: [], colorsTouched: false, url: '', borrowed: false };
+  return {
+    name: '',
+    nameAutoFilled: false,
+    cmd1: '',
+    cmd2: '',
+    cmd1Card: null,
+    cmd2Card: null,
+    partner: false,
+    colors: [],
+    colorsTouched: false,
+    url: '',
+    folder: (state.deckFolderFilter && state.deckFolderFilter !== 'all' && state.deckFolderFilter !== '__none__')
+      ? state.deckFolderFilter
+      : '',
+    borrowed: false,
+    startMode: 'basic', // 'basic' | 'paste' | 'builder'
+    decklistText: '',
+    cmdSearchSlot: '',
+    cmdSearchLoading: false,
+    cmdSearchResults: [],
+    cmdSearchError: ''
+  };
 }
 
 function syncNewDeckDraftFromDom() {
@@ -288,12 +316,86 @@ function syncNewDeckDraftFromDom() {
   const c1El = document.getElementById('new-deck-cmd1');
   const c2El = document.getElementById('new-deck-cmd2');
   const uEl = document.getElementById('new-deck-url');
+  const fEl = document.getElementById('new-deck-folder');
   const bEl = document.getElementById('new-deck-borrowed');
+  const lEl = document.getElementById('new-deck-list-input');
   if (nEl) state.newDeckDraft.name = nEl.value;
   if (c1El) state.newDeckDraft.cmd1 = c1El.value;
   if (c2El) state.newDeckDraft.cmd2 = c2El.value;
   if (uEl) state.newDeckDraft.url = uEl.value;
+  if (fEl) state.newDeckDraft.folder = fEl.value;
   if (bEl) state.newDeckDraft.borrowed = bEl.checked;
+  if (lEl) state.newDeckDraft.decklistText = lEl.value;
+}
+
+function recalcNewDeckDraftColors(draft) {
+  if (!draft) return;
+  const merged = new Set();
+  const addCols = (arr) => {
+    if (Array.isArray(arr)) arr.forEach(c => merged.add(c));
+  };
+  if (draft.cmd1Card && Array.isArray(draft.cmd1Card.colorIdentity)) {
+    addCols(draft.cmd1Card.colorIdentity);
+  } else if (draft.cmd1) {
+    addCols(getEnemyCmdColorIdentity(draft.cmd1));
+  }
+  if (draft.partner) {
+    if (draft.cmd2Card && Array.isArray(draft.cmd2Card.colorIdentity)) {
+      addCols(draft.cmd2Card.colorIdentity);
+    } else if (draft.cmd2) {
+      addCols(getEnemyCmdColorIdentity(draft.cmd2));
+    }
+  }
+  draft.colors = MANA_ORDER.filter(c => merged.has(c));
+}
+
+async function runNewDeckCommanderSearch(slot, rawQuery, render, preserveInputId = '') {
+  if (!state.newDeckDraft) return;
+  const q = String(rawQuery || '').trim();
+  const mySeq = ++newDeckCmdSearchSeq;
+  if (q.length < 2) {
+    state.newDeckDraft.cmdSearchSlot = '';
+    state.newDeckDraft.cmdSearchLoading = false;
+    state.newDeckDraft.cmdSearchResults = [];
+    state.newDeckDraft.cmdSearchError = '';
+    render(preserveInputId || undefined);
+    return;
+  }
+
+  const activeFmt = getActiveFormat();
+  const isCmdFmt = Boolean(activeFmt && activeFmt.cmdFormat);
+  state.newDeckDraft.cmdSearchSlot = slot;
+  state.newDeckDraft.cmdSearchLoading = true;
+  state.newDeckDraft.cmdSearchError = '';
+  render(preserveInputId || undefined);
+
+  try {
+    let results = await searchScryfallCardsForBuilder(isCmdFmt ? `${q} is:commander` : q, {
+      formatKey: state.format || 'commander',
+      strictRules: false,
+      limit: 8
+    });
+    if (isCmdFmt && !results.length) {
+      results = await searchScryfallCardsForBuilder(q, {
+        formatKey: state.format || 'commander',
+        strictRules: false,
+        limit: 8
+      });
+    }
+    if (mySeq !== newDeckCmdSearchSeq || !state.newDeckDraft) return;
+    state.newDeckDraft.cmdSearchLoading = false;
+    state.newDeckDraft.cmdSearchResults = results;
+    state.newDeckDraft.cmdSearchError = results.length
+      ? ''
+      : tr('Nenhuma carta encontrada no Scryfall para esta busca.', 'No cards found on Scryfall for this query.');
+    render(preserveInputId || undefined);
+  } catch (_) {
+    if (mySeq !== newDeckCmdSearchSeq || !state.newDeckDraft) return;
+    state.newDeckDraft.cmdSearchLoading = false;
+    state.newDeckDraft.cmdSearchResults = [];
+    state.newDeckDraft.cmdSearchError = tr('Não foi possível consultar o Scryfall agora.', 'Could not reach Scryfall right now.');
+    render(preserveInputId || undefined);
+  }
 }
 
 export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
@@ -320,9 +422,160 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     return true;
   }
 
+  // Deck Folder & Bracket Filters + Folder Manager
+  const folderFilterBtn = e.target.closest('[data-deck-folder-filter]');
+  if (folderFilterBtn) {
+    state.deckFolderFilter = folderFilterBtn.dataset.deckFolderFilter || 'all';
+    render();
+    return true;
+  }
+
+  const bracketFilterBtn = e.target.closest('[data-deck-bracket-filter]');
+  if (bracketFilterBtn) {
+    state.deckBracketFilter = bracketFilterBtn.dataset.deckBracketFilter || 'all';
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-reset-deck-filters]')) {
+    state.deckMinGames = 0;
+    state.deckFolderFilter = 'all';
+    state.deckBracketFilter = 'all';
+    state.deckSearch = '';
+    state.onlyFavorites = false;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-toggle-folder-manager]')) {
+    state.showDeckFolderManager = !state.showDeckFolderManager;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('#btn-create-deck-folder')) {
+    const inp = document.getElementById('deck-folder-new-input');
+    const raw = (inp ? inp.value : state.deckFolderNewInput || '').trim();
+    if (!raw) {
+      showToast(tr('Digite um nome para a pasta.', 'Enter a folder name.'), 'error');
+      return true;
+    }
+    const created = addDeckFolder(raw);
+    state.deckFolderNewInput = '';
+    render();
+    showToast(tr(`Pasta "${created}" criada!`, `Folder "${created}" created!`));
+    return true;
+  }
+
+  const renameFolderBtn = e.target.closest('[data-rename-deck-folder]');
+  if (renameFolderBtn) {
+    const oldName = renameFolderBtn.dataset.renameDeckFolder;
+    const next = typeof window !== 'undefined'
+      ? window.prompt(tr(`Novo nome para a pasta "${oldName}":`, `New name for folder "${oldName}":`), oldName)
+      : '';
+    if (next && next.trim() && next.trim() !== oldName) {
+      renameDeckFolder(oldName, next.trim());
+      if (state.deckFolderFilter && state.deckFolderFilter.toLowerCase() === oldName.toLowerCase()) {
+        state.deckFolderFilter = next.trim();
+      }
+      render();
+      showToast(tr(`Pasta renomeada para "${next.trim()}"!`, `Folder renamed to "${next.trim()}"!`));
+    }
+    return true;
+  }
+
+  const deleteFolderBtn = e.target.closest('[data-delete-deck-folder]');
+  if (deleteFolderBtn) {
+    const target = deleteFolderBtn.dataset.deleteDeckFolder;
+    deleteDeckFolder(target);
+    if (state.deckFolderFilter && state.deckFolderFilter.toLowerCase() === target.toLowerCase()) {
+      state.deckFolderFilter = 'all';
+    }
+    render();
+    showToast(tr(`Pasta "${target}" removida (seus decks foram mantidos).`, `Folder "${target}" deleted (your decks were kept).`));
+    return true;
+  }
+
   if (e.target.closest('[data-new-deck-partner]')) {
     syncNewDeckDraftFromDom();
     state.newDeckDraft.partner = !state.newDeckDraft.partner;
+    if (!state.newDeckDraft.partner) {
+      state.newDeckDraft.cmd2 = '';
+      state.newDeckDraft.cmd2Card = null;
+      if (!state.newDeckDraft.colorsTouched) recalcNewDeckDraftColors(state.newDeckDraft);
+    }
+    render();
+    return true;
+  }
+
+  const searchNewCmdBtn = e.target.closest('[data-search-new-cmd]');
+  if (searchNewCmdBtn) {
+    syncNewDeckDraftFromDom();
+    const slot = searchNewCmdBtn.dataset.searchNewCmd === 'cmd2' ? 'cmd2' : 'cmd1';
+    const q = slot === 'cmd2' ? state.newDeckDraft.cmd2 : state.newDeckDraft.cmd1;
+    if (String(q || '').trim().length < 2) {
+      showToast(tr('Digite pelo menos 2 letras para buscar no Scryfall.', 'Type at least 2 letters to search Scryfall.'), 'error');
+      return true;
+    }
+    runNewDeckCommanderSearch(slot, q, render, slot === 'cmd2' ? 'new-deck-cmd2' : 'new-deck-cmd1');
+    return true;
+  }
+
+  const pickNewCmdBtn = e.target.closest('[data-pick-new-cmd]');
+  if (pickNewCmdBtn && state.newDeckDraft) {
+    syncNewDeckDraftFromDom();
+    const slot = pickNewCmdBtn.dataset.pickNewCmd === 'cmd2' ? 'cmd2' : 'cmd1';
+    const idx = Number(pickNewCmdBtn.dataset.pickNewCmdIdx);
+    const results = Array.isArray(state.newDeckDraft.cmdSearchResults) ? state.newDeckDraft.cmdSearchResults : [];
+    const card = results[idx];
+    if (card && card.name) {
+      cacheScryfallSimpleCard(card);
+      if (slot === 'cmd2') {
+        state.newDeckDraft.cmd2 = card.name;
+        state.newDeckDraft.cmd2Card = card;
+      } else {
+        state.newDeckDraft.cmd1 = card.name;
+        state.newDeckDraft.cmd1Card = card;
+      }
+      if (!state.newDeckDraft.name.trim() || state.newDeckDraft.nameAutoFilled) {
+        const autoName = (state.newDeckDraft.partner && state.newDeckDraft.cmd1 && state.newDeckDraft.cmd2)
+          ? `${state.newDeckDraft.cmd1} // ${state.newDeckDraft.cmd2}`
+          : (state.newDeckDraft.cmd1 || state.newDeckDraft.cmd2 || '');
+        if (autoName) {
+          state.newDeckDraft.name = autoName;
+          state.newDeckDraft.nameAutoFilled = true;
+        }
+      }
+      state.newDeckDraft.colorsTouched = false;
+      recalcNewDeckDraftColors(state.newDeckDraft);
+      state.newDeckDraft.cmdSearchSlot = '';
+      state.newDeckDraft.cmdSearchResults = [];
+      state.newDeckDraft.cmdSearchError = '';
+      render();
+    }
+    return true;
+  }
+
+  const clearNewCmdBtn = e.target.closest('[data-clear-new-cmd]');
+  if (clearNewCmdBtn && state.newDeckDraft) {
+    syncNewDeckDraftFromDom();
+    const slot = clearNewCmdBtn.dataset.clearNewCmd === 'cmd2' ? 'cmd2' : 'cmd1';
+    if (slot === 'cmd2') {
+      state.newDeckDraft.cmd2 = '';
+      state.newDeckDraft.cmd2Card = null;
+    } else {
+      state.newDeckDraft.cmd1 = '';
+      state.newDeckDraft.cmd1Card = null;
+    }
+    if (!state.newDeckDraft.colorsTouched) recalcNewDeckDraftColors(state.newDeckDraft);
+    render();
+    return true;
+  }
+
+  const startModeBtn = e.target.closest('[data-new-deck-start]');
+  if (startModeBtn && state.newDeckDraft) {
+    syncNewDeckDraftFromDom();
+    state.newDeckDraft.startMode = startModeBtn.dataset.newDeckStart || 'basic';
     render();
     return true;
   }
@@ -343,9 +596,13 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
   if (e.target.id === 'btn-save-new-deck') {
     syncNewDeckDraftFromDom();
     const d = state.newDeckDraft;
-    const rawName = (d.name || '').trim();
+    const cmd1 = (d.cmd1 || '').trim();
+    const partner = Boolean(d.partner);
+    const cmd2 = partner ? (d.cmd2 || '').trim() : '';
+    const fallbackName = cmd1 ? (partner && cmd2 ? `${cmd1} // ${cmd2}` : cmd1) : '';
+    const rawName = (d.name || '').trim() || fallbackName;
     if (!rawName) {
-      showToast(tr('Informe o nome do deck.', 'Please enter the deck name.'), 'error');
+      showToast(tr('Informe o nome do deck ou busque um comandante.', 'Please enter a deck name or search a commander.'), 'error');
       return true;
     }
     const rawUrl = (d.url || '').trim();
@@ -355,23 +612,34 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       return true;
     }
 
+    const startMode = d.startMode || 'basic';
+    const rawPasteList = String(d.decklistText || '').trim();
+    if (startMode === 'paste' && !parseDecklistText(rawPasteList).length) {
+      showToast(tr('Cole uma decklist válida (ex.: "1 Sol Ring") ou mude para "Apenas registrar" / "Começar do 0".', 'Paste a valid decklist (e.g. "1 Sol Ring") or switch to "Register only" / "Build from 0".'), 'error');
+      return true;
+    }
+
     const borrowed = Boolean(d.borrowed) || /\(emprestado\)/i.test(rawName);
     const baseName = rawName.replace(/\s*\((?:emprestado|borrowed)\)/gi, '').trim();
     const deckKey = borrowed ? `${baseName} (emprestado)` : baseName;
 
-    const cmd1 = (d.cmd1 || '').trim();
-    const partner = Boolean(d.partner);
-    const cmd2 = partner ? (d.cmd2 || '').trim() : '';
-
-    // Resolve colors: user-picked OR auto-detected from commander / deck name
+    // Resolve colors: user-picked OR Scryfall commander card OR known lookup
     let colors = MANA_ORDER.filter(c => (d.colors || []).includes(c));
     if (!d.colorsTouched && !colors.length) {
       const merged = new Set();
-      const c1 = getEnemyCmdColorIdentity(cmd1 || baseName);
-      if (Array.isArray(c1)) c1.forEach(x => merged.add(x));
+      if (d.cmd1Card && Array.isArray(d.cmd1Card.colorIdentity)) {
+        d.cmd1Card.colorIdentity.forEach(x => merged.add(x));
+      } else {
+        const c1 = getEnemyCmdColorIdentity(cmd1 || baseName);
+        if (Array.isArray(c1)) c1.forEach(x => merged.add(x));
+      }
       if (partner && cmd2) {
-        const c2 = getEnemyCmdColorIdentity(cmd2);
-        if (Array.isArray(c2)) c2.forEach(x => merged.add(x));
+        if (d.cmd2Card && Array.isArray(d.cmd2Card.colorIdentity)) {
+          d.cmd2Card.colorIdentity.forEach(x => merged.add(x));
+        } else {
+          const c2 = getEnemyCmdColorIdentity(cmd2);
+          if (Array.isArray(c2)) c2.forEach(x => merged.add(x));
+        }
       }
       colors = MANA_ORDER.filter(c => merged.has(c));
     }
@@ -393,6 +661,16 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     deckMeta[deckKey] = nextMeta;
     saveDeckMeta();
 
+    const chosenFolder = String(d.folder || '').trim();
+    if (chosenFolder) {
+      setDeckFolder(deckKey, chosenFolder);
+    }
+
+    const activeFmt = getActiveFormat();
+    const isCmdFmt = Boolean(activeFmt && activeFmt.cmdFormat);
+    const pickedCmd1Card = d.cmd1Card || null;
+    const pickedCmd2Card = partner ? (d.cmd2Card || null) : null;
+
     state.selectedDeck = deckKey;
     state.deckMinGames = 0;
     state.showNewDeckForm = false;
@@ -404,6 +682,52 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckXrayDecklistDraft = '';
     state.deckXrayDecklistDraftDeck = '';
     state.deckXrayError = '';
+
+    if (startMode === 'paste') {
+      saveDecklistText(deckKey, rawPasteList);
+      state.deckDetailTab = 'decklist';
+      state.decklistGroupBy = 'template';
+      state.deckBuilderOpen = false;
+      onDataChange();
+      runDeckXrayAnalysis(deckKey, render, { fromSaved: true });
+      return true;
+    }
+
+    if (startMode === 'builder') {
+      state.deckDetailTab = 'decklist';
+      state.decklistGroupBy = 'template';
+      state.deckBuilderOpen = true;
+      state.deckBuilderQuery = '';
+      state.deckBuilderResults = [];
+      state.deckBuilderError = '';
+      const seedLines = [];
+      const seedCards = [];
+      if (isCmdFmt && cmd1) {
+        seedLines.push('Commander');
+        seedLines.push(`1 ${cmd1}`);
+        if (pickedCmd1Card) seedCards.push({ ...pickedCmd1Card, qty: 1, isCommander: true });
+        if (partner && cmd2) {
+          seedLines.push(`1 ${cmd2}`);
+          if (pickedCmd2Card) seedCards.push({ ...pickedCmd2Card, qty: 1, isCommander: true });
+        }
+      }
+      const starterRaw = seedLines.join('\n');
+      if (starterRaw) {
+        saveDecklistText(deckKey, starterRaw);
+        const expectedCmds = (partner && cmd2) ? 2 : 1;
+        if (seedCards.length === expectedCmds) {
+          setDeckCardsCacheEntry(deckKey, starterRaw, seedCards, []);
+        } else {
+          loadDeckCardsForPage(deckKey, { force: true }).then(() => render());
+        }
+      }
+      onDataChange();
+      showToast(tr(`Deck "${baseName}" criado! Bancada de Construção pronta.`, `Deck "${baseName}" created! Deck Blueprint ready.`));
+      return true;
+    }
+
+    state.deckDetailTab = 'summary';
+    state.deckBuilderOpen = false;
     onDataChange();
     showToast(tr(`Deck "${baseName}" adicionado à sua garagem!`, `Deck "${baseName}" added to your shelf!`));
     return true;
@@ -1477,8 +1801,13 @@ export function handleDecksInput(e, { render }) {
   }
   if (e.target.id === 'deck-cmd-1') { if (state.cmdDraft) state.cmdDraft.cmd1 = e.target.value; return true; }
   if (e.target.id === 'deck-cmd-2') { if (state.cmdDraft) state.cmdDraft.cmd2 = e.target.value; return true; }
+  if (e.target.id === 'deck-folder-new-input') {
+    state.deckFolderNewInput = e.target.value;
+    return true;
+  }
   if (e.target.id === 'new-deck-name' && state.newDeckDraft) {
     state.newDeckDraft.name = e.target.value;
+    state.newDeckDraft.nameAutoFilled = false;
     if (!state.newDeckDraft.colorsTouched && !state.newDeckDraft.cmd1.trim()) {
       const auto = getEnemyCmdColorIdentity(e.target.value);
       if (Array.isArray(auto)) {
@@ -1489,29 +1818,104 @@ export function handleDecksInput(e, { render }) {
     return true;
   }
   if (e.target.id === 'new-deck-cmd1' && state.newDeckDraft) {
-    state.newDeckDraft.cmd1 = e.target.value;
+    const val = e.target.value;
+    state.newDeckDraft.cmd1 = val;
+    if (state.newDeckDraft.cmd1Card && state.newDeckDraft.cmd1Card.name.toLowerCase() !== val.trim().toLowerCase()) {
+      state.newDeckDraft.cmd1Card = null;
+    }
     if (!state.newDeckDraft.colorsTouched) {
-      const auto = getEnemyCmdColorIdentity(e.target.value);
-      if (Array.isArray(auto)) {
-        state.newDeckDraft.colors = auto;
-        render('new-deck-cmd1');
-      }
+      recalcNewDeckDraftColors(state.newDeckDraft);
+    }
+    clearTimeout(newDeckCmdSearchTimer);
+    if (val.trim().length >= 2) {
+      newDeckCmdSearchTimer = setTimeout(() => {
+        if (state.newDeckDraft && state.newDeckDraft.cmd1 === val) {
+          runNewDeckCommanderSearch('cmd1', val, render, 'new-deck-cmd1');
+        }
+      }, 280);
+    } else if (state.newDeckDraft.cmdSearchSlot === 'cmd1') {
+      state.newDeckDraft.cmdSearchSlot = '';
+      state.newDeckDraft.cmdSearchResults = [];
+      state.newDeckDraft.cmdSearchError = '';
+      render('new-deck-cmd1');
     }
     return true;
   }
-  if (e.target.id === 'new-deck-cmd2' && state.newDeckDraft) { state.newDeckDraft.cmd2 = e.target.value; return true; }
+  if (e.target.id === 'new-deck-cmd2' && state.newDeckDraft) {
+    const val = e.target.value;
+    state.newDeckDraft.cmd2 = val;
+    if (state.newDeckDraft.cmd2Card && state.newDeckDraft.cmd2Card.name.toLowerCase() !== val.trim().toLowerCase()) {
+      state.newDeckDraft.cmd2Card = null;
+    }
+    if (!state.newDeckDraft.colorsTouched) {
+      recalcNewDeckDraftColors(state.newDeckDraft);
+    }
+    clearTimeout(newDeckCmdSearchTimer);
+    if (val.trim().length >= 2) {
+      newDeckCmdSearchTimer = setTimeout(() => {
+        if (state.newDeckDraft && state.newDeckDraft.cmd2 === val) {
+          runNewDeckCommanderSearch('cmd2', val, render, 'new-deck-cmd2');
+        }
+      }, 280);
+    } else if (state.newDeckDraft.cmdSearchSlot === 'cmd2') {
+      state.newDeckDraft.cmdSearchSlot = '';
+      state.newDeckDraft.cmdSearchResults = [];
+      state.newDeckDraft.cmdSearchError = '';
+      render('new-deck-cmd2');
+    }
+    return true;
+  }
   if (e.target.id === 'new-deck-url' && state.newDeckDraft) { state.newDeckDraft.url = e.target.value; return true; }
+  if (e.target.id === 'new-deck-folder' && state.newDeckDraft) { state.newDeckDraft.folder = e.target.value; return true; }
+  if (e.target.id === 'new-deck-list-input' && state.newDeckDraft) { state.newDeckDraft.decklistText = e.target.value; return true; }
   return false;
 }
 
 export function handleDecksChange(e, { render }) {
   if (e.target.id === 'deck-sort') { state.deckSort = e.target.value; render(); return true; }
   if (e.target.id === 'new-deck-borrowed' && state.newDeckDraft) { state.newDeckDraft.borrowed = e.target.checked; return true; }
+  if (e.target && e.target.dataset && e.target.dataset.setDeckFolder) {
+    const dk = e.target.dataset.setDeckFolder;
+    let val = e.target.value;
+    if (val === '__create_new__') {
+      const created = typeof window !== 'undefined'
+        ? window.prompt(tr('Nome da nova pasta para este deck:', 'New folder name for this deck:'), '')
+        : '';
+      if (!created || !created.trim()) {
+        render();
+        return true;
+      }
+      val = created.trim();
+    }
+    const saved = setDeckFolder(dk, val);
+    render();
+    showToast(saved
+      ? tr(`Deck movido para a pasta "${saved}".`, `Deck moved to folder "${saved}".`)
+      : tr('Deck removido da pasta.', 'Deck removed from folder.'));
+    return true;
+  }
   return false;
 }
 
 export function handleDecksKeydown(e, { render }) {
   if (e.key !== 'Enter') return false;
+  if (e.target && e.target.id === 'deck-folder-new-input') {
+    e.preventDefault();
+    document.getElementById('btn-create-deck-folder')?.click();
+    return true;
+  }
+  if (e.target && e.target.id === 'new-deck-cmd1' && state.newDeckDraft) {
+    e.preventDefault();
+    clearTimeout(newDeckCmdSearchTimer);
+    runNewDeckCommanderSearch('cmd1', e.target.value, render, 'new-deck-cmd1');
+    return true;
+  }
+  if (e.target && e.target.id === 'new-deck-cmd2' && state.newDeckDraft) {
+    e.preventDefault();
+    clearTimeout(newDeckCmdSearchTimer);
+    runNewDeckCommanderSearch('cmd2', e.target.value, render, 'new-deck-cmd2');
+    return true;
+  }
   if (e.target && e.target.id === 'dl-builder-search-input') {
     e.preventDefault();
     const dk = state.selectedDeck || '';

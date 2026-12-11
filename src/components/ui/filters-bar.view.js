@@ -1,4 +1,4 @@
-import { state } from '../../lib/state/store.js';
+import { state, getSelectedOpponents, setSelectedOpponents, toggleSelectedOpponent } from '../../lib/state/store.js';
 import { tr, monthName } from '../../services/i18n.service.js';
 import { getMatches } from '../../lib/data/matches.repository.js';
 import { favoriteDecks, deckDisplayName, toggleFavoriteDeck, getRegisteredDecks } from '../../lib/decks/deck-style.service.js';
@@ -6,6 +6,79 @@ import { groupDecks, groupPlayers } from '../../lib/stats/stats.utils.js';
 import { esc } from '../../lib/utils/formatters.js';
 import { syncHeaderAndI18n } from './header.view.js';
 import { showToast } from './toast.js';
+
+function renderMultiOpponentMenu(allPlayers) {
+  const summaryEl = document.getElementById('f-player-summary');
+  const toggleBtn = document.getElementById('btn-f-player-toggle');
+  const menuEl = document.getElementById('f-player-menu');
+  const selected = getSelectedOpponents();
+  const selectedLow = new Set(selected.map(p => p.toLowerCase()));
+
+  if (summaryEl) {
+    if (!selected.length) {
+      summaryEl.textContent = tr(`Todos os oponentes (${allPlayers.length})`, `All opponents (${allPlayers.length})`);
+    } else if (selected.length === 1) {
+      summaryEl.textContent = selected[0];
+    } else if (selected.length === 2) {
+      summaryEl.textContent = `${selected[0]} + ${selected[1]}`;
+    } else {
+      summaryEl.textContent = tr(`${selected[0]} + ${selected.length - 1} oponentes`, `${selected[0]} + ${selected.length - 1} opponents`);
+    }
+  }
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-expanded', state.playerMenuOpen ? 'true' : 'false');
+    toggleBtn.classList.toggle('bg-[#F1D27A]', selected.length > 0);
+    toggleBtn.classList.toggle('bg-[#FCF8F0]', selected.length === 0);
+  }
+  if (!menuEl) return;
+  menuEl.classList.toggle('hidden', !state.playerMenuOpen);
+  if (!state.playerMenuOpen) return;
+
+  const q = String(state.playerMenuSearch || '').trim().toLowerCase();
+  const filteredPlayers = q
+    ? allPlayers.filter(p => p.player.toLowerCase().includes(q))
+    : allPlayers;
+
+  menuEl.innerHTML = `
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between gap-2 pb-1 border-b border-[#DCCBAE]">
+        <span class="text-[10px] font-black uppercase tracking-wider text-muted">
+          ${esc(selected.length > 1
+            ? tr(`Jogos juntos (${selected.length} selecionados)`, `Games together (${selected.length} selected)`)
+            : tr('Selecione 1 ou mais', 'Select 1 or more'))}
+        </span>
+        ${selected.length ? `
+          <button type="button" data-clear-all-opps="1" class="text-[10px] font-black underline text-[#D7653A] cursor-pointer">
+            ${esc(tr('Limpar', 'Clear'))}
+          </button>
+        ` : ''}
+      </div>
+      ${allPlayers.length >= 6 ? `
+        <input id="f-player-search" type="search" value="${esc(state.playerMenuSearch || '')}"
+          placeholder="${esc(tr('Filtrar oponente...', 'Filter opponent...'))}"
+          class="w-full px-2 py-1 text-xs bg-[#FCF8F0]" />
+      ` : ''}
+      <div class="space-y-0.5 max-h-48 overflow-y-auto scroll-thin">
+        ${filteredPlayers.length ? filteredPlayers.map(p => {
+          const checked = selectedLow.has(p.player.toLowerCase());
+          return `
+            <button type="button" role="option" aria-selected="${checked ? 'true' : 'false'}"
+              data-toggle-opp-filter="${esc(p.player)}"
+              class="w-full px-2 py-1.5 rounded-lg text-left text-xs font-extrabold flex items-center justify-between gap-2 cursor-pointer transition-colors ${checked ? 'bg-[#F1D27A] border border-[#4E3626]' : 'hover:bg-[#F3ECE0] border border-transparent'}">
+              <span class="inline-flex items-center gap-2 min-w-0">
+                <span class="w-4 h-4 rounded border-[1.5px] border-[#4E3626] inline-flex items-center justify-center text-[10px] font-black shrink-0 ${checked ? 'bg-[#4E3626] text-[#F1D27A]' : 'bg-[#FCF8F0]'}">${checked ? '✓' : ''}</span>
+                <span class="truncate">${esc(p.player)}</span>
+              </span>
+              <span class="text-[10px] font-bold text-muted tabular-nums shrink-0">(${p.games})</span>
+            </button>
+          `;
+        }).join('') : `
+          <div class="px-2 py-2 text-[11px] font-semibold text-muted text-center">${esc(tr('Nenhum oponente encontrado.', 'No opponent found.'))}</div>
+        `}
+      </div>
+    </div>
+  `;
+}
 
 export function initFilterSelects() {
   const matches = getMatches();
@@ -28,11 +101,7 @@ export function initFilterSelects() {
   }
 
   const allPlayers = groupPlayers(matches).sort((a, b) => b.games - a.games);
-  const playerEl = document.getElementById('f-player');
-  if (playerEl) {
-    playerEl.innerHTML = `<option value="all">${tr(`Todos os oponentes (${allPlayers.length})`, `All opponents (${allPlayers.length})`)}</option>` +
-      allPlayers.map(p => `<option value="${esc(p.player)}">${esc(p.player)} (${p.games})</option>`).join('');
-  }
+  renderMultiOpponentMenu(allPlayers);
 }
 
 export function syncFilterControls() {
@@ -40,10 +109,10 @@ export function syncFilterControls() {
   const matches = getMatches();
   const mEl = document.getElementById('f-month');
   const dEl = document.getElementById('f-deck');
-  const pEl = document.getElementById('f-player');
   if (mEl) mEl.value = state.month;
   if (dEl) dEl.value = state.deck;
-  if (pEl) pEl.value = state.player;
+  const allPlayers = groupPlayers(matches).sort((a, b) => b.games - a.games);
+  renderMultiOpponentMenu(allPlayers);
   const qs = document.getElementById('quick-search');
   if (qs && qs.value !== state.quickSearch) qs.value = state.quickSearch;
 
@@ -80,7 +149,10 @@ export function syncFilterControls() {
   if (state.quickSearch.trim()) chips.push({ key: 'quickSearch', label: tr(`Busca: "${state.quickSearch.trim()}"`, `Search: "${state.quickSearch.trim()}"`) });
   if (state.month !== 'all') chips.push({ key: 'month', label: `${tr('Mês', 'Month')}: ${monthName(Number(state.month))}` });
   if (state.deck !== 'all') chips.push({ key: 'deck', label: `Deck: ${deckDisplayName(state.deck)}` });
-  if (state.player !== 'all') chips.push({ key: 'player', label: `${tr('Oponente', 'Opponent')}: ${state.player}` });
+  const selectedOpps = getSelectedOpponents();
+  selectedOpps.forEach(opp => {
+    chips.push({ key: 'opp', value: opp, label: `${tr('Oponente', 'Opponent')}: ${opp}` });
+  });
   if (state.pod !== 'all') chips.push({ key: 'pod', label: `${tr('Mesa', 'Pod')}: ${state.pod === '2' ? '1v1' : state.pod + 'P'}` });
   if (state.origin !== 'all') chips.push({ key: 'origin', label: `${tr('Origem', 'Origin')}: ${state.origin === 'own' ? tr('Próprios', 'Own') : tr('Emprestados', 'Borrowed')}` });
   if (state.enemyCmdFilter) chips.push({ key: 'enemyCmdFilter', label: `${tr('Contra', 'Vs.')}: ${state.enemyCmdFilter}` });
@@ -94,11 +166,17 @@ export function syncFilterControls() {
     if (chips.length) {
       bar.classList.remove('hidden');
       container.innerHTML = `<span class="font-extrabold">${tr('Filtros ativos:', 'Active filters:')}</span>` +
-        chips.map(c => `
-          <button data-clear-filter="${esc(c.key)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md badge-pop-yellow cursor-pointer hover:opacity-85">
-            <span>${esc(c.label)}</span><span aria-hidden="true">×</span>
-          </button>
-        `).join('');
+        chips.map(c => c.key === 'opp'
+          ? `
+            <button data-clear-opp-filter="${esc(c.value)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md badge-pop-yellow cursor-pointer hover:opacity-85">
+              <span>${esc(c.label)}</span><span aria-hidden="true">×</span>
+            </button>
+          `
+          : `
+            <button data-clear-filter="${esc(c.key)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md badge-pop-yellow cursor-pointer hover:opacity-85">
+              <span>${esc(c.label)}</span><span aria-hidden="true">×</span>
+            </button>
+          `).join('');
     } else {
       bar.classList.add('hidden');
       container.innerHTML = '';
@@ -109,7 +187,9 @@ export function syncFilterControls() {
 export function resetAllFilters(render) {
   state.month = 'all';
   state.deck = 'all';
-  state.player = 'all';
+  setSelectedOpponents([]);
+  state.playerMenuOpen = false;
+  state.playerMenuSearch = '';
   state.pod = 'all';
   state.origin = 'all';
   state.onlyFavorites = false;
@@ -118,6 +198,8 @@ export function resetAllFilters(render) {
   state.histSearch = '';
   state.histRes = 'all';
   state.deckSearch = '';
+  state.deckFolderFilter = 'all';
+  state.deckBracketFilter = 'all';
   state.oppSearch = '';
   render();
 }
@@ -125,11 +207,52 @@ export function resetAllFilters(render) {
 export function bindFilterInputs(render) {
   document.getElementById('f-month')?.addEventListener('change', e => { state.month = e.target.value; render(); });
   document.getElementById('f-deck')?.addEventListener('change', e => { state.deck = e.target.value; render(); });
-  document.getElementById('f-player')?.addEventListener('change', e => { state.player = e.target.value; render(); });
+  document.getElementById('f-player-picker')?.addEventListener('input', e => {
+    if (e.target && e.target.id === 'f-player-search') {
+      state.playerMenuSearch = e.target.value;
+      render('f-player-search');
+    }
+  });
   document.getElementById('btn-reset-filters')?.addEventListener('click', () => resetAllFilters(render));
 }
 
 export function handleFilterClick(e, { render }) {
+  // Multi-opponent picker toggle & item selection
+  if (e.target.closest('#btn-f-player-toggle')) {
+    state.playerMenuOpen = !state.playerMenuOpen;
+    if (!state.playerMenuOpen) state.playerMenuSearch = '';
+    render();
+    return true;
+  }
+
+  const toggleOppBtn = e.target.closest('[data-toggle-opp-filter]');
+  if (toggleOppBtn) {
+    const opp = toggleOppBtn.dataset.toggleOppFilter;
+    toggleSelectedOpponent(opp);
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-clear-all-opps]')) {
+    setSelectedOpponents([]);
+    render();
+    return true;
+  }
+
+  const clearOppChip = e.target.closest('[data-clear-opp-filter]');
+  if (clearOppChip) {
+    toggleSelectedOpponent(clearOppChip.dataset.clearOppFilter);
+    render();
+    return true;
+  }
+
+  // Close opponent dropdown if user clicks anywhere outside it
+  if (state.playerMenuOpen && !e.target.closest('#f-player-picker')) {
+    state.playerMenuOpen = false;
+    state.playerMenuSearch = '';
+    syncFilterControls();
+  }
+
   // Favorite star toggle MUST be handled before card/row navigation
   const toggleFav = e.target.closest('[data-toggle-fav]');
   if (toggleFav) {
@@ -170,6 +293,7 @@ export function handleFilterClick(e, { render }) {
     const k = clearChip.dataset.clearFilter;
     if (k === 'enemyCmdFilter' || k === 'quickSearch') state[k] = '';
     else if (k === 'onlyFavorites') state.onlyFavorites = false;
+    else if (k === 'player') setSelectedOpponents([]);
     else state[k] = 'all';
     render();
     return true;

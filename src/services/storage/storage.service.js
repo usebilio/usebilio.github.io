@@ -18,6 +18,7 @@ export const STORAGE_KEYS = Object.freeze({
   FAVORITE_DECKS: 'cmt_favorite_decks_v1',
   DECK_STYLES: 'cmt_deck_styles_v1',
   DECK_META: 'cmt_deck_meta_v1',
+  DECK_FOLDERS: 'cmt_deck_folders_v1',
   REGISTERED_DECKS: 'cmt_registered_decks_v1',
   LIFE_COUNTER: 'cmt_life_counter_v1',
   FRIENDS_PREFS: 'cmt_friends_prefs_v1',

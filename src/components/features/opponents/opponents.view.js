@@ -1,4 +1,4 @@
-import { state } from '../../../lib/state/store.js';
+import { state, getSelectedOpponents } from '../../../lib/state/store.js';
 import { tr, resLabelOf, resCodeDisp, fmtRecord, oppDisplayStr } from '../../../services/i18n.service.js';
 import { deckDisplayName, getEnemyCmdColorIdentity } from '../../../lib/decks/deck-style.service.js';
 import { calcStats, groupDecks, groupPlayers, groupEnemyCmds } from '../../../lib/stats/stats.utils.js';
@@ -41,7 +41,7 @@ export function renderOpponents(filtered) {
         { label: '3P', list: rm.filter(x => x.pod === 3) },
         { label: '4+P', list: rm.filter(x => x.pod >= 4) }
       ];
-      const isFilteredByRival = state.player === activeRival.player;
+      const isFilteredByRival = getSelectedOpponents().some(p => p.toLowerCase() === activeRival.player.toLowerCase());
       const bothLost = Math.max(0, rs.l - activeRival.oppWins);
       rivalXrayHtml = `
         <div class="nb-folder">

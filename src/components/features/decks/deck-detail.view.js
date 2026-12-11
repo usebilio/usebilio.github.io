@@ -12,6 +12,8 @@ import {
   deckDisplayName,
   getDeckColorIdentity,
   getColorComboLabel,
+  getDeckFolders,
+  getDeckFolder,
   deckAccent
 } from '../../../lib/decks/deck-style.service.js';
 import { getSavedDeckAnalysis } from '../../../lib/deck-analysis/deck-analysis-meta.js';
@@ -45,6 +47,8 @@ export function renderDeckDetailPage(activeDeckObj) {
   const cmdInfo = getDeckCommanderInfo(deckKey);
   const deckColors = getDeckColorIdentity(deckKey);
   const colorCombo = getColorComboLabel(deckColors);
+  const currentFolder = getDeckFolder(deckKey);
+  const allFolders = getDeckFolders();
   const cmdDraft = (state.showDeckCmdEditor && state.cmdDraft && state.cmdDraft.deck === deckKey)
     ? state.cmdDraft
     : { deck: deckKey, partner: cmdInfo.partner, cmd1: cmdInfo.cmd1, cmd2: cmdInfo.cmd2, colors: deckColors.slice() };
@@ -77,14 +81,12 @@ export function renderDeckDetailPage(activeDeckObj) {
               <button type="button" data-report-with-deck="${esc(deckKey)}" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">
                 ${esc(tr('+ Registrar partida', '+ Log match'))}
               </button>
-              ${savedCardCount > 0 ? `
-                <button type="button" data-dl-share-deck="${esc(deckKey)}"
-                  data-tip="${esc(tr('Compartilhar esta decklist por link, texto ou .txt', 'Share this decklist via link, text, or .txt'))}"
-                  class="nb-btn nb-btn-green px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                  <span>${esc(tr('Compartilhar lista', 'Share list'))}</span>
-                </button>
-              ` : ''}
+              <button type="button" data-dl-share-deck="${esc(deckKey)}"
+                data-tip="${esc(tr('Gerar Card visual (PNG + QR Code) ou compartilhar decklist por link/.txt', 'Generate visual Deck Card (PNG + QR Code) or share decklist via link/.txt'))}"
+                class="nb-btn nb-btn-green px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                <span>${esc(tr('Compartilhar Deck', 'Share Deck'))}</span>
+              </button>
               <button type="button" data-toggle-fav="${esc(deckKey)}"
                 data-tip="${esc(isFavDeck(deckKey) ? tr('Remover dos favoritos', 'Remove from favorites') : tr('Favoritar deck', 'Favorite deck'))}"
                 class="nb-btn ${isFavDeck(deckKey) ? 'nb-btn-yellow' : ''} px-2.5 py-1.5 text-xs">
@@ -121,6 +123,15 @@ export function renderDeckDetailPage(activeDeckObj) {
                 </div>
                 <div class="flex items-center gap-2 flex-wrap text-xs">
                   ${deckColors.length ? `<span class="inline-flex items-center gap-1">${renderManaIdentityHtml(deckColors)}${colorCombo ? `<span class="font-bold text-muted">${esc(colorCombo)}</span>` : ''}</span>` : ''}
+                  <label class="inline-flex items-center gap-1 text-[11px] font-extrabold text-muted" title="${esc(tr('Mover deck para uma pasta', 'Move deck into a folder'))}">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    <select data-set-deck-folder="${esc(deckKey)}" aria-label="${esc(tr('Pasta do deck', 'Deck folder'))}"
+                      class="px-2 py-0.5 text-[11px] font-extrabold rounded-md bg-[#F3ECE0] border border-[#4E3626] cursor-pointer">
+                      <option value="" ${!currentFolder ? 'selected' : ''}>${esc(tr('Sem pasta', 'No folder'))}</option>
+                      ${allFolders.map(f => `<option value="${esc(f)}" ${currentFolder.toLowerCase() === f.toLowerCase() ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+                      <option value="__create_new__">${esc(tr('+ Criar nova pasta...', '+ Create new folder...'))}</option>
+                    </select>
+                  </label>
                   ${activeBadges.length ? `<span class="inline-flex items-center gap-1 flex-wrap">${renderBadgesHtml(activeBadges)}</span>` : ''}
                 </div>
               </div>

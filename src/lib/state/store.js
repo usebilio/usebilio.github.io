@@ -112,6 +112,9 @@ export const state = {
   month: 'all',
   deck: 'all',
   player: 'all',
+  players: [],
+  playerMenuOpen: false,
+  playerMenuSearch: '',
   pod: 'all',
   origin: 'all',
   enemyCmdFilter: '',
@@ -122,6 +125,10 @@ export const state = {
   deckMinGames: 0,
   deckSort: 'games',
   deckSearch: '',
+  deckFolderFilter: 'all', // 'all' | '__none__' | folder name
+  deckBracketFilter: 'all', // 'all' | '1'..'5' | 'none'
+  showDeckFolderManager: false,
+  deckFolderNewInput: '',
   selectedDeck: null,
   deckDetailTab: 'summary', // 'summary' | 'decklist' | 'analysis'
   decklistViewMode: 'visual', // 'visual' | 'text'
@@ -191,15 +198,58 @@ export const state = {
   }
 };
 
+export function getSelectedOpponents() {
+  if (Array.isArray(state.players) && state.players.length) {
+    return state.players.filter(Boolean);
+  }
+  if (state.player && state.player !== 'all') {
+    return [state.player];
+  }
+  return [];
+}
+
+export function setSelectedOpponents(list) {
+  const seen = new Set();
+  const clean = [];
+  for (const raw of (Array.isArray(list) ? list : [])) {
+    const name = String(raw || '').trim();
+    if (!name || name === 'all') continue;
+    const low = name.toLowerCase();
+    if (seen.has(low)) continue;
+    seen.add(low);
+    clean.push(name);
+  }
+  state.players = clean;
+  state.player = clean.length === 1 ? clean[0] : (clean.length > 1 ? clean.join(', ') : 'all');
+  return clean;
+}
+
+export function toggleSelectedOpponent(name) {
+  const clean = String(name || '').trim();
+  if (!clean || clean === 'all') return getSelectedOpponents();
+  const cur = getSelectedOpponents();
+  const idx = cur.findIndex(p => p.toLowerCase() === clean.toLowerCase());
+  if (idx >= 0) cur.splice(idx, 1);
+  else cur.push(clean);
+  return setSelectedOpponents(cur);
+}
+
 export function resetProfileFilters() {
   state.month = 'all';
   state.deck = 'all';
   state.player = 'all';
+  state.players = [];
+  state.playerMenuOpen = false;
+  state.playerMenuSearch = '';
   state.pod = 'all';
   state.origin = 'all';
   state.onlyFavorites = false;
   state.quickSearch = '';
   state.enemyCmdFilter = '';
+  state.deckFolderFilter = 'all';
+  state.deckBracketFilter = 'all';
+  state.showDeckFolderManager = false;
+  state.deckFolderNewInput = '';
   state.selectedDeck = null;
   state.deckDetailTab = 'summary';
   state.decklistSearch = '';

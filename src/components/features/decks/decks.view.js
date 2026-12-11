@@ -6,14 +6,41 @@ import {
   isFavDeck,
   getDeckCommanderInfo,
   deckDisplayName,
-  getColorComboLabel
+  getColorComboLabel,
+  getDeckFolders,
+  getDeckFolder
 } from '../../../lib/decks/deck-style.service.js';
+import { canPairAsCommanders } from '../../../lib/deck-analysis/deck-legality.js';
 import { esc, fmtPct, wrClass, wrBarColor } from '../../../lib/utils/formatters.js';
 import { renderDeckBracketPill } from '../../ui/deck-power-card.view.js';
+import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { renderDeckFolderCard } from '../../ui/deck-folder-card.view.js';
 import { wrapHScroll } from '../../ui/hscroll-table.js';
 import { prepareDeckLists } from './decks.service.js';
 import { renderDeckDetailPage } from './deck-detail.view.js';
+
+function decksIcon(name, size = 13) {
+  const paths = {
+    folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+    search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+    plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+    list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+    trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>'
+  };
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.folder}</svg>`;
+}
+
+function bracketFilterStyle(num, active) {
+  if (!active) return '';
+  if (num >= 5) return 'background:#4E3626;color:#F1D27A;border-color:#4E3626;';
+  if (num === 4) return 'background:#D7653A;color:#FCF8F0;border-color:#4E3626;';
+  if (num === 3) return 'background:#F1D27A;color:#4E3626;border-color:#4E3626;';
+  if (num === 2) return 'background:#C8CF7A;color:#263117;border-color:#4E3626;';
+  return 'background:#CBE0E6;color:#1F3A44;border-color:#4E3626;';
+}
 
 function deckBubbleMonogram(deckName, maxChars = 3) {
   const clean = String(deckName || '').replace(/\s*\((?:emprestado|borrowed)\)/gi, '').trim();
@@ -38,10 +65,74 @@ function deckBubbleMonogram(deckName, maxChars = 3) {
   return src.slice(0, maxChars).map(w => w[0].toUpperCase()).join('');
 }
 
+function renderNewCmdSearchDropdown(slot, draft) {
+  if (!draft || draft.cmdSearchSlot !== slot) return '';
+  const loading = Boolean(draft.cmdSearchLoading);
+  const results = Array.isArray(draft.cmdSearchResults) ? draft.cmdSearchResults : [];
+  const err = draft.cmdSearchError || '';
+  if (!loading && !results.length && !err) return '';
+
+  return `
+    <div class="mt-1.5 rounded-xl border-2 border-[#4E3626] bg-[#FCF8F0] shadow-[3px_3px_0_#4E3626] p-1.5 max-h-64 overflow-y-auto scroll-thin space-y-1">
+      ${loading ? `
+        <div class="px-2.5 py-2 text-[11px] font-bold text-muted">${esc(tr('Buscando comandantes no Scryfall...', 'Searching commanders on Scryfall...'))}</div>
+      ` : (err ? `
+        <div class="px-2.5 py-2 text-[11px] font-bold text-[#D7653A]">${esc(err)}</div>
+      ` : results.map((c, idx) => `
+        <button type="button" data-pick-new-cmd="${esc(slot)}" data-pick-new-cmd-idx="${idx}"
+          class="w-full text-left p-1.5 rounded-lg hover:bg-[#F1D27A]/55 flex items-center gap-2.5 cursor-pointer transition-colors">
+          ${c.imageSmall
+            ? `<img src="${esc(c.imageSmall)}" alt="${esc(c.name)}" loading="lazy" class="w-9 h-12 rounded border border-[#4E3626] object-cover shrink-0 bg-[#F3ECE0]" />`
+            : `<div class="w-9 h-12 rounded border border-[#4E3626] bg-[#F3ECE0] shrink-0"></div>`}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="text-xs font-black truncate">${esc(c.name)}</span>
+              ${Array.isArray(c.colorIdentity) && c.colorIdentity.length ? renderManaIdentityHtml(c.colorIdentity, { size: 'xs' }) : ''}
+            </div>
+            <div class="text-[10px] font-semibold text-muted truncate">${esc(c.typeLine || '')} ${c.manaCost ? `· ${esc(c.manaCost)}` : ''}</div>
+          </div>
+        </button>
+      `).join(''))}
+    </div>
+  `;
+}
+
+function renderSelectedCmdChip(card, slot) {
+  if (!card || !card.name) return '';
+  return `
+    <div class="mt-1.5 p-1.5 rounded-lg bg-[#F3ECE0] border border-[#4E3626] flex items-center gap-2">
+      ${card.imageSmall
+        ? `<img src="${esc(card.imageSmall)}" alt="${esc(card.name)}" class="w-7 h-10 rounded border border-[#4E3626] object-cover shrink-0" />`
+        : ''}
+      <div class="min-w-0 flex-1">
+        <div class="text-[11px] font-black truncate">${esc(card.name)}</div>
+        <div class="text-[10px] font-semibold text-muted truncate">${esc(card.typeLine || 'Scryfall')}</div>
+      </div>
+      ${Array.isArray(card.colorIdentity) && card.colorIdentity.length ? renderManaIdentityHtml(card.colorIdentity, { size: 'xs' }) : ''}
+      <button type="button" data-clear-new-cmd="${esc(slot)}" class="px-1.5 py-0.5 text-[10px] font-black rounded hover:bg-[#DCCBAE] cursor-pointer" aria-label="${esc(tr('Limpar comandante', 'Clear commander'))}">×</button>
+    </div>
+  `;
+}
+
 function renderNewDeckPanel() {
   if (!state.showNewDeckForm) return '';
   const activeFmt = getActiveFormat();
-  const draft = state.newDeckDraft || { name: '', cmd1: '', cmd2: '', partner: false, colors: [], url: '', borrowed: false };
+  const draft = state.newDeckDraft || {
+    name: '', cmd1: '', cmd2: '', partner: false, colors: [], url: '', borrowed: false,
+    folder: '', startMode: 'basic', decklistText: '', cmd1Card: null, cmd2Card: null,
+    cmdSearchSlot: '', cmdSearchLoading: false, cmdSearchResults: [], cmdSearchError: ''
+  };
+  const startMode = draft.startMode || 'basic';
+  const folders = getDeckFolders();
+  const partnerCheck = (draft.partner && draft.cmd1Card && draft.cmd2Card)
+    ? canPairAsCommanders(draft.cmd1Card, draft.cmd2Card)
+    : null;
+
+  const submitLabel = startMode === 'paste'
+    ? tr('Salvar e Analisar Decklist →', 'Save & Analyze Decklist →')
+    : (startMode === 'builder'
+      ? tr('Criar e Abrir Bancada →', 'Create & Open Blueprint →')
+      : tr('Salvar Deck →', 'Save Deck →'));
 
   return `
     <div class="nb-folder">
@@ -53,7 +144,7 @@ function renderNewDeckPanel() {
               <span class="px-2 py-0.5 rounded text-xs badge-pop-purple">${esc(isEn() ? activeFmt.en : activeFmt.pt)}</span>
               <h2 class="text-base font-black">${tr('Cadastrar Novo Deck', 'Register New Deck')}</h2>
             </div>
-            <p class="text-xs font-medium text-muted mt-0.5">${tr('Monte sua garagem de decks: dê um nome, defina comandante(s), cores de mana e link da decklist — ele já aparece pronto na aba Reportar.', 'Build your deck shelf: name your deck, set commander(s), mana colors, and decklist link — ready to pick when logging matches.')}</p>
+            <p class="text-xs font-medium text-muted mt-0.5">${tr('Busque seu comandante no Scryfall, escolha uma pasta e já cole sua decklist ou comece do 0 na Bancada de Construção.', 'Search your commander on Scryfall, pick a folder, and paste your decklist or start from scratch in the Deck Blueprint.')}</p>
           </div>
           <button type="button" data-close-new-deck="1" class="nb-btn px-2.5 py-1 text-xs shrink-0" aria-label="${esc(tr('Fechar', 'Close'))}">✕</button>
         </div>
@@ -61,27 +152,8 @@ function renderNewDeckPanel() {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           <div>
             <div class="flex items-center justify-between gap-2 mb-1">
-              <label for="new-deck-name" class="text-xs font-extrabold">${tr('Nome do Deck', 'Deck Name')} *</label>
-              <label class="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none">
-                <input id="new-deck-borrowed" type="checkbox" ${draft.borrowed ? 'checked' : ''} class="accent-[#4E3626]" />
-                ${tr('Emprestado', 'Borrowed')}
-              </label>
-            </div>
-            <input id="new-deck-name" type="text" value="${esc(draft.name)}"
-              placeholder="${esc(activeFmt.cmdFormat ? tr('Ex.: Vampiros do Caos ou Edgar Markov', 'e.g. Chaos Vampires or Edgar Markov') : tr('Ex.: Mono Red Burn, Dimir Tempo...', 'e.g. Mono Red Burn, Dimir Tempo...'))}"
-              class="w-full px-3 py-2 text-xs" />
-          </div>
-
-          <div>
-            <label for="new-deck-url" class="block text-xs font-extrabold mb-1">${tr('Link da Decklist', 'Decklist URL')} <span class="font-medium text-muted">(${tr('opcional', 'optional')})</span></label>
-            <input id="new-deck-url" type="url" value="${esc(draft.url)}" placeholder="https://moxfield.com/decks/..." class="w-full px-3 py-2 text-xs" />
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-1">
               <label for="new-deck-cmd1" class="text-xs font-extrabold">
-                ${activeFmt.cmdFormat ? (draft.partner ? tr('Comandante 1', 'Commander 1') : tr('Comandante', 'Commander')) : tr('Carta-chave / Arquétipo', 'Key Card / Archetype')}
-                <span class="font-medium text-muted">(${tr('opcional', 'optional')})</span>
+                ${activeFmt.cmdFormat ? (draft.partner ? tr('Comandante 1 (busca Scryfall)', 'Commander 1 (Scryfall search)') : tr('Comandante (busca Scryfall)', 'Commander (Scryfall search)')) : tr('Carta-chave / Arquétipo', 'Key Card / Archetype')}
               </label>
               ${activeFmt.cmdFormat ? `
                 <button type="button" data-new-deck-partner="1"
@@ -90,39 +162,72 @@ function renderNewDeckPanel() {
                 </button>
               ` : ''}
             </div>
-            <input id="new-deck-cmd1" type="text" value="${esc(draft.cmd1)}"
-              placeholder="${esc(activeFmt.cmdFormat ? tr('Se deixar vazio, usa o nome do deck', 'Leave blank to use deck name') : tr('Ex.: Monastery Swiftspear...', 'e.g. Monastery Swiftspear...'))}"
-              class="w-full px-3 py-2 text-xs" />
+            <div class="flex items-center gap-1.5">
+              <input id="new-deck-cmd1" type="text" autocomplete="off" value="${esc(draft.cmd1)}"
+                placeholder="${esc(activeFmt.cmdFormat ? tr('Digite p/ buscar no Scryfall (ex.: Atraxa, Zada, Urza...)', 'Type to search Scryfall (e.g. Atraxa, Zada, Urza...)') : tr('Ex.: Monastery Swiftspear...', 'e.g. Monastery Swiftspear...'))}"
+                class="flex-1 min-w-0 px-3 py-2 text-xs" />
+              <button type="button" data-search-new-cmd="cmd1"
+                data-tip="${esc(tr('Buscar comandante no Scryfall', 'Search commander on Scryfall'))}"
+                class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1 shrink-0">
+                ${decksIcon('search', 13)}
+                <span class="hidden sm:inline">${esc(tr('Buscar', 'Search'))}</span>
+              </button>
+            </div>
+            ${renderSelectedCmdChip(draft.cmd1Card, 'cmd1')}
+            ${renderNewCmdSearchDropdown('cmd1', draft)}
           </div>
 
           ${draft.partner && activeFmt.cmdFormat ? `
             <div>
-              <label for="new-deck-cmd2" class="block text-xs font-extrabold mb-1">${tr('Comandante 2 (Partner)', 'Commander 2 (Partner)')}</label>
-              <input id="new-deck-cmd2" type="text" value="${esc(draft.cmd2)}" placeholder="${esc(tr('Nome do segundo comandante...', 'Second commander name...'))}" class="w-full px-3 py-2 text-xs" />
+              <label for="new-deck-cmd2" class="block text-xs font-extrabold mb-1">${tr('Comandante 2 (Partner · Scryfall)', 'Commander 2 (Partner · Scryfall)')}</label>
+              <div class="flex items-center gap-1.5">
+                <input id="new-deck-cmd2" type="text" autocomplete="off" value="${esc(draft.cmd2)}"
+                  placeholder="${esc(tr('Digite p/ buscar o Partner no Scryfall...', 'Type to search Partner on Scryfall...'))}"
+                  class="flex-1 min-w-0 px-3 py-2 text-xs" />
+                <button type="button" data-search-new-cmd="cmd2"
+                  class="nb-btn px-2.5 py-2 text-xs inline-flex items-center gap-1 shrink-0">
+                  ${decksIcon('search', 13)}
+                  <span class="hidden sm:inline">${esc(tr('Buscar', 'Search'))}</span>
+                </button>
+              </div>
+              ${renderSelectedCmdChip(draft.cmd2Card, 'cmd2')}
+              ${renderNewCmdSearchDropdown('cmd2', draft)}
+              ${partnerCheck && !partnerCheck.ok ? `
+                <div class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-[#F6DFD7] border border-[#4E3626] text-[11px] font-bold">
+                  ${esc(tr('Atenção: estes dois comandantes não parecem ter Partner / Background / Doctor\'s Companion compatível.', 'Warning: these two commanders do not appear to share a compatible Partner / Background / Doctor\'s Companion pairing.'))}
+                </div>
+              ` : ''}
             </div>
           ` : `
             <div>
-              <span class="block text-xs font-extrabold mb-1.5">${tr('Identidade de Cor (Mana)', 'Color Identity (Mana)')}</span>
-              <div class="flex items-center gap-1.5 flex-wrap">
-                ${MANA_ORDER.map(code => {
-                  const def = MANA_DEFS[code];
-                  const active = (draft.colors || []).includes(code);
-                  return `
-                    <button type="button" data-new-deck-color="${code}"
-                      data-tip="${esc(isEn() ? def.en : def.pt)}"
-                      class="w-8 h-8 rounded-full border-2 border-[#4E3626] inline-flex items-center justify-center cursor-pointer transition-all ${active ? 'shadow-[2px_2px_0_#4E3626] scale-105' : 'opacity-35 hover:opacity-75'}"
-                      style="background:${def.bg}; color:${def.fg};">
-                      ${def.svg}
-                    </button>
-                  `;
-                }).join('')}
-                <span class="text-xs font-bold text-muted ml-1">${(draft.colors && draft.colors.length) ? esc(getColorComboLabel(draft.colors)) : tr('Incolor', 'Colorless')}</span>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label for="new-deck-name" class="text-xs font-extrabold">${tr('Nome do Deck', 'Deck Name')} *</label>
+                <label class="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none">
+                  <input id="new-deck-borrowed" type="checkbox" ${draft.borrowed ? 'checked' : ''} class="accent-[#4E3626]" />
+                  ${tr('Emprestado', 'Borrowed')}
+                </label>
               </div>
+              <input id="new-deck-name" type="text" value="${esc(draft.name)}"
+                placeholder="${esc(activeFmt.cmdFormat ? tr('Preenchido pelo comandante ou dê um apelido', 'Auto-filled from commander or enter a nickname') : tr('Ex.: Mono Red Burn, Dimir Tempo...', 'e.g. Mono Red Burn, Dimir Tempo...'))}"
+                class="w-full px-3 py-2 text-xs" />
             </div>
           `}
-        </div>
 
-        ${draft.partner && activeFmt.cmdFormat ? `
+          ${draft.partner && activeFmt.cmdFormat ? `
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label for="new-deck-name" class="text-xs font-extrabold">${tr('Nome do Deck', 'Deck Name')} *</label>
+                <label class="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none">
+                  <input id="new-deck-borrowed" type="checkbox" ${draft.borrowed ? 'checked' : ''} class="accent-[#4E3626]" />
+                  ${tr('Emprestado', 'Borrowed')}
+                </label>
+              </div>
+              <input id="new-deck-name" type="text" value="${esc(draft.name)}"
+                placeholder="${esc(tr('Preenchido pelos comandantes ou dê um apelido', 'Auto-filled from commanders or enter a nickname'))}"
+                class="w-full px-3 py-2 text-xs" />
+            </div>
+          ` : ''}
+
           <div>
             <span class="block text-xs font-extrabold mb-1.5">${tr('Identidade de Cor (Mana)', 'Color Identity (Mana)')}</span>
             <div class="flex items-center gap-1.5 flex-wrap">
@@ -141,28 +246,213 @@ function renderNewDeckPanel() {
               <span class="text-xs font-bold text-muted ml-1">${(draft.colors && draft.colors.length) ? esc(getColorComboLabel(draft.colors)) : tr('Incolor', 'Colorless')}</span>
             </div>
           </div>
-        ` : ''}
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="new-deck-folder" class="block text-xs font-extrabold mb-1">${tr('Pasta', 'Folder')} <span class="font-medium text-muted">(${tr('opcional', 'optional')})</span></label>
+              <input id="new-deck-folder" type="text" list="bilio-folders-datalist" value="${esc(draft.folder || '')}"
+                placeholder="${esc(tr('Ex.: Casuais, Favoritos, cEDH...', 'e.g. Casual, Favorites, cEDH...'))}"
+                class="w-full px-3 py-2 text-xs" />
+              <datalist id="bilio-folders-datalist">
+                ${folders.map(f => `<option value="${esc(f)}"></option>`).join('')}
+              </datalist>
+            </div>
+            <div>
+              <label for="new-deck-url" class="block text-xs font-extrabold mb-1">${tr('Link externo', 'External URL')} <span class="font-medium text-muted">(${tr('opcional', 'optional')})</span></label>
+              <input id="new-deck-url" type="url" value="${esc(draft.url)}" placeholder="https://moxfield.com/decks/..." class="w-full px-3 py-2 text-xs" />
+            </div>
+          </div>
+        </div>
+
+        <!-- How to start building this deck -->
+        <div class="nb-subtle p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs font-black uppercase tracking-wider text-muted">${esc(tr('Como você quer começar este deck?', 'How would you like to start this deck?'))}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" data-new-deck-start="basic"
+              class="text-left p-2.5 rounded-xl border-2 border-[#4E3626] cursor-pointer transition-all ${startMode === 'basic' ? 'bg-[#F1D27A] shadow-[2px_2px_0_#4E3626]' : 'bg-[#FCF8F0] hover:bg-[#F3ECE0]'}">
+              <div class="text-xs font-black flex items-center gap-1.5">${decksIcon('plus', 13)} <span>${esc(tr('Apenas registrar', 'Register only'))}</span></div>
+              <div class="text-[11px] font-semibold text-muted mt-0.5">${esc(tr('Cria na garagem pronto para reportar partidas.', 'Adds to your shelf ready to log matches.'))}</div>
+            </button>
+            <button type="button" data-new-deck-start="paste"
+              class="text-left p-2.5 rounded-xl border-2 border-[#4E3626] cursor-pointer transition-all ${startMode === 'paste' ? 'bg-[#F1D27A] shadow-[2px_2px_0_#4E3626]' : 'bg-[#FCF8F0] hover:bg-[#F3ECE0]'}">
+              <div class="text-xs font-black flex items-center gap-1.5">${decksIcon('list', 13)} <span>${esc(tr('Colar Decklist', 'Paste Decklist'))}</span></div>
+              <div class="text-[11px] font-semibold text-muted mt-0.5">${esc(tr('Cole do Moxfield/Archidekt/MTGO e já calcule Bracket & Raio-X.', 'Paste from Moxfield/Archidekt/MTGO and compute Bracket & X-Ray.'))}</div>
+            </button>
+            <button type="button" data-new-deck-start="builder"
+              class="text-left p-2.5 rounded-xl border-2 border-[#4E3626] cursor-pointer transition-all ${startMode === 'builder' ? 'bg-[#C8CF7A] shadow-[2px_2px_0_#4E3626]' : 'bg-[#FCF8F0] hover:bg-[#F3ECE0]'}">
+              <div class="text-xs font-black flex items-center gap-1.5">${decksIcon('layers', 13)} <span>${esc(tr('Começar do 0 na Bancada', 'Build from 0 in Blueprint'))}</span></div>
+              <div class="text-[11px] font-semibold text-muted mt-0.5">${esc(tr('Abre a Bancada de Construção (Terrenos, Ramp, Draw, Interação e 8×8) já com o comandante.', 'Opens Deck Blueprint (Lands, Ramp, Draw, Interaction & 8×8) with your commander ready.'))}</div>
+            </button>
+          </div>
+
+          ${startMode === 'paste' ? `
+            <div class="space-y-1.5 pt-1">
+              <label for="new-deck-list-input" class="block text-xs font-extrabold">${esc(tr('Cole sua decklist (Moxfield, Archidekt, Arena ou MTGO)', 'Paste your decklist (Moxfield, Archidekt, Arena or MTGO)'))}</label>
+              <textarea id="new-deck-list-input" rows="6"
+                placeholder="${esc(tr('Ex.:\nCommander\n1 Zada, Hedron Grinder\n\nDeck\n1 Sol Ring\n1 Arcane Signet\n35 Mountain', 'e.g.:\nCommander\n1 Zada, Hedron Grinder\n\nDeck\n1 Sol Ring\n1 Arcane Signet\n35 Mountain'))}"
+                class="w-full p-2.5 text-xs font-mono bg-[#FCF8F0] leading-relaxed">${esc(draft.decklistText || '')}</textarea>
+            </div>
+          ` : ''}
+
+          ${startMode === 'builder' ? `
+            <div class="p-2.5 rounded-lg bg-[#FCF8F0] border border-[#4E3626] text-[11px] font-semibold leading-relaxed">
+              ${esc(tr(
+                'Ao clicar em Criar, seu comandante já entra na Zona de Comando e a Bancada de Construção abre com busca no Scryfall filtrada pela identidade de cor e metas de Terrenos, Ramp, Card Draw, Interação e Tema (8×8).',
+                'On Create, your commander starts in the Command Zone and Deck Blueprint opens with color-identity Scryfall search and Lands, Ramp, Card Draw, Interaction & Theme (8×8) targets.'
+              ))}
+            </div>
+          ` : ''}
+        </div>
 
         <div class="flex items-center justify-end gap-2 pt-2 border-t-2 border-[#DCCBAE]">
           <button type="button" data-close-new-deck="1" class="nb-btn px-3.5 py-2 text-xs">${tr('Cancelar', 'Cancel')}</button>
-          <button type="button" id="btn-save-new-deck" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">${tr('Salvar Deck →', 'Save Deck →')}</button>
+          <button type="button" id="btn-save-new-deck" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">${esc(submitLabel)}</button>
         </div>
       </div>
     </div>
   `;
 }
 
+function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket }) {
+  const activeFolder = state.deckFolderFilter || 'all';
+  const activeBracket = state.deckBracketFilter || 'all';
+
+  return `
+    <div class="nb-card-sm p-3 space-y-2.5">
+      <!-- Folders Row -->
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-xs font-black text-muted inline-flex items-center gap-1 mr-0.5">
+            ${decksIcon('folder', 13)}
+            <span>${esc(tr('Pastas:', 'Folders:'))}</span>
+          </span>
+          <button type="button" data-deck-folder-filter="all"
+            class="nb-pill px-2.5 py-1 text-xs ${activeFolder === 'all' ? 'nb-pill-active' : ''}">
+            ${esc(tr('Todas', 'All'))} (${folderCounts.__all__ || 0})
+          </button>
+          ${folderList.map(f => `
+            <button type="button" data-deck-folder-filter="${esc(f)}"
+              class="nb-pill px-2.5 py-1 text-xs inline-flex items-center gap-1 ${activeFolder.toLowerCase() === f.toLowerCase() ? 'nb-pill-active' : ''}">
+              ${decksIcon('folder', 11)}
+              <span>${esc(f)}</span>
+              <span class="opacity-75 tabular-nums">(${folderCounts[f] || 0})</span>
+            </button>
+          `).join('')}
+          ${folderList.length ? `
+            <button type="button" data-deck-folder-filter="__none__"
+              class="nb-pill px-2.5 py-1 text-xs ${activeFolder === '__none__' ? 'nb-pill-active' : ''}">
+              ${esc(tr('Sem pasta', 'Unfiled'))} (${folderCounts.__none__ || 0})
+            </button>
+          ` : ''}
+        </div>
+        <button type="button" data-toggle-folder-manager="1"
+          class="nb-btn px-2.5 py-1 text-[11px] inline-flex items-center gap-1 shrink-0 ${state.showDeckFolderManager ? 'nb-btn-black' : ''}">
+          ${decksIcon(state.showDeckFolderManager ? 'sliders' : 'plus', 12)}
+          <span>${esc(folderList.length ? tr('Gerenciar pastas', 'Manage folders') : tr('+ Nova pasta', '+ New folder'))}</span>
+        </button>
+      </div>
+
+      ${state.showDeckFolderManager ? `
+        <div class="nb-subtle p-3 space-y-2.5">
+          <div class="flex items-center gap-2 flex-wrap">
+            <input id="deck-folder-new-input" type="text" value="${esc(state.deckFolderNewInput || '')}" maxlength="36"
+              placeholder="${esc(tr('Nome da nova pasta (ex.: Casuais, Favoritos, cEDH, Em Teste...)', 'New folder name (e.g. Casual, Favorites, cEDH, Brewing...)'))}"
+              class="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs bg-[#FCF8F0]" />
+            <button type="button" id="btn-create-deck-folder" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
+              ${decksIcon('plus', 12)}
+              <span>${esc(tr('Criar pasta', 'Create folder'))}</span>
+            </button>
+          </div>
+          ${folderList.length ? `
+            <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#DCCBAE]">
+              ${folderList.map(f => `
+                <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FCF8F0] border border-[#4E3626] text-xs font-extrabold">
+                  ${decksIcon('folder', 11)}
+                  <span>${esc(f)}</span>
+                  <span class="text-[10px] text-muted tabular-nums">(${folderCounts[f] || 0})</span>
+                  <button type="button" data-rename-deck-folder="${esc(f)}"
+                    data-tip="${esc(tr('Renomear pasta', 'Rename folder'))}"
+                    class="ml-0.5 p-0.5 rounded hover:bg-[#F1D27A] cursor-pointer" aria-label="${esc(tr('Renomear pasta', 'Rename folder'))}">
+                    ${decksIcon('edit', 11)}
+                  </button>
+                  <button type="button" data-delete-deck-folder="${esc(f)}"
+                    data-tip="${esc(tr('Excluir pasta (os decks não são apagados)', 'Delete folder (decks are kept)'))}"
+                    class="p-0.5 rounded hover:bg-[#F6DFD7] text-[#D7653A] cursor-pointer" aria-label="${esc(tr('Excluir pasta', 'Delete folder'))}">
+                    ${decksIcon('trash', 11)}
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <p class="text-[11px] font-semibold text-muted">${esc(tr('Crie pastas para organizar seus decks por nível de mesa, formato ou projeto. Depois mova qualquer deck pela página dele ou no cadastro.', 'Create folders to group decks by power level, theme, or project. Move any deck from its page or when registering.'))}</p>
+          `}
+        </div>
+      ` : ''}
+
+      <!-- Bracket Filter Row (auto-appears once at least 1 deck has an analyzed Bracket) -->
+      ${hasAnyBracket ? `
+        <div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-[#DCCBAE]">
+          <span class="text-xs font-black text-muted mr-0.5">Bracket:</span>
+          <button type="button" data-deck-bracket-filter="all"
+            class="nb-pill px-2.5 py-1 text-xs ${activeBracket === 'all' ? 'nb-pill-active' : ''}">
+            ${esc(tr('Todos', 'All'))}
+          </button>
+          ${[1, 2, 3, 4, 5].map(num => {
+            const cnt = bracketCounts[num] || 0;
+            const isActive = activeBracket === String(num);
+            if (!cnt && !isActive) return '';
+            return `
+              <button type="button" data-deck-bracket-filter="${num}"
+                class="nb-pill px-2.5 py-1 text-xs tabular-nums ${isActive ? 'nb-pill-active' : ''}"
+                style="${bracketFilterStyle(num, isActive)}">
+                B${num} (${cnt})
+              </button>
+            `;
+          }).join('')}
+          ${bracketCounts.none > 0 ? `
+            <button type="button" data-deck-bracket-filter="none"
+              class="nb-pill px-2.5 py-1 text-xs ${activeBracket === 'none' ? 'nb-pill-active' : ''}">
+              ${esc(tr('Sem Bracket', 'No Bracket'))} (${bracketCounts.none})
+            </button>
+          ` : ''}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
 export function renderDecks(filtered) {
   const activeFmt = getActiveFormat();
-  const { totalBeforeMin, visibleDecks, splitHonorable, mainDecks, honorableDecks, showWeighted, activeDeckObj } = prepareDeckLists(filtered);
+  const {
+    totalBeforeMin,
+    totalUnfilteredDecks,
+    visibleDecks,
+    splitHonorable,
+    mainDecks,
+    honorableDecks,
+    showWeighted,
+    activeDeckObj,
+    folderList,
+    folderCounts,
+    bracketCounts,
+    hasAnyBracket
+  } = prepareDeckLists(filtered);
 
   // Dedicated Deck Page view when a deck is opened!
   if (activeDeckObj) {
     return renderDeckDetailPage(activeDeckObj);
   }
 
-  // Empty Deck Garage
-  if (!totalBeforeMin && !state.deckSearch.trim() && !state.onlyFavorites) {
+  // Empty Deck Garage (only when user truly has 0 decks in this format)
+  const hasDeckLevelFilter = Boolean(
+    state.deckSearch.trim()
+    || state.onlyFavorites
+    || (state.deckFolderFilter && state.deckFolderFilter !== 'all')
+    || (state.deckBracketFilter && state.deckBracketFilter !== 'all')
+  );
+  if (!totalUnfilteredDecks && !hasDeckLevelFilter) {
     return `
       ${renderNewDeckPanel()}
       <div class="nb-card p-8 sm:p-10 text-center space-y-4 max-w-2xl mx-auto">
@@ -252,6 +542,7 @@ export function renderDecks(filtered) {
                       <div>
                         <div class="flex items-center gap-1.5 flex-wrap">
                           <span>${esc(dispName)}</span>
+                          ${getDeckFolder(d.deck) ? `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626] bg-[#F3ECE0]">${decksIcon('folder', 10)} ${esc(getDeckFolder(d.deck))}</span>` : ''}
                           ${renderDeckBracketPill(d.deck)}
                         </div>
                         ${showSub ? `<div class="text-xs font-medium text-muted">★ ${esc(cLbl)}</div>` : ''}
@@ -326,6 +617,8 @@ export function renderDecks(filtered) {
       </div>
     </div>
 
+    ${renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket })}
+
     ${renderNewDeckPanel()}
 
     ${showWeighted ? `
@@ -338,8 +631,8 @@ export function renderDecks(filtered) {
     ${!visibleDecks.length ? `
       <div class="nb-card p-8 text-center space-y-3">
         <div class="text-base font-black">${tr('Nenhum deck encontrado para este filtro', 'No decks match this filter')}</div>
-        <p class="text-xs font-medium text-muted">${tr('Ajuste o mínimo de jogos, a busca ou clique em "+ Novo Deck" para cadastrar um deck.', 'Adjust the min games filter, search term, or click "+ New Deck" to add a deck.')}</p>
-        <button type="button" data-min-games="0" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">${tr('Mostrar todos os decks', 'Show all decks')}</button>
+        <p class="text-xs font-medium text-muted">${tr('Ajuste a pasta, o Bracket, o mínimo de jogos ou clique em "+ Novo Deck" para cadastrar um deck.', 'Adjust folder, Bracket, min games, or click "+ New Deck" to add a deck.')}</p>
+        <button type="button" data-reset-deck-filters="1" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">${tr('Mostrar todos os decks', 'Show all decks')}</button>
       </div>
     ` : `
       <div class="space-y-5 min-w-0">

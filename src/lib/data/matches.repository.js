@@ -2,7 +2,7 @@ import { DEMO_MATCHES } from './demo-dataset.js';
 import { STORAGE_KEYS, readJson, writeJson, removeKey } from '../../services/storage/storage.service.js';
 import { getFormatDef } from '../config/formats.config.js';
 import { MONTHS } from '../../services/i18n.service.js';
-import { state, activeFormatKey, setActiveFormat, resetProfileFilters } from '../state/store.js';
+import { state, activeFormatKey, setActiveFormat, resetProfileFilters, getSelectedOpponents } from '../state/store.js';
 import { favoriteDecks } from '../decks/deck-style.service.js';
 
 /**
@@ -243,10 +243,14 @@ export function nextSuggestedId(fmtKey = activeFormatKey) {
 
 export function getFilteredMatches() {
   const q = state.quickSearch.trim().toLowerCase();
+  const selectedOpps = getSelectedOpponents().map(p => p.toLowerCase());
   return activeMatchesCache.filter(m => {
     if (state.month !== 'all' && m.monthIdx !== Number(state.month)) return false;
     if (state.deck !== 'all' && m.deck !== state.deck) return false;
-    if (state.player !== 'all' && !m.players.includes(state.player)) return false;
+    if (selectedOpps.length) {
+      const mPlayersLow = m.players.map(p => String(p || '').toLowerCase());
+      if (!selectedOpps.every(op => mPlayersLow.includes(op))) return false;
+    }
     if (state.pod === '2' && m.pod !== 2) return false;
     if (state.pod === '3' && m.pod !== 3) return false;
     if (state.pod === '4+' && m.pod < 4) return false;

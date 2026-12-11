@@ -1,10 +1,10 @@
-import { state } from '../../../lib/state/store.js';
+import { state, setSelectedOpponents, toggleSelectedOpponent } from '../../../lib/state/store.js';
 
 export function handleOpponentsClick(e, { render, scrollToSection }) {
   const rivalHist = e.target.closest('[data-rival-history]');
   if (rivalHist) {
     const pl = rivalHist.dataset.rivalHistory;
-    state.player = pl;
+    setSelectedOpponents([pl]);
     state.selectedPlayer = pl;
     state.tab = 'history';
     render();
@@ -33,7 +33,7 @@ export function handleOpponentsClick(e, { render, scrollToSection }) {
   const jumpPlayer = e.target.closest('[data-jump-player]');
   if (jumpPlayer) {
     const pl = jumpPlayer.dataset.jumpPlayer;
-    state.player = state.player === pl ? 'all' : pl;
+    toggleSelectedOpponent(pl);
     render();
     return true;
   }
@@ -49,7 +49,7 @@ export function handleOpponentsClick(e, { render, scrollToSection }) {
   const filterEcmd = e.target.closest('[data-filter-ecmd]');
   if (filterEcmd) {
     state.enemyCmdFilter = filterEcmd.dataset.filterEcmd;
-    if (filterEcmd.dataset.filterEcmdPlayer) state.player = filterEcmd.dataset.filterEcmdPlayer;
+    if (filterEcmd.dataset.filterEcmdPlayer) setSelectedOpponents([filterEcmd.dataset.filterEcmdPlayer]);
     state.tab = 'history';
     render();
     return true;
@@ -58,7 +58,7 @@ export function handleOpponentsClick(e, { render, scrollToSection }) {
   const hmCell = e.target.closest('[data-heatmap-deck]');
   if (hmCell) {
     state.deck = hmCell.dataset.heatmapDeck;
-    state.player = hmCell.dataset.heatmapPlayer;
+    setSelectedOpponents([hmCell.dataset.heatmapPlayer]);
     state.tab = 'history';
     render();
     return true;

@@ -10,6 +10,8 @@ import {
   saveDeckStyles,
   deckMeta,
   saveDeckMeta,
+  deckFolders,
+  replaceDeckFolders,
   registeredDecks,
   replaceRegisteredDecks,
   clearAllDeckData
@@ -74,6 +76,7 @@ export function buildBackupPayload() {
     favorites: Array.from(favoriteDecks),
     deckStyles: { ...deckStyles },
     deckMeta: { ...deckMeta },
+    deckFolders: deckFolders.slice(),
     decklists: getAllSavedDecklists()
   };
 }
@@ -178,6 +181,10 @@ export function importBackupJsonText(rawText) {
     Object.keys(deckMeta).forEach(k => delete deckMeta[k]);
     Object.assign(deckMeta, data.deckMeta);
     saveDeckMeta();
+  }
+
+  if (Array.isArray(data.deckFolders)) {
+    replaceDeckFolders(data.deckFolders);
   }
 
   if (data.decklists && typeof data.decklists === 'object') {

@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.13.1` (`usebilio/usebilio.github.io` · `92` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.15.0` (`usebilio/usebilio.github.io` · `94` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -34,6 +34,23 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.15.0` — Pastas de Decks, Filtro de Bracket, Cadastro com Scryfall + Bancada do 0 & Filtro Multi-Oponente
+- **Sistema de Pastas para Decks (`deck-style.service.js`, `decks.service.js`, `decks.view.js`, `decks.handlers.js`, `deck-folder-card.view.js`, `deck-detail.view.js`, `backup.service.js`):**
+  - Crie, renomeie e exclua pastas personalizadas (ex.: *Casuais*, *Favoritos*, *cEDH*, *Em Teste*) sem nunca apagar os decks dentro delas, com persistência local + inclusão automática no backup JSON e sincronização via `deckMeta[dk].folder`.
+  - Filtre a Garagem de Decks por pasta (`Todas`, cada pasta criada com contagem e `Sem pasta`), visualize a etiqueta da pasta nos cards e na tabela, e mova qualquer deck de pasta direto no cabeçalho da página do deck ou já no cadastro.
+- **Filtro de Bracket na Garagem de Decks (`decks.service.js`, `decks.view.js`, `decks.handlers.js`):**
+  - Assim que pelo menos um deck possui Bracket identificado na análise (`B1`–`B5`), a barra de filtros dos Decks exibe automaticamente os botões coloridos de Bracket (`Todos`, `B1`–`B5` e `Sem Bracket`) com contadores ao vivo.
+- **Cadastro de Novo Deck aprimorado (`decks.view.js`, `decks.handlers.js`, `deck-detail-cards.view.js`):**
+  - **Busca ao vivo no Scryfall** direto nos campos de **Comandante** e **Comandante 2 (Partner)** com miniatura, custo de mana, tipo e preenchimento automático do nome do deck e da identidade de cor (além de alerta se dois Partners não forem compatíveis).
+  - **3 modos de início:** **`Apenas registrar`**, **`Colar Decklist`** (caixa inline que salva e já executa a análise/Bracket no Scryfall) e **`Começar do 0 na Bancada`** (semeia o comandante na Zona de Comando e abre direto a **Bancada de Construção** com metas de Terrenos, Ramp, Card Draw, Interação e Tema 8×8 prontas).
+- **Filtro Multi-Oponente nas Partidas (`store.js`, `matches.repository.js`, `index.html`, `filters-bar.view.js`, `header.view.js`, `opponents.handlers.js`, `opponents.view.js`):**
+  - Seletor múltiplo de oponentes com busca interna e caixas de marcação: selecione 2 ou mais oponentes (ex.: *Josué* + *Henrique*) para filtrar apenas as partidas em que **todos os selecionados jogaram juntos com você**, com chips removíveis individuais na barra de filtros ativos.
+
+### `v3.14.0` — Card Visual de Compartilhamento de Deck (`1080 × 1350 PNG`) + QR Code Scannable
+- **Gerador de QR Code puro zero-dependência (`src/lib/share/qr-code.js`):** codificador ISO/IEC 18004 completo em ES Module (Versões 1–40, modo Byte, Reed-Solomon GF(256), ECC Level L, máscaras e avaliação de penalidade), gerando QR Codes reais escaneáveis tanto para links curtos quanto para decklists compactadas `#deck=...`.
+- **Card Visual de Deck (`src/lib/share/deck-share-card.canvas.js`):** renderiza imagem `1080 × 1350 PNG` no padrão visual do Card de Partida do Bilio com arte `art_crop` oficial do Scryfall (divisão 50/50 para Partner), borda dourada, identidades de cor, Bracket/Poder ou Win Rate, estrutura (`Terrenos`, `Ramp`, `Card Draw`, `Interação`), gráfico de **Curva de Mana (`0–6+`)**, selo de legalidade e **QR Code** pronto para escanear com a câmera do celular.
+- **Modal unificado `Compartilhar Deck` (`decklist-share-modal.view.js` + `deck-detail.view.js`):** disponível no cabeçalho de qualquer deck e na aba `Decklist & Cartas`, com alternância **Escuro (Midnight) / Claro (Bilio)**, troca **QR: Bilio / Link externo**, botões **Compartilhar Card**, **Baixar PNG**, **Copiar imagem**, e sub-aba **Link & Texto (`.txt`)**.
 
 ### `v3.13.1` — Som de Botão Universal & Link do Canal da Rebell Lily no Rodapé
 - **Cobertura global de áudio (`sound.service.js`):** ampliado o seletor global do som de teclado mecânico para cobrir também pastas/cards de decks (`.nb-folder-clickable`, `[data-select-deck]`, `[data-jump-deck]`), linhas interativas de tabela (`.interactive-row`, `[data-select-player]`, `[data-filter-ecmd]`), barras/pontos de gráficos (`[data-click-month]`), links (`a[href]`), caixas de seleção (`checkbox`/`radio`), seletores (`<select>`) e elementos com `role="button"`/`role="switch"`/`role="option"`, com proteção antiduplicação (`35ms`) para cliques em controles aninhados.

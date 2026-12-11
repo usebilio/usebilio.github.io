@@ -1,27 +1,32 @@
 import { state, getActiveFormat, setActiveFormat } from '../../lib/state/store.js';
 import { getFormatDef } from '../../lib/config/formats.config.js';
-import { tr } from '../../services/i18n.service.js';
+import { getMatches } from '../../lib/data/matches.repository.js';
+import { calcStats, calcTurnStats } from '../../lib/stats/stats.utils.js';
+import { tr, fmtRecord } from '../../services/i18n.service.js';
 import { MANA_ORDER } from '../../lib/constants/mana-identity.data.js';
 import {
   deckMeta,
   saveDeckMeta,
   registerDeck,
   deckDisplayName,
+  getDeckCommanderInfo,
   getDeckColorIdentity
 } from '../../lib/decks/deck-style.service.js';
 import {
   getSavedDecklistText,
   saveDecklistText,
+  getDeckCardsCacheEntry,
   setDeckCardsCacheEntry,
   getDeckCompanionName,
   setDeckCompanionName
 } from '../../services/decklist-storage.service.js';
 import { parseDecklistText } from '../../lib/deck-analysis/decklist-parser.js';
 import { fetchDeckCardsFromScryfall } from '../../services/scryfall-collection.service.js';
+import { loadCommanderArtImages } from '../../services/scryfall-art.service.js';
 import { isDeckCommanderCard, partitionDeckCardsForDisplay } from '../../lib/deck-analysis/deck-grouping.js';
 import { evaluateDeckLegality } from '../../lib/deck-analysis/deck-legality.js';
 import { analyzeResolvedDeck } from '../../lib/deck-analysis/deck-scoring.js';
-import { saveDeckAnalysisToMeta } from '../../lib/deck-analysis/deck-analysis-meta.js';
+import { getSavedDeckAnalysis, saveDeckAnalysisToMeta } from '../../lib/deck-analysis/deck-analysis-meta.js';
 import {
   encodeSharedDeckPayload,
   decodeSharedDeckPayload,
@@ -29,6 +34,7 @@ import {
   extractSharedDeckTokenFromLocation,
   clearSharedDeckFromLocation
 } from '../../lib/share/decklist-share.codec.js';
+import { renderDeckShareCardCanvas } from '../../lib/share/deck-share-card.canvas.js';
 import { renderManaIdentityHtml } from './mana-identity.view.js';
 import { esc } from '../../lib/utils/formatters.js';
 import { showToast, copyTextToClipboard } from './toast.js';
@@ -36,13 +42,23 @@ import { showToast, copyTextToClipboard } from './toast.js';
 const dlsState = {
   open: false,
   mode: 'export', // 'export' | 'import'
+  exportTab: 'card', // 'card' | 'link'
+  themeMode: 'midnight', // 'midnight' | 'light'
+  qrTarget: 'bilio', // 'bilio' | 'external'
   deckKey: '',
   deckName: '',
   formatKey: 'commander',
   companion: '',
+  externalUrl: '',
   rawText: '',
   shareUrl: '',
   buildingLink: false,
+  loadingCard: false,
+  artImages: {},
+  cardModel: null,
+  cardDataUrl: '',
+  cardBlob: null,
+  reqToken: 0,
   loadingCards: false,
   cards: [],
   viewMode: 'visual', // 'visual' | 'text'
@@ -58,6 +74,7 @@ function dlsIcon(name, size = 14) {
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
     close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
     send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>'
   };
@@ -76,15 +93,151 @@ function downloadTextFile(filename, content) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function slugFileName(name) {
-  const clean = String(name || 'bilio-decklist')
+function slugFileName(name, ext = 'txt') {
+  const clean = String(name || 'bilio-deck')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
-  return `${clean || 'bilio-decklist'}.txt`;
+  return `${clean || 'bilio-deck'}.${ext}`;
+}
+
+function buildDeckShareModel(deckKey, rawText, formatKey) {
+  const fmt = getFormatDef(formatKey);
+  const dispName = deckDisplayName(deckKey).replace(/\s*\((?:emprestado|borrowed)\)/i, '').trim() || deckKey;
+  const cmdInfo = getDeckCommanderInfo(deckKey);
+  const colors = getDeckColorIdentity(deckKey);
+  const meta = deckMeta[deckKey] || {};
+  const companionName = getDeckCompanionName(deckKey) || '';
+
+  const dm = getMatches().filter(m => m.deck === deckKey);
+  const st = calcStats(dm);
+  const ts = calcTurnStats(dm);
+
+  const parsed = rawText ? parseDecklistText(rawText) : [];
+  const parsedCount = parsed.filter(e => !e.isWishlist && !e.isSideboard).reduce((a, e) => a + e.qty, 0);
+
+  const cache = getDeckCardsCacheEntry(deckKey);
+  const liveCards = (cache && Array.isArray(cache.cards) && cache.cards.length) ? cache.cards : [];
+  const savedAnalysis = getSavedDeckAnalysis(deckKey);
+  const analysis = liveCards.length
+    ? analyzeResolvedDeck(liveCards, {})
+    : savedAnalysis;
+
+  // Determine exact commanders (preferring live Command Zone if loaded!)
+  let cmd1 = cmdInfo.cmd1 || dispName;
+  let cmd2 = cmdInfo.partner ? cmdInfo.cmd2 : '';
+  let resolvedColors = colors.slice();
+  let isLegal = null;
+  let curve = null;
+
+  if (liveCards.length) {
+    const hasExplicit = liveCards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+    const liveCmds = liveCards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, deckKey, formatKey, hasExplicit));
+    if (liveCmds.length >= 1) {
+      cmd1 = liveCmds[0].name;
+      cmd2 = liveCmds.length >= 2 ? liveCmds[1].name : '';
+      if (!resolvedColors.length) {
+        const set = new Set();
+        liveCmds.forEach(c => (Array.isArray(c.colorIdentity) ? c.colorIdentity : []).forEach(col => set.add(col)));
+        resolvedColors = MANA_ORDER.filter(c => set.has(c));
+      }
+    }
+    const leg = evaluateDeckLegality(liveCards, {
+      deckKey,
+      formatKey,
+      isCommanderFn: c => isDeckCommanderCard(c, deckKey, formatKey, hasExplicit)
+    });
+    isLegal = leg.isLegal;
+
+    const buckets = [0, 0, 0, 0, 0, 0, 0];
+    for (const c of liveCards) {
+      if (c.isWishlist || c.isSideboard || c.isCompanion) continue;
+      if (/\bland\b/i.test(String(c.typeLine || ''))) continue;
+      const idx = Math.max(0, Math.min(6, Math.floor(Number(c.cmc) || 0)));
+      buckets[idx] += Number(c.qty) || 1;
+    }
+    curve = buckets;
+  } else if (analysis && Array.isArray(analysis.curve) && analysis.curve.length >= 7) {
+    curve = analysis.curve.slice(0, 7).map(n => Number(n) || 0);
+  }
+
+  let ramp = null;
+  let draw = null;
+  let interaction = null;
+  if (analysis && Array.isArray(analysis.packages)) {
+    const byKey = Object.fromEntries(analysis.packages.map(p => [p.key, p.count]));
+    if (byKey.ramp !== undefined) ramp = byKey.ramp;
+    if (byKey.draw !== undefined) draw = byKey.draw;
+    if (byKey.interaction !== undefined) interaction = byKey.interaction;
+  }
+
+  return {
+    deckKey,
+    deckName: dispName,
+    cmd1,
+    cmd2,
+    companionName,
+    colors: resolvedColors,
+    formatKey,
+    formatLabel: tr(fmt.pt, fmt.en),
+    cardCount: parsedCount,
+    hasListStats: Boolean(analysis && (analysis.lands !== undefined || ramp !== null)),
+    lands: analysis ? analysis.lands : null,
+    ramp,
+    draw,
+    interaction,
+    avgMv: analysis ? analysis.avgMv : null,
+    curve,
+    bracketLabel: analysis && analysis.bracket ? analysis.bracket.label : '',
+    overallPower: analysis && analysis.power ? Number(analysis.power.overall) || 0 : 0,
+    archetypeLabel: meta.archetype || (analysis && analysis.detectedArchetype?.key) || '',
+    isLegal,
+    games: st.total,
+    wr: st.wr,
+    record: fmtRecord(st.w, st.l, st.d),
+    avgTurns: ts.avg ? ts.avg.toFixed(1) : '',
+    externalUrl: String(meta.url || '').trim(),
+    shortUrlDisplay: 'usebilio.github.io'
+  };
+}
+
+function rebuildDeckShareCanvas() {
+  if (!dlsState.cardModel) return;
+  const useExternal = dlsState.qrTarget === 'external' && Boolean(dlsState.externalUrl);
+  const qrUrl = useExternal
+    ? dlsState.externalUrl
+    : (dlsState.shareUrl || 'https://usebilio.github.io/');
+  let shortDisp = 'usebilio.github.io';
+  if (useExternal) {
+    try { shortDisp = new URL(dlsState.externalUrl).hostname.replace(/^www\./, ''); } catch (_) {}
+  }
+  const qrLabel = useExternal
+    ? tr('QR CODE · LINK EXTERNO', 'QR CODE · EXTERNAL LINK')
+    : (dlsState.rawText
+      ? tr('QR CODE · DECKLIST INTERATIVA', 'QR CODE · INTERACTIVE DECKLIST')
+      : tr('QR CODE · BILIO', 'QR CODE · BILIO'));
+
+  const canvas = renderDeckShareCardCanvas(
+    { ...dlsState.cardModel, shortUrlDisplay: shortDisp },
+    {
+      artImages: dlsState.artImages,
+      themeMode: dlsState.themeMode,
+      playerName: state.playerName || '',
+      qrUrl,
+      qrLabel
+    }
+  );
+  try {
+    dlsState.cardDataUrl = canvas.toDataURL('image/png');
+  } catch (_) {
+    dlsState.cardDataUrl = '';
+  }
+  canvas.toBlob(blob => {
+    dlsState.cardBlob = blob || null;
+  }, 'image/png');
 }
 
 export function isDecklistShareModalOpen() {
@@ -101,38 +254,56 @@ export function closeDecklistShareModal() {
 
 export async function openDecklistShareModal(deckKey) {
   const cleanKey = String(deckKey || '').trim();
-  const rawText = getSavedDecklistText(cleanKey);
-  if (!cleanKey || !rawText.trim()) {
-    showToast(tr('Salve uma decklist antes de compartilhar.', 'Save a decklist before sharing.'), 'error');
-    return;
-  }
-  const dispName = deckDisplayName(cleanKey).replace(/\s*\((?:emprestado|borrowed)\)/i, '').trim() || cleanKey;
-  const comp = getDeckCompanionName(cleanKey);
+  if (!cleanKey) return;
+  const rawText = getSavedDecklistText(cleanKey).trim();
+  const formatKey = state.format || 'commander';
+  const model = buildDeckShareModel(cleanKey, rawText, formatKey);
 
+  const req = ++dlsState.reqToken;
   dlsState.open = true;
   dlsState.mode = 'export';
+  dlsState.exportTab = 'card';
+  dlsState.themeMode = state.theme === 'midnight' ? 'midnight' : 'light';
+  dlsState.qrTarget = (!rawText && model.externalUrl) ? 'external' : 'bilio';
   dlsState.deckKey = cleanKey;
-  dlsState.deckName = dispName;
-  dlsState.formatKey = state.format || 'commander';
-  dlsState.companion = comp || '';
-  dlsState.rawText = rawText.trim();
+  dlsState.deckName = model.deckName;
+  dlsState.formatKey = formatKey;
+  dlsState.companion = model.companionName;
+  dlsState.externalUrl = model.externalUrl;
+  dlsState.rawText = rawText;
   dlsState.shareUrl = '';
-  dlsState.buildingLink = true;
+  dlsState.buildingLink = Boolean(rawText);
+  dlsState.loadingCard = true;
+  dlsState.artImages = {};
+  dlsState.cardModel = model;
+  dlsState.cardDataUrl = '';
+  dlsState.cardBlob = null;
   dlsState.error = '';
   renderDecklistShareModal();
 
-  try {
-    const token = await encodeSharedDeckPayload({
-      name: dispName,
-      format: dlsState.formatKey,
-      companion: dlsState.companion,
-      text: dlsState.rawText
-    });
-    dlsState.shareUrl = token ? buildSharedDeckUrl(token) : '';
-  } catch (_) {
-    dlsState.shareUrl = '';
-  }
+  // Parallel: encode shareable #deck= link + fetch Scryfall art_crop for commander(s)
+  const linkPromise = rawText
+    ? encodeSharedDeckPayload({
+        name: model.deckName,
+        format: formatKey,
+        companion: model.companionName,
+        text: rawText
+      }).then(tok => (tok ? buildSharedDeckUrl(tok) : '')).catch(() => '')
+    : Promise.resolve('');
+
+  const cmdNames = [model.cmd1, model.cmd2].filter(Boolean);
+  const artPromise = cmdNames.length
+    ? loadCommanderArtImages(cmdNames).catch(() => ({}))
+    : Promise.resolve({});
+
+  const [shareUrl, artImages] = await Promise.all([linkPromise, artPromise]);
+  if (req !== dlsState.reqToken || !dlsState.open) return;
+
+  dlsState.shareUrl = shareUrl;
   dlsState.buildingLink = false;
+  dlsState.artImages = artImages || {};
+  dlsState.loadingCard = false;
+  rebuildDeckShareCanvas();
   renderDecklistShareModal();
 }
 
@@ -184,7 +355,70 @@ export function initSharedDeckLinkListener(ctx) {
   }
 }
 
-function renderExportModalBody() {
+function renderExportCardTab() {
+  const isDark = dlsState.themeMode !== 'light';
+  const hasBothLinks = Boolean(dlsState.rawText && dlsState.externalUrl);
+
+  return `
+    <div class="space-y-3.5">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="inline-flex items-center gap-1 flex-wrap">
+          <button type="button" data-dls-theme="midnight" class="nb-pill px-3 py-1 text-xs ${isDark ? 'nb-pill-active' : ''}">
+            ${esc(tr('Escuro (Midnight)', 'Dark (Midnight)'))}
+          </button>
+          <button type="button" data-dls-theme="light" class="nb-pill px-3 py-1 text-xs ${!isDark ? 'nb-pill-active' : ''}">
+            ${esc(tr('Claro (Bilio)', 'Light (Bilio)'))}
+          </button>
+          ${hasBothLinks ? `
+            <span class="text-muted mx-0.5">·</span>
+            <button type="button" data-dls-qr-target="bilio" class="nb-pill px-2.5 py-1 text-[11px] ${dlsState.qrTarget !== 'external' ? 'nb-pill-active' : ''}">
+              ${esc(tr('QR: Bilio', 'QR: Bilio'))}
+            </button>
+            <button type="button" data-dls-qr-target="external" class="nb-pill px-2.5 py-1 text-[11px] ${dlsState.qrTarget === 'external' ? 'nb-pill-active' : ''}">
+              ${esc(tr('QR: Link externo', 'QR: External'))}
+            </button>
+          ` : ''}
+        </div>
+        <span class="text-[11px] font-bold text-muted">1080 × 1350 · PNG + QR</span>
+      </div>
+
+      <div class="flex items-center justify-center rounded-xl bg-[#0D0F17]/30 p-2 border border-[#4E3626]/40">
+        ${dlsState.loadingCard ? `
+          <div class="py-16 text-center space-y-2">
+            <div class="text-sm font-black">${esc(tr('Gerando Card do Deck & QR Code...', 'Rendering Deck Card & QR Code...'))}</div>
+            <p class="text-xs font-semibold text-muted">${esc(tr('Buscando arte oficial do comandante no Scryfall.', 'Fetching official commander artwork from Scryfall.'))}</p>
+          </div>
+        ` : (dlsState.cardDataUrl ? `
+          <img id="deck-share-preview-img" src="${dlsState.cardDataUrl}"
+            alt="${esc(tr(`Card do deck ${dlsState.deckName}`, `${dlsState.deckName} deck card`))}"
+            class="max-h-[54dvh] w-auto rounded-xl border-2 border-[#4E3626] shadow-md object-contain" />
+        ` : `
+          <div class="py-12 text-center text-xs font-bold text-muted">${esc(tr('Não foi possível gerar a prévia do card agora.', 'Could not generate card preview right now.'))}</div>
+        `)}
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <button type="button" id="btn-dls-share-card" ${dlsState.loadingCard ? 'disabled' : ''}
+          class="nb-btn nb-btn-yellow py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+          ${dlsIcon('share', 14)}
+          <span>${esc(tr('Compartilhar Card', 'Share Card'))}</span>
+        </button>
+        <button type="button" id="btn-dls-download-png" ${dlsState.loadingCard ? 'disabled' : ''}
+          class="nb-btn py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+          ${dlsIcon('download', 14)}
+          <span>${esc(tr('Baixar PNG', 'Download PNG'))}</span>
+        </button>
+        <button type="button" id="btn-dls-copy-image" ${dlsState.loadingCard ? 'disabled' : ''}
+          class="nb-btn py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+          ${dlsIcon('copy', 14)}
+          <span>${esc(tr('Copiar imagem', 'Copy Image'))}</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderExportLinkTab() {
   const fmt = getFormatDef(dlsState.formatKey);
   const parsed = parseDecklistText(dlsState.rawText);
   const cardTotal = parsed.filter(e => !e.isWishlist && !e.isSideboard).reduce((a, e) => a + e.qty, 0);
@@ -229,7 +463,7 @@ function renderExportModalBody() {
         <button type="button" id="btn-dls-native-share" ${dlsState.buildingLink || !dlsState.shareUrl ? 'disabled' : ''}
           class="nb-btn nb-btn-green py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5">
           ${dlsIcon('send', 13)}
-          <span>${esc(tr('Compartilhar', 'Share'))}</span>
+          <span>${esc(tr('Compartilhar Link', 'Share Link'))}</span>
         </button>
         <button type="button" id="btn-dls-copy-text"
           class="nb-btn py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5">
@@ -247,6 +481,31 @@ function renderExportModalBody() {
         <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Prévia em texto (Moxfield / Arena / MTGO)', 'Text preview (Moxfield / Arena / MTGO)'))}</div>
         <textarea readonly rows="7" class="w-full p-2.5 text-[11px] font-mono bg-[#F3ECE0] leading-relaxed">${esc(dlsState.rawText)}</textarea>
       </div>
+    </div>
+  `;
+}
+
+function renderExportModalBody() {
+  const hasList = Boolean(dlsState.rawText);
+  const activeTab = (hasList && dlsState.exportTab === 'link') ? 'link' : 'card';
+
+  return `
+    <div class="space-y-3.5">
+      ${hasList ? `
+        <div class="flex items-center gap-1.5 pb-2.5 border-b border-[#DCCBAE] flex-wrap">
+          <button type="button" data-dls-export-tab="card"
+            class="nb-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5 ${activeTab === 'card' ? 'nb-pill-active' : ''}">
+            ${dlsIcon('image', 13)}
+            <span>${esc(tr('Card Visual & QR (PNG)', 'Visual Card & QR (PNG)'))}</span>
+          </button>
+          <button type="button" data-dls-export-tab="link"
+            class="nb-pill px-3 py-1.5 text-xs inline-flex items-center gap-1.5 ${activeTab === 'link' ? 'nb-pill-active' : ''}">
+            ${dlsIcon('link', 13)}
+            <span>${esc(tr('Link & Texto (.txt)', 'Link & Text (.txt)'))}</span>
+          </button>
+        </div>
+      ` : ''}
+      ${activeTab === 'link' ? renderExportLinkTab() : renderExportCardTab()}
     </div>
   `;
 }
@@ -385,12 +644,12 @@ export function renderDecklistShareModal() {
   const isImport = dlsState.mode === 'import';
   const title = isImport
     ? tr('Decklist Compartilhada · Bilio', 'Shared Decklist · Bilio')
-    : tr('Compartilhar Decklist', 'Share Decklist');
+    : tr('Compartilhar Deck', 'Share Deck Card');
 
   host.classList.remove('hidden');
   host.innerHTML = `
     <div id="dls-backdrop" class="rc-backdrop flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div class="nb-card w-full ${isImport ? 'max-w-3xl' : 'max-w-xl'} max-h-[90dvh] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="nb-card w-full ${isImport ? 'max-w-3xl' : 'max-w-lg'} max-h-[92dvh] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label="${esc(title)}">
         <div class="px-4 sm:px-5 py-3.5 bg-[#F1D27A] border-b-2 border-[#4E3626] flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-8 h-8 rounded-lg bg-[#FCF8F0] border-2 border-[#4E3626] inline-flex items-center justify-center text-[#4E3626] shrink-0">
@@ -410,6 +669,58 @@ export function renderDecklistShareModal() {
   `;
 }
 
+function triggerDeckPngDownload() {
+  if (!dlsState.cardDataUrl) return;
+  const a = document.createElement('a');
+  a.href = dlsState.cardDataUrl;
+  a.download = slugFileName(`bilio-${dlsState.deckName}`, 'png');
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  showToast(tr('Card PNG do deck baixado!', 'Deck Card PNG downloaded!'));
+}
+
+async function shareDeckCardNative() {
+  if (!dlsState.cardDataUrl) return;
+  try {
+    let blob = dlsState.cardBlob;
+    if (!blob) {
+      const r = await fetch(dlsState.cardDataUrl);
+      blob = await r.blob();
+    }
+    const file = new File([blob], slugFileName(`bilio-${dlsState.deckName}`, 'png'), { type: 'image/png' });
+    const shareData = {
+      title: `${dlsState.deckName} · Bilio`,
+      text: tr(`Confira meu deck ${dlsState.deckName} no Bilio!`, `Check out my ${dlsState.deckName} deck on Bilio!`),
+      files: [file]
+    };
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share(shareData);
+      return;
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+  }
+  triggerDeckPngDownload();
+}
+
+async function copyDeckCardImage() {
+  if (!dlsState.cardDataUrl) return;
+  try {
+    if (navigator.clipboard && typeof window.ClipboardItem === 'function') {
+      let blob = dlsState.cardBlob;
+      if (!blob) {
+        const r = await fetch(dlsState.cardDataUrl);
+        blob = await r.blob();
+      }
+      await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+      showToast(tr('Card copiado! Cole no WhatsApp ou Discord.', 'Card copied! Paste into WhatsApp or Discord.'));
+      return;
+    }
+  } catch (_) {}
+  triggerDeckPngDownload();
+}
+
 export function handleDecklistShareClick(e, ctx) {
   const shareBtn = e.target.closest('[data-dl-share-deck]');
   if (shareBtn) {
@@ -422,6 +733,50 @@ export function handleDecklistShareClick(e, ctx) {
 
   if (e.target.closest('#btn-close-dls') || e.target.id === 'dls-backdrop') {
     closeDecklistShareModal();
+    return true;
+  }
+
+  const expTabBtn = e.target.closest('[data-dls-export-tab]');
+  if (expTabBtn) {
+    dlsState.exportTab = expTabBtn.dataset.dlsExportTab === 'link' ? 'link' : 'card';
+    renderDecklistShareModal();
+    return true;
+  }
+
+  const themeBtn = e.target.closest('[data-dls-theme]');
+  if (themeBtn) {
+    const next = themeBtn.dataset.dlsTheme === 'light' ? 'light' : 'midnight';
+    if (dlsState.themeMode !== next) {
+      dlsState.themeMode = next;
+      rebuildDeckShareCanvas();
+      renderDecklistShareModal();
+    }
+    return true;
+  }
+
+  const qrTargetBtn = e.target.closest('[data-dls-qr-target]');
+  if (qrTargetBtn) {
+    const next = qrTargetBtn.dataset.dlsQrTarget === 'external' ? 'external' : 'bilio';
+    if (dlsState.qrTarget !== next) {
+      dlsState.qrTarget = next;
+      rebuildDeckShareCanvas();
+      renderDecklistShareModal();
+    }
+    return true;
+  }
+
+  if (e.target.closest('#btn-dls-share-card')) {
+    shareDeckCardNative();
+    return true;
+  }
+
+  if (e.target.closest('#btn-dls-download-png')) {
+    triggerDeckPngDownload();
+    return true;
+  }
+
+  if (e.target.closest('#btn-dls-copy-image')) {
+    copyDeckCardImage();
     return true;
   }
 
@@ -459,7 +814,7 @@ export function handleDecklistShareClick(e, ctx) {
   }
 
   if (e.target.closest('#btn-dls-download-txt')) {
-    downloadTextFile(slugFileName(dlsState.deckName), dlsState.rawText);
+    downloadTextFile(slugFileName(dlsState.deckName, 'txt'), dlsState.rawText);
     showToast(tr('Arquivo .txt da decklist baixado!', 'Decklist .txt downloaded!'));
     return true;
   }

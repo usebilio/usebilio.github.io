@@ -127,7 +127,7 @@ export function syncHeaderAndI18n() {
   setText('lbl-filters-quick', tr('Filtros', 'Filters'));
   setText('lbl-f-month', tr('Mês', 'Month'));
   setText('lbl-f-deck', tr('Meu Deck', 'My Deck'));
-  setText('lbl-f-player', tr('Oponente (Jogador)', 'Opponent (Player)'));
+  setText('lbl-f-player', tr('Oponentes (1 ou mais)', 'Opponents (1 or more)'));
   setText('lbl-f-pod', tr('Tamanho da Mesa', 'Pod Size'));
   setText('lbl-f-origin', tr('Origem do Deck', 'Deck Origin'));
   setText('pod-pill-all', tr('Todas', 'All'));

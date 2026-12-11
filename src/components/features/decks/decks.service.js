@@ -1,17 +1,20 @@
-import { state } from '../../../lib/state/store.js';
+import { state, getSelectedOpponents } from '../../../lib/state/store.js';
 import {
   isFavDeck,
   getRegisteredDecks,
   deckDisplayName,
-  getDeckCommanderInfo
+  getDeckCommanderInfo,
+  getDeckFolders,
+  getDeckFolder
 } from '../../../lib/decks/deck-style.service.js';
+import { getSavedDeckAnalysis } from '../../../lib/deck-analysis/deck-analysis-meta.js';
 import { groupDecks } from '../../../lib/stats/stats.utils.js';
 
 export function prepareDeckLists(filtered) {
   let decks = groupDecks(filtered);
 
   // Merge manually registered decks (0 games) when no match-only filter excludes them
-  const matchOnlyFilter = state.month !== 'all' || state.player !== 'all' || state.pod !== 'all' || Boolean(state.enemyCmdFilter);
+  const matchOnlyFilter = state.month !== 'all' || getSelectedOpponents().length > 0 || state.pod !== 'all' || Boolean(state.enemyCmdFilter);
   if (!matchOnlyFilter) {
     const existing = new Set(decks.map(d => d.deck));
     const regList = getRegisteredDecks(state.format);
@@ -46,14 +49,70 @@ export function prepareDeckLists(filtered) {
     }
   }
 
+  // Keep reference to all profile decks before folder/bracket/search narrowing so opening a deck always resolves
+  const allProfileDecks = decks.slice();
+
+  // Compute folder & bracket counts on profile decks before applying folder/bracket filter
+  const folderList = getDeckFolders();
+  const folderCounts = { __all__: decks.length, __none__: 0 };
+  folderList.forEach(f => { folderCounts[f] = 0; });
+
+  const bracketCounts = { __all__: decks.length, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, none: 0 };
+  for (const d of decks) {
+    const f = getDeckFolder(d.deck);
+    if (f) {
+      const canonical = folderList.find(x => x.toLowerCase() === f.toLowerCase()) || f;
+      folderCounts[canonical] = (folderCounts[canonical] || 0) + 1;
+    } else {
+      folderCounts.__none__ += 1;
+    }
+    const analysis = getSavedDeckAnalysis(d.deck);
+    const bNum = analysis && analysis.bracket && Number.isFinite(Number(analysis.bracket.num))
+      ? Math.max(1, Math.min(5, Math.round(Number(analysis.bracket.num))))
+      : 0;
+    if (bNum >= 1 && bNum <= 5) bracketCounts[bNum] += 1;
+    else bracketCounts.none += 1;
+  }
+  const hasAnyBracket = (bracketCounts[1] + bracketCounts[2] + bracketCounts[3] + bracketCounts[4] + bracketCounts[5]) > 0;
+
+  // Apply folder filter
+  const folderFilter = state.deckFolderFilter || 'all';
+  if (folderFilter !== 'all') {
+    if (folderFilter === '__none__') {
+      decks = decks.filter(d => !getDeckFolder(d.deck));
+    } else {
+      const targetLow = folderFilter.toLowerCase();
+      decks = decks.filter(d => getDeckFolder(d.deck).toLowerCase() === targetLow);
+    }
+  }
+
+  // Apply bracket filter
+  const bracketFilter = state.deckBracketFilter || 'all';
+  if (bracketFilter !== 'all') {
+    if (bracketFilter === 'none') {
+      decks = decks.filter(d => {
+        const a = getSavedDeckAnalysis(d.deck);
+        return !(a && a.bracket && Number.isFinite(Number(a.bracket.num)));
+      });
+    } else {
+      const targetNum = Number(bracketFilter);
+      decks = decks.filter(d => {
+        const a = getSavedDeckAnalysis(d.deck);
+        return Boolean(a && a.bracket && Math.round(Number(a.bracket.num)) === targetNum);
+      });
+    }
+  }
+
   if (state.deckSearch.trim()) {
     const q = state.deckSearch.trim().toLowerCase();
     decks = decks.filter(d => {
       const info = getDeckCommanderInfo(d.deck);
+      const folder = getDeckFolder(d.deck);
       return d.deck.toLowerCase().includes(q)
         || deckDisplayName(d.deck).toLowerCase().includes(q)
         || info.cmd1.toLowerCase().includes(q)
-        || info.cmd2.toLowerCase().includes(q);
+        || info.cmd2.toLowerCase().includes(q)
+        || folder.toLowerCase().includes(q);
     });
   }
 
@@ -87,8 +146,21 @@ export function prepareDeckLists(filtered) {
   const honorableDecks = splitHonorable ? visibleDecks.filter(d => d.games < 5) : [];
   const showWeighted = state.deckSort === 'weighted';
   const activeDeckObj = state.selectedDeck
-    ? (visibleDecks.find(d => d.deck === state.selectedDeck) || decks.find(d => d.deck === state.selectedDeck) || null)
+    ? (visibleDecks.find(d => d.deck === state.selectedDeck) || allProfileDecks.find(d => d.deck === state.selectedDeck) || null)
     : null;
 
-  return { totalBeforeMin, visibleDecks, splitHonorable, mainDecks, honorableDecks, showWeighted, activeDeckObj };
+  return {
+    totalBeforeMin,
+    totalUnfilteredDecks: allProfileDecks.length,
+    visibleDecks,
+    splitHonorable,
+    mainDecks,
+    honorableDecks,
+    showWeighted,
+    activeDeckObj,
+    folderList,
+    folderCounts,
+    bracketCounts,
+    hasAnyBracket
+  };
 }

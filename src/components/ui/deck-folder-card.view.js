@@ -1,5 +1,5 @@
 import { tr, fmtRecord, resCodeDisp } from '../../services/i18n.service.js';
-import { deckAccent, isFavDeck, deckDisplayName, getDeckCommanderInfo } from '../../lib/decks/deck-style.service.js';
+import { deckAccent, isFavDeck, deckDisplayName, getDeckCommanderInfo, getDeckFolder } from '../../lib/decks/deck-style.service.js';
 import { getDeckBadges, renderBadgesHtml } from './badges.view.js';
 import { renderDeckBracketPill } from './deck-power-card.view.js';
 import { esc, fmtPct, wrClass } from '../../lib/utils/formatters.js';
@@ -9,6 +9,13 @@ export function renderDeckFolderCard(d, isSelected = false, mode = 'select', opt
   const fav = isFavDeck(d.deck);
   const badges = getDeckBadges(d, opts);
   const bracketPill = renderDeckBracketPill(d.deck);
+  const folderName = getDeckFolder(d.deck);
+  const folderPill = folderName
+    ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626] bg-[#F3ECE0] text-[#4E3626] shrink-0">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span>${esc(folderName)}</span>
+      </span>`
+    : '';
   const attr = mode === 'jump' ? `data-jump-deck="${esc(d.deck)}"` : `data-select-deck="${esc(d.deck)}"`;
   const displayName = deckDisplayName(d.deck).replace(/\s*\((?:emprestado|borrowed)\)/i, '');
   const cmdInfo = getDeckCommanderInfo(d.deck);
@@ -47,7 +54,7 @@ export function renderDeckFolderCard(d, isSelected = false, mode = 'select', opt
           </div>
         </div>
 
-        ${(badges.length || bracketPill) ? `<div class="flex items-center gap-1 flex-wrap">${bracketPill}${badges.length ? renderBadgesHtml(badges) : ''}</div>` : ''}
+        ${(badges.length || bracketPill || folderPill) ? `<div class="flex items-center gap-1 flex-wrap">${folderPill}${bracketPill}${badges.length ? renderBadgesHtml(badges) : ''}</div>` : ''}
 
         <div class="space-y-2">
           <div>

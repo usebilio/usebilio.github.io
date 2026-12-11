@@ -46,12 +46,141 @@ export function saveDeckStyles() {
   writeJson(STORAGE_KEYS.DECK_STYLES, deckStyles);
 }
 
-// Deck Metadata (Custom Name, Commander, Partner, Custom Colors, Decklist URL, Last Update)
+// Deck Metadata (Custom Name, Commander, Partner, Custom Colors, Decklist URL, Folder, Last Update)
 const loadedMeta = readJson(STORAGE_KEYS.DECK_META, INITIAL_DECK_META_SEED);
 export const deckMeta = (loadedMeta && typeof loadedMeta === 'object') ? { ...loadedMeta } : {};
 
 export function saveDeckMeta() {
   writeJson(STORAGE_KEYS.DECK_META, deckMeta);
+}
+
+// Custom Deck Folders (Organize decks into named folders)
+const loadedFolders = readJson(STORAGE_KEYS.DECK_FOLDERS, []);
+export const deckFolders = Array.isArray(loadedFolders)
+  ? loadedFolders.map(x => String(x || '').trim().slice(0, 36)).filter(Boolean)
+  : [];
+
+export function saveDeckFolders() {
+  writeJson(STORAGE_KEYS.DECK_FOLDERS, deckFolders);
+}
+
+export function getDeckFolders() {
+  const seen = new Set();
+  const out = [];
+  const push = (raw) => {
+    const clean = String(raw || '').trim().slice(0, 36);
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    if (seen.has(low)) return;
+    seen.add(low);
+    out.push(clean);
+  };
+  deckFolders.forEach(push);
+  Object.values(deckMeta).forEach(m => { if (m && m.folder) push(m.folder); });
+  return out;
+}
+
+export function getDeckFolder(deckKey) {
+  const m = deckMeta[deckKey];
+  return (m && typeof m.folder === 'string') ? m.folder.trim() : '';
+}
+
+export function addDeckFolder(rawName) {
+  const clean = String(rawName || '').trim().slice(0, 36);
+  if (!clean) return '';
+  const existing = deckFolders.find(f => f.toLowerCase() === clean.toLowerCase());
+  if (existing) return existing;
+  deckFolders.push(clean);
+  saveDeckFolders();
+  return clean;
+}
+
+export function setDeckFolder(deckKey, rawFolder) {
+  const dk = String(deckKey || '').trim();
+  if (!dk) return '';
+  const clean = String(rawFolder || '').trim().slice(0, 36);
+  if (!clean) {
+    if (deckMeta[dk]) {
+      delete deckMeta[dk].folder;
+      pruneDeckMetaEntry(dk);
+      saveDeckMeta();
+    }
+    return '';
+  }
+  const canonical = addDeckFolder(clean);
+  deckMeta[dk] = { ...(deckMeta[dk] || {}), folder: canonical };
+  saveDeckMeta();
+  return canonical;
+}
+
+export function renameDeckFolder(oldName, rawNewName) {
+  const oldClean = String(oldName || '').trim();
+  const newClean = String(rawNewName || '').trim().slice(0, 36);
+  if (!oldClean || !newClean) return false;
+  if (oldClean.toLowerCase() === newClean.toLowerCase() && oldClean === newClean) return false;
+  const oldLow = oldClean.toLowerCase();
+  const newLow = newClean.toLowerCase();
+  const nextList = [];
+  const seen = new Set();
+  for (const f of deckFolders) {
+    const val = f.toLowerCase() === oldLow ? newClean : f;
+    if (!seen.has(val.toLowerCase())) {
+      seen.add(val.toLowerCase());
+      nextList.push(val);
+    }
+  }
+  if (!seen.has(newLow)) nextList.push(newClean);
+  deckFolders.length = 0;
+  deckFolders.push(...nextList);
+  saveDeckFolders();
+
+  let metaChanged = false;
+  Object.keys(deckMeta).forEach(dk => {
+    const f = deckMeta[dk]?.folder;
+    if (typeof f === 'string' && f.trim().toLowerCase() === oldLow) {
+      deckMeta[dk] = { ...deckMeta[dk], folder: newClean };
+      metaChanged = true;
+    }
+  });
+  if (metaChanged) saveDeckMeta();
+  return true;
+}
+
+export function deleteDeckFolder(rawName) {
+  const target = String(rawName || '').trim().toLowerCase();
+  if (!target) return false;
+  const before = deckFolders.length;
+  for (let i = deckFolders.length - 1; i >= 0; i--) {
+    if (deckFolders[i].toLowerCase() === target) deckFolders.splice(i, 1);
+  }
+  if (deckFolders.length !== before) saveDeckFolders();
+
+  let metaChanged = false;
+  Object.keys(deckMeta).forEach(dk => {
+    const f = deckMeta[dk]?.folder;
+    if (typeof f === 'string' && f.trim().toLowerCase() === target) {
+      delete deckMeta[dk].folder;
+      pruneDeckMetaEntry(dk);
+      metaChanged = true;
+    }
+  });
+  if (metaChanged) saveDeckMeta();
+  return true;
+}
+
+export function replaceDeckFolders(arr) {
+  deckFolders.length = 0;
+  const seen = new Set();
+  if (Array.isArray(arr)) {
+    arr.forEach(x => {
+      const clean = String(x || '').trim().slice(0, 36);
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        deckFolders.push(clean);
+      }
+    });
+  }
+  saveDeckFolders();
 }
 
 // Manually Registered Decks (Deck Garage, isolated per MTG format)
@@ -118,6 +247,8 @@ export function clearAllDeckData() {
   saveDeckStyles();
   Object.keys(deckMeta).forEach(k => delete deckMeta[k]);
   saveDeckMeta();
+  deckFolders.length = 0;
+  saveDeckFolders();
   registeredDecks.length = 0;
   saveRegisteredDecks();
 }
@@ -143,7 +274,7 @@ export function pruneDeckMetaEntry(dk) {
   if (!m) return;
   const hasCats = (m.cardCategories && Object.keys(m.cardCategories).length > 0) || (Array.isArray(m.customCategoryList) && m.customCategoryList.length > 0);
   const hasPrints = m.cardPrints && Object.keys(m.cardPrints).length > 0;
-  if (!m.url && !m.lastUpdated && !m.note && !m.cmdCustom && !m.colorsCustom && !m.customName && !m.archetype && !m.deckAnalysis && !m.companion && !hasCats && !hasPrints) {
+  if (!m.url && !m.lastUpdated && !m.note && !m.cmdCustom && !m.colorsCustom && !m.customName && !m.archetype && !m.deckAnalysis && !m.companion && !m.folder && !hasCats && !hasPrints) {
     delete deckMeta[dk];
   }
 }

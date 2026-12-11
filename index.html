@@ -188,9 +188,16 @@
               <label id="lbl-f-deck" for="f-deck" class="block text-xs font-extrabold mb-1">Meu Deck</label>
               <select id="f-deck" class="w-full px-2.5 py-1.5 text-xs"></select>
             </div>
-            <div>
-              <label id="lbl-f-player" for="f-player" class="block text-xs font-extrabold mb-1">Oponente (Jogador)</label>
-              <select id="f-player" class="w-full px-2.5 py-1.5 text-xs"></select>
+            <div id="f-player-picker" class="relative">
+              <span id="lbl-f-player" class="block text-xs font-extrabold mb-1">Oponentes (1 ou mais)</span>
+              <button id="btn-f-player-toggle" type="button" aria-haspopup="listbox" aria-expanded="false"
+                class="w-full px-2.5 py-1.5 text-xs text-left font-bold rounded-lg border-2 border-[#4E3626] bg-[#FCF8F0] hover:bg-[#F3ECE0] flex items-center justify-between gap-1.5 cursor-pointer">
+                <span id="f-player-summary" class="truncate">Todos os oponentes (0)</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div id="f-player-menu" role="listbox" aria-multiselectable="true"
+                class="hidden absolute left-0 right-0 mt-1.5 min-w-[230px] max-h-72 overflow-y-auto scroll-thin nb-card-sm p-2 z-50 space-y-1.5 shadow-lg">
+              </div>
             </div>
             <div>
               <span id="lbl-f-pod" class="block text-xs font-extrabold mb-1">Tamanho da Mesa</span>
@@ -254,6 +261,6 @@
     </footer>
   </div>
 
-  <script type="module" src="./src/app/main.js?v=3.13.1"></script>
+  <script type="module" src="./src/app/main.js?v=3.15.0"></script>
 </body>
 </html>
