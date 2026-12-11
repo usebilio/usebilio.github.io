@@ -220,24 +220,33 @@ function rebuildDeckShareCanvas() {
       ? tr('QR CODE · DECKLIST INTERATIVA', 'QR CODE · INTERACTIVE DECKLIST')
       : tr('QR CODE · BILIO', 'QR CODE · BILIO'));
 
-  const canvas = renderDeckShareCardCanvas(
-    { ...dlsState.cardModel, shortUrlDisplay: shortDisp },
-    {
-      artImages: dlsState.artImages,
-      themeMode: dlsState.themeMode,
-      playerName: state.playerName || '',
-      qrUrl,
-      qrLabel
-    }
-  );
   try {
-    dlsState.cardDataUrl = canvas.toDataURL('image/png');
+    const canvas = renderDeckShareCardCanvas(
+      { ...dlsState.cardModel, shortUrlDisplay: shortDisp },
+      {
+        artImages: dlsState.artImages,
+        themeMode: dlsState.themeMode,
+        playerName: state.playerName || '',
+        qrUrl,
+        qrLabel
+      }
+    );
+    try {
+      dlsState.cardDataUrl = canvas.toDataURL('image/png');
+    } catch (_) {
+      dlsState.cardDataUrl = '';
+    }
+    try {
+      canvas.toBlob(blob => {
+        dlsState.cardBlob = blob || null;
+      }, 'image/png');
+    } catch (_) {
+      dlsState.cardBlob = null;
+    }
   } catch (_) {
     dlsState.cardDataUrl = '';
+    dlsState.cardBlob = null;
   }
-  canvas.toBlob(blob => {
-    dlsState.cardBlob = blob || null;
-  }, 'image/png');
 }
 
 export function isDecklistShareModalOpen() {
@@ -293,18 +302,53 @@ export async function openDecklistShareModal(deckKey) {
 
   const cmdNames = [model.cmd1, model.cmd2].filter(Boolean);
   const artPromise = cmdNames.length
-    ? loadCommanderArtImages(cmdNames).catch(() => ({}))
+    ? Promise.race([
+        loadCommanderArtImages(cmdNames).catch(() => ({})),
+        new Promise(resolve => setTimeout(() => resolve({}), 5000))
+      ])
     : Promise.resolve({});
 
-  const [shareUrl, artImages] = await Promise.all([linkPromise, artPromise]);
-  if (req !== dlsState.reqToken || !dlsState.open) return;
+  try {
+    // 1) Resolve share URL fast (<20ms) and show the card immediately while art finishes!
+    const shareUrl = await linkPromise;
+    if (req !== dlsState.reqToken || !dlsState.open) return;
+    dlsState.shareUrl = shareUrl;
+    dlsState.buildingLink = false;
 
-  dlsState.shareUrl = shareUrl;
-  dlsState.buildingLink = false;
-  dlsState.artImages = artImages || {};
-  dlsState.loadingCard = false;
-  rebuildDeckShareCanvas();
-  renderDecklistShareModal();
+    // Wait briefly (up to 650ms) so fast Scryfall art arrives without double-flash; otherwise render immediately and upgrade when art lands
+    const quickArt = await Promise.race([
+      artPromise.then(res => ({ done: true, res })),
+      new Promise(resolve => setTimeout(() => resolve({ done: false, res: null }), 650))
+    ]);
+    if (req !== dlsState.reqToken || !dlsState.open) return;
+
+    if (quickArt.done) {
+      dlsState.artImages = quickArt.res || {};
+      dlsState.loadingCard = false;
+      rebuildDeckShareCanvas();
+      renderDecklistShareModal();
+      return;
+    }
+
+    // Show card immediately with gradient fallback + QR Code while Scryfall art finishes in background
+    dlsState.loadingCard = false;
+    rebuildDeckShareCanvas();
+    renderDecklistShareModal();
+
+    const lateArt = await artPromise;
+    if (req !== dlsState.reqToken || !dlsState.open) return;
+    if (lateArt && Object.keys(lateArt).length) {
+      dlsState.artImages = lateArt;
+      rebuildDeckShareCanvas();
+      renderDecklistShareModal();
+    }
+  } catch (_) {
+    if (req !== dlsState.reqToken || !dlsState.open) return;
+    dlsState.buildingLink = false;
+    dlsState.loadingCard = false;
+    rebuildDeckShareCanvas();
+    renderDecklistShareModal();
+  }
 }
 
 export async function openSharedDeckFromToken(token) {

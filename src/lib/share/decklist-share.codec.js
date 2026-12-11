@@ -25,24 +25,33 @@ function base64UrlToBytes(str) {
 async function streamTransformBytes(bytes, StreamCtor, format = 'deflate-raw') {
   const cs = new StreamCtor(format);
   const writer = cs.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
-  const chunks = [];
   const reader = cs.readable.getReader();
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.length;
-    if (total > 48000) throw new Error('Shared deck payload too large');
-  }
-  const merged = new Uint8Array(total);
-  let off = 0;
-  for (const ch of chunks) {
-    merged.set(ch, off);
-    off += ch.length;
-  }
+
+  const writePromise = (async () => {
+    await writer.write(bytes);
+    await writer.close();
+  })();
+
+  const readPromise = (async () => {
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.length;
+      if (total > 48000) throw new Error('Shared deck payload too large');
+    }
+    const merged = new Uint8Array(total);
+    let off = 0;
+    for (const ch of chunks) {
+      merged.set(ch, off);
+      off += ch.length;
+    }
+    return merged;
+  })();
+
+  const [, merged] = await Promise.all([writePromise, readPromise]);
   return merged;
 }
 

@@ -315,9 +315,16 @@ function renderNewDeckPanel() {
   `;
 }
 
-function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket }) {
+function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket, allProfileDecks }) {
   const activeFolder = state.deckFolderFilter || 'all';
   const activeBracket = state.deckBracketFilter || 'all';
+  const isSpecificFolderActive = activeFolder !== 'all' && activeFolder !== '__none__';
+  const editTarget = state.deckFolderEditTarget && folderList.some(f => f.toLowerCase() === state.deckFolderEditTarget.toLowerCase())
+    ? folderList.find(f => f.toLowerCase() === state.deckFolderEditTarget.toLowerCase())
+    : '';
+  const sortedDecksForChecklist = editTarget
+    ? (allProfileDecks || []).slice().sort((a, b) => deckDisplayName(a.deck).localeCompare(deckDisplayName(b.deck), 'pt-BR'))
+    : [];
 
   return `
     <div class="nb-card-sm p-3 space-y-2.5">
@@ -347,11 +354,20 @@ function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, h
             </button>
           ` : ''}
         </div>
-        <button type="button" data-toggle-folder-manager="1"
-          class="nb-btn px-2.5 py-1 text-[11px] inline-flex items-center gap-1 shrink-0 ${state.showDeckFolderManager ? 'nb-btn-black' : ''}">
-          ${decksIcon(state.showDeckFolderManager ? 'sliders' : 'plus', 12)}
-          <span>${esc(folderList.length ? tr('Gerenciar pastas', 'Manage folders') : tr('+ Nova pasta', '+ New folder'))}</span>
-        </button>
+        <div class="inline-flex items-center gap-1.5 flex-wrap shrink-0">
+          ${isSpecificFolderActive ? `
+            <button type="button" data-edit-folder-decks="${esc(activeFolder)}"
+              class="nb-btn ${editTarget.toLowerCase() === activeFolder.toLowerCase() ? 'nb-btn-black' : 'nb-btn-yellow'} px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+              ${decksIcon('plus', 12)}
+              <span>${esc(tr('Adicionar / remover decks', 'Add / remove decks'))}</span>
+            </button>
+          ` : ''}
+          <button type="button" data-toggle-folder-manager="1"
+            class="nb-btn px-2.5 py-1 text-[11px] inline-flex items-center gap-1 ${state.showDeckFolderManager ? 'nb-btn-black' : ''}">
+            ${decksIcon(state.showDeckFolderManager ? 'sliders' : 'plus', 12)}
+            <span>${esc(folderList.length ? tr('Gerenciar pastas', 'Manage folders') : tr('+ Nova pasta', '+ New folder'))}</span>
+          </button>
+        </div>
       </div>
 
       ${state.showDeckFolderManager ? `
@@ -367,26 +383,67 @@ function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, h
           </div>
           ${folderList.length ? `
             <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#DCCBAE]">
-              ${folderList.map(f => `
-                <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FCF8F0] border border-[#4E3626] text-xs font-extrabold">
-                  ${decksIcon('folder', 11)}
-                  <span>${esc(f)}</span>
-                  <span class="text-[10px] text-muted tabular-nums">(${folderCounts[f] || 0})</span>
-                  <button type="button" data-rename-deck-folder="${esc(f)}"
-                    data-tip="${esc(tr('Renomear pasta', 'Rename folder'))}"
-                    class="ml-0.5 p-0.5 rounded hover:bg-[#F1D27A] cursor-pointer" aria-label="${esc(tr('Renomear pasta', 'Rename folder'))}">
-                    ${decksIcon('edit', 11)}
-                  </button>
-                  <button type="button" data-delete-deck-folder="${esc(f)}"
-                    data-tip="${esc(tr('Excluir pasta (os decks não são apagados)', 'Delete folder (decks are kept)'))}"
-                    class="p-0.5 rounded hover:bg-[#F6DFD7] text-[#D7653A] cursor-pointer" aria-label="${esc(tr('Excluir pasta', 'Delete folder'))}">
-                    ${decksIcon('trash', 11)}
-                  </button>
-                </div>
-              `).join('')}
+              ${folderList.map(f => {
+                const isEditing = editTarget.toLowerCase() === f.toLowerCase();
+                return `
+                  <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg ${isEditing ? 'bg-[#F1D27A]' : 'bg-[#FCF8F0]'} border border-[#4E3626] text-xs font-extrabold">
+                    ${decksIcon('folder', 11)}
+                    <span>${esc(f)}</span>
+                    <span class="text-[10px] text-muted tabular-nums">(${folderCounts[f] || 0})</span>
+                    <button type="button" data-edit-folder-decks="${esc(f)}"
+                      data-tip="${esc(tr('Adicionar ou remover decks nesta pasta', 'Add or remove decks in this folder'))}"
+                      class="ml-1 px-1.5 py-0.5 rounded bg-[#C8CF7A] text-[#263117] border border-[#4E3626] text-[10px] font-black hover:brightness-95 cursor-pointer">
+                      ${esc(isEditing ? tr('Fechar', 'Close') : tr('Decks', 'Decks'))}
+                    </button>
+                    <button type="button" data-rename-deck-folder="${esc(f)}"
+                      data-tip="${esc(tr('Renomear pasta', 'Rename folder'))}"
+                      class="p-0.5 rounded hover:bg-[#F1D27A] cursor-pointer" aria-label="${esc(tr('Renomear pasta', 'Rename folder'))}">
+                      ${decksIcon('edit', 11)}
+                    </button>
+                    <button type="button" data-delete-deck-folder="${esc(f)}"
+                      data-tip="${esc(tr('Excluir pasta (os decks não são apagados)', 'Delete folder (decks are kept)'))}"
+                      class="p-0.5 rounded hover:bg-[#F6DFD7] text-[#D7653A] cursor-pointer" aria-label="${esc(tr('Excluir pasta', 'Delete folder'))}">
+                      ${decksIcon('trash', 11)}
+                    </button>
+                  </div>
+                `;
+              }).join('')}
             </div>
           ` : `
-            <p class="text-[11px] font-semibold text-muted">${esc(tr('Crie pastas para organizar seus decks por nível de mesa, formato ou projeto. Depois mova qualquer deck pela página dele ou no cadastro.', 'Create folders to group decks by power level, theme, or project. Move any deck from its page or when registering.'))}</p>
+            <p class="text-[11px] font-semibold text-muted">${esc(tr('Crie pastas para organizar seus decks. Depois clique em "Decks" na pasta ou no ícone de pasta em qualquer deck para adicionar ou remover.', 'Create folders to group decks. Then click "Decks" on a folder or the folder icon on any deck card to add or remove decks.'))}</p>
+          `}
+        </div>
+      ` : ''}
+
+      ${editTarget ? `
+        <div class="nb-subtle p-3 space-y-2.5 border-2 border-[#4E3626]">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded text-[10px] badge-pop-yellow inline-flex items-center gap-1">${decksIcon('folder', 10)} ${esc(editTarget)}</span>
+              <span class="text-xs font-black">${esc(tr('Clique nos decks abaixo para adicionar ou remover desta pasta', 'Click decks below to add or remove from this folder'))}</span>
+            </div>
+            <button type="button" data-close-folder-decks="1" class="nb-btn px-2 py-0.5 text-[11px]">${esc(tr('Concluir ✓', 'Done ✓'))}</button>
+          </div>
+          ${sortedDecksForChecklist.length ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-60 overflow-y-auto scroll-thin pr-1">
+              ${sortedDecksForChecklist.map(d => {
+                const curF = getDeckFolder(d.deck);
+                const inThis = curF.toLowerCase() === editTarget.toLowerCase();
+                const inOther = curF && !inThis;
+                return `
+                  <button type="button" data-toggle-deck-in-folder="${esc(d.deck)}" data-target-folder="${esc(editTarget)}"
+                    class="px-2.5 py-1.5 rounded-lg text-left text-xs font-extrabold border border-[#4E3626] flex items-center justify-between gap-2 cursor-pointer transition-colors ${inThis ? 'bg-[#C8CF7A] text-[#263117] shadow-[1px_1px_0_#4E3626]' : 'bg-[#FCF8F0] hover:bg-[#F1D27A]/50'}">
+                    <span class="inline-flex items-center gap-2 min-w-0">
+                      <span class="w-4 h-4 rounded border-[1.5px] border-[#4E3626] inline-flex items-center justify-center text-[10px] font-black shrink-0 ${inThis ? 'bg-[#4E3626] text-[#F1D27A]' : 'bg-[#FCF8F0]'}">${inThis ? '✓' : ''}</span>
+                      <span class="truncate">${esc(deckDisplayName(d.deck))}</span>
+                    </span>
+                    ${inOther ? `<span class="text-[10px] font-bold text-muted shrink-0 truncate max-w-[85px]" title="${esc(curF)}">(${esc(curF)})</span>` : ''}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <p class="text-[11px] font-semibold text-muted">${esc(tr('Cadastre decks primeiro para organizá-los nesta pasta.', 'Register decks first to organize them into this folder.'))}</p>
           `}
         </div>
       ` : ''}
@@ -428,6 +485,7 @@ export function renderDecks(filtered) {
   const {
     totalBeforeMin,
     totalUnfilteredDecks,
+    allProfileDecks,
     visibleDecks,
     splitHonorable,
     mainDecks,
@@ -586,6 +644,15 @@ export function renderDecks(filtered) {
   const visibleDeckSet = new Set(visibleDecks.map(d => d.deck));
   const favInVisible = Array.from(favoriteDecks).filter(d => visibleDeckSet.has(d)).length;
 
+  const isAsc = state.deckSortDir === 'asc';
+  const dirLabel = state.deckSort === 'name'
+    ? (isAsc ? 'A → Z' : 'Z → A')
+    : (isAsc ? tr('Crescente', 'Ascending') : tr('Decrescente', 'Descending'));
+  const dirArrowSvg = isAsc
+    ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>'
+    : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>';
+  const activeFolderEmpty = state.deckFolderFilter && state.deckFolderFilter !== 'all' && state.deckFolderFilter !== '__none__';
+
   return `
     <div class="nb-card-sm p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
       <div class="flex items-center gap-2 flex-wrap">
@@ -603,21 +670,29 @@ export function renderDecks(filtered) {
       </div>
       <div class="flex items-center gap-2 flex-wrap text-xs">
         <div class="flex items-center gap-1">
-          <button data-deck-view="cards" class="nb-pill px-2.5 py-1.5 text-xs ${state.deckView === 'cards' ? 'nb-pill-active' : ''}">${tr('Pastas', 'Folders')}</button>
+          <button data-deck-view="cards" class="nb-pill px-2.5 py-1.5 text-xs ${state.deckView === 'cards' ? 'nb-pill-active' : ''}">${tr('Cards', 'Cards')}</button>
           <button data-deck-view="table" class="nb-pill px-2.5 py-1.5 text-xs ${state.deckView === 'table' ? 'nb-pill-active' : ''}">${tr('Tabela', 'Table')}</button>
         </div>
-        <select id="deck-sort" class="px-2.5 py-1.5 text-xs">
-          <option value="games" ${state.deckSort === 'games' ? 'selected' : ''}>${tr('Mais jogados', 'Most played')}</option>
-          <option value="wr" ${state.deckSort === 'wr' ? 'selected' : ''}>${tr('Maior Taxa de Vitória (5+ jogos)', 'Highest Win Rate (5+ games)')}</option>
-          <option value="weighted" ${state.deckSort === 'weighted' ? 'selected' : ''}>${tr('Desempenho Ponderado (Wilson)', 'Weighted Performance (Wilson)')}</option>
-          <option value="fav" ${state.deckSort === 'fav' ? 'selected' : ''}>${tr('★ Favoritos primeiro', '★ Favorites first')}</option>
-          <option value="wins" ${state.deckSort === 'wins' ? 'selected' : ''}>${tr('Mais vitórias', 'Most wins')}</option>
-          <option value="name" ${state.deckSort === 'name' ? 'selected' : ''}>${tr('Nome (A–Z)', 'Name (A–Z)')}</option>
-        </select>
+        <div class="inline-flex items-center gap-1.5">
+          <select id="deck-sort" class="px-2.5 py-1.5 text-xs" aria-label="${esc(tr('Ordenar decks por', 'Sort decks by'))}">
+            <option value="games" ${state.deckSort === 'games' ? 'selected' : ''}>${tr('Volume de jogos', 'Match volume')}</option>
+            <option value="wr" ${state.deckSort === 'wr' ? 'selected' : ''}>${tr('Winrate (Taxa de Vitória)', 'Winrate')}</option>
+            <option value="name" ${state.deckSort === 'name' ? 'selected' : ''}>${tr('Ordem alfabética', 'Alphabetical')}</option>
+            <option value="weighted" ${state.deckSort === 'weighted' ? 'selected' : ''}>${tr('Desempenho Ponderado (Wilson)', 'Weighted Performance (Wilson)')}</option>
+            <option value="fav" ${state.deckSort === 'fav' ? 'selected' : ''}>${tr('★ Favoritos', '★ Favorites')}</option>
+            <option value="wins" ${state.deckSort === 'wins' ? 'selected' : ''}>${tr('Mais vitórias', 'Most wins')}</option>
+          </select>
+          <button type="button" data-toggle-deck-sort-dir="1"
+            data-tip="${esc(isAsc ? tr('Ordem crescente — clique para inverter para decrescente', 'Ascending order — click to switch to descending') : tr('Ordem decrescente — clique para inverter para crescente', 'Descending order — click to switch to ascending'))}"
+            class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
+            ${dirArrowSvg}
+            <span>${esc(dirLabel)}</span>
+          </button>
+        </div>
       </div>
     </div>
 
-    ${renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket })}
+    ${renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket, allProfileDecks })}
 
     ${renderNewDeckPanel()}
 
@@ -630,9 +705,16 @@ export function renderDecks(filtered) {
 
     ${!visibleDecks.length ? `
       <div class="nb-card p-8 text-center space-y-3">
-        <div class="text-base font-black">${tr('Nenhum deck encontrado para este filtro', 'No decks match this filter')}</div>
-        <p class="text-xs font-medium text-muted">${tr('Ajuste a pasta, o Bracket, o mínimo de jogos ou clique em "+ Novo Deck" para cadastrar um deck.', 'Adjust folder, Bracket, min games, or click "+ New Deck" to add a deck.')}</p>
-        <button type="button" data-reset-deck-filters="1" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">${tr('Mostrar todos os decks', 'Show all decks')}</button>
+        <div class="text-base font-black">${activeFolderEmpty ? esc(tr(`Nenhum deck na pasta "${state.deckFolderFilter}" ainda`, `No decks in "${state.deckFolderFilter}" yet`)) : tr('Nenhum deck encontrado para este filtro', 'No decks match this filter')}</div>
+        <p class="text-xs font-medium text-muted">${activeFolderEmpty ? esc(tr('Adicione decks existentes a esta pasta com 1 clique ou cadastre um novo deck.', 'Add existing decks to this folder in 1 click or register a new deck.')) : tr('Ajuste a pasta, o Bracket, o mínimo de jogos ou clique em "+ Novo Deck" para cadastrar um deck.', 'Adjust folder, Bracket, min games, or click "+ New Deck" to add a deck.')}</p>
+        <div class="flex items-center justify-center gap-2 flex-wrap">
+          ${activeFolderEmpty ? `
+            <button type="button" data-edit-folder-decks="${esc(state.deckFolderFilter)}" class="nb-btn nb-btn-green px-4 py-2 text-xs">
+              ${esc(tr(`+ Adicionar decks à pasta "${state.deckFolderFilter}"`, `+ Add decks to "${state.deckFolderFilter}"`))}
+            </button>
+          ` : ''}
+          <button type="button" data-reset-deck-filters="1" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">${tr('Mostrar todos os decks', 'Show all decks')}</button>
+        </div>
       </div>
     ` : `
       <div class="space-y-5 min-w-0">

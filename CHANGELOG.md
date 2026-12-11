@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.15.0` (`usebilio/usebilio.github.io` · `94` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.15.2` (`usebilio/usebilio.github.io` · `94` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -34,6 +34,17 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.15.2` — Gestão Rápida de Decks nas Pastas & Ordenação Crescente/Decrescente
+- **Adicionar e remover decks das pastas em 1 clique (`deck-folder-card.view.js`, `decks.view.js`, `decks.handlers.js`):**
+  - Novo botão de **Pasta** no canto superior direito de cada card de deck (ao lado da estrela `★`), abrindo um menu rápido para mover para qualquer pasta, remover da pasta ou criar uma nova pasta sem abrir a página do deck.
+  - Novo painel **checklist em lote** ao criar uma pasta, ao clicar em **`Decks`** em `Gerenciar pastas` ou ao clicar em **`Adicionar / remover decks`** dentro de uma pasta filtrada — permitindo marcar/desmarcar vários decks de uma vez.
+- **Ordenação completa + Crescente (`↑`) / Decrescente (`↓`) (`store.js`, `decks.service.js`, `decks.view.js`, `decks.handlers.js`):**
+  - Seletor unificado com **Volume de jogos**, **Winrate (Taxa de Vitória)**, **Ordem alfabética**, **Desempenho Ponderado (Wilson)**, **Favoritos** e **Mais vitórias**, acompanhado do botão **`↑ Crescente` / `↓ Decrescente`** (`A → Z` / `Z → A` no modo alfabético).
+
+### `v3.15.1` — Hotfix: Travamento do Card PNG do Deck com Arte do Scryfall
+- **Correção crítica em `deck-share-card.canvas.js`:** desembrulha corretamente `artImages[key].img` (objeto `{ name, artCrop, img }` retornado por `loadCommanderArtImages`) antes de chamar `ctx.drawImage()`, eliminando o `TypeError` silencioso que mantinha o modal preso em *"Gerando Card do Deck & QR Code..."* quando a arte oficial do Scryfall carregava em produção.
+- **Renderização instantânea + timeout seguro (`decklist-share-modal.view.js` + `decklist-share.codec.js`):** o card aparece em menos de `0.65s` mesmo com Scryfall lento (atualizando a arte automaticamente quando chegar), possui teto de `5s` e proteção `try/catch`, além de leitura/escrita concorrente no `CompressionStream` para decklists extensas.
 
 ### `v3.15.0` — Pastas de Decks, Filtro de Bracket, Cadastro com Scryfall + Bancada do 0 & Filtro Multi-Oponente
 - **Sistema de Pastas para Decks (`deck-style.service.js`, `decks.service.js`, `decks.view.js`, `decks.handlers.js`, `deck-folder-card.view.js`, `deck-detail.view.js`, `backup.service.js`):**

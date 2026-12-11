@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Cloud Firestore Security Rules — Bilio (v2.8.0)
+// Cloud Firestore Security Rules — Bilio (v3.16.0)
 // ===============================================================
 // Paste these rules in Firebase Console -> Firestore Database -> Rules -> Publish.
 //
@@ -54,7 +54,14 @@ rules_version = '2';
 //      admins (`isAdmin()`) have STRICTLY READ-ONLY (`get` and `list`) access
 //      to quantify community usage; admins cannot write or delete other users'
 //      metrics.
-//  11. All other paths are denied by default.
+//  11. `publicDecks/{deckId}`: Public read-only spectator deck pages shared via
+//      exact short link (`?d=<deckId>`, `^[A-Za-z0-9_-]{8,24}$`, zero PII).
+//      Anyone (including unauthenticated visitors) may `get` a single deck by
+//      exact ID; `list` is strictly denied to block enumeration and scraping.
+//      Only signed-in users may create validated deck snapshots under their own
+//      `ownerUid`, and only the owner may perform schema-validated updates
+//      (with `ownerUid` and `createdAt` immutable) or delete their deck page.
+//  12. All other paths are denied by default.
 //
 // ===============================================================
 // Assumed Data Model
@@ -168,6 +175,35 @@ rules_version = '2';
 //   - appVersion: string (required, 1..24 chars)
 //   - lastActiveAt: timestamp (required, == request.time via serverTimestamp())
 //
+// Collection: publicDecks
+// Document ID: {deckId} (short slug: ^[A-Za-z0-9_-]{8,24}$)
+// Access: `get` public (unauthenticated spectators with exact link); `list` strictly denied;
+//         create for signed-in owner; schema-validated update & delete for owner only
+// Fields (exact set required on create & update, zero PII):
+//   - ownerUid: string (required, immutable, 1..128 chars, == request.auth.uid on create)
+//   - ownerName: string (required, 0..60 chars)
+//   - deckName: string (required, 1..120 chars)
+//   - format: string (required, 1..32 chars)
+//   - cmd1: string (required, 0..140 chars)
+//   - cmd2: string (required, 0..140 chars)
+//   - companion: string (required, 0..120 chars)
+//   - colors: list (required, max 5 items, values in ['W','U','B','R','G','C'])
+//   - archetype: string (required, 0..80 chars)
+//   - bracketLabel: string (required, 0..40 chars)
+//   - bracketNum: number (int or float, required, 0..5)
+//   - powerOverall: number (int or float, required, 0..10)
+//   - lands: number (int or float, required, 0..250)
+//   - ramp: number (int or float, required, 0..250)
+//   - draw: number (int or float, required, 0..250)
+//   - interaction: number (int or float, required, 0..250)
+//   - avgMv: number (int or float, required, 0..30)
+//   - curve: list (required, max 7 items, each int/float 0..500)
+//   - cardCount: number (int or float, required, 0..500)
+//   - externalUrl: string (required, empty or 1..400 chars matching ^https?://.+)
+//   - rawText: string (required, 0..22000 chars)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time on create and update)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -196,6 +232,32 @@ service cloud.firestore {
 
     function validString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validNumberRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidPublicDeckId(deckId) {
+      return deckId is string && deckId.matches('^[A-Za-z0-9_-]{8,24}$');
+    }
+
+    function isValidPublicDeckColors(colors) {
+      return colors is list
+        && colors.size() <= 5
+        && colors.hasOnly(['W', 'U', 'B', 'R', 'G', 'C']);
+    }
+
+    function isValidPublicDeckCurve(curve) {
+      return curve is list
+        && curve.size() <= 7
+        && (curve.size() < 1 || validNumberRange(curve[0], 0, 500))
+        && (curve.size() < 2 || validNumberRange(curve[1], 0, 500))
+        && (curve.size() < 3 || validNumberRange(curve[2], 0, 500))
+        && (curve.size() < 4 || validNumberRange(curve[3], 0, 500))
+        && (curve.size() < 5 || validNumberRange(curve[4], 0, 500))
+        && (curve.size() < 6 || validNumberRange(curve[5], 0, 500))
+        && (curve.size() < 7 || validNumberRange(curve[6], 0, 500));
     }
 
     function isValidOptionalUrl(val, maxLen) {
@@ -458,6 +520,73 @@ service cloud.firestore {
         && data.lastActiveAt == request.time;
     }
 
+    function isValidPublicDeckData(data) {
+      return hasExactFields(data, [
+          'ownerUid',
+          'ownerName',
+          'deckName',
+          'format',
+          'cmd1',
+          'cmd2',
+          'companion',
+          'colors',
+          'archetype',
+          'bracketLabel',
+          'bracketNum',
+          'powerOverall',
+          'lands',
+          'ramp',
+          'draw',
+          'interaction',
+          'avgMv',
+          'curve',
+          'cardCount',
+          'externalUrl',
+          'rawText',
+          'createdAt',
+          'updatedAt'
+        ])
+        && validString(data.ownerUid, 1, 128)
+        && validString(data.ownerName, 0, 60)
+        && validString(data.deckName, 1, 120)
+        && validString(data.format, 1, 32)
+        && validString(data.cmd1, 0, 140)
+        && validString(data.cmd2, 0, 140)
+        && validString(data.companion, 0, 120)
+        && isValidPublicDeckColors(data.colors)
+        && validString(data.archetype, 0, 80)
+        && validString(data.bracketLabel, 0, 40)
+        && validNumberRange(data.bracketNum, 0, 5)
+        && validNumberRange(data.powerOverall, 0, 10)
+        && validNumberRange(data.lands, 0, 250)
+        && validNumberRange(data.ramp, 0, 250)
+        && validNumberRange(data.draw, 0, 250)
+        && validNumberRange(data.interaction, 0, 250)
+        && validNumberRange(data.avgMv, 0, 30)
+        && isValidPublicDeckCurve(data.curve)
+        && validNumberRange(data.cardCount, 0, 500)
+        && data.externalUrl is string
+        && (data.externalUrl.size() == 0
+          || (data.externalUrl.size() <= 400 && data.externalUrl.matches('^https?://.+')))
+        && validString(data.rawText, 0, 22000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublicDeckCreate(data) {
+      return isValidPublicDeckData(data)
+        && data.ownerUid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidPublicDeckUpdate(newData, oldData) {
+      return isValidPublicDeckData(newData)
+        && newData.ownerUid == oldData.ownerUid
+        && newData.ownerUid == request.auth.uid
+        && newData.createdAt == oldData.createdAt;
+    }
+
     // ---------------------------------------------------------------
     // Collection Rules
     // ---------------------------------------------------------------
@@ -551,6 +680,21 @@ service cloud.firestore {
         && isValidUserMetrics(request.resource.data, uid)
         && request.resource.data.uid == resource.data.uid;
       allow delete: if isOwner(uid);
+    }
+
+    // Public read-only spectator deck pages (exact-link get only; list strictly blocked)
+    match /publicDecks/{deckId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && isValidPublicDeckId(deckId)
+        && isValidPublicDeckCreate(request.resource.data);
+      allow update: if isAuthenticated()
+        && isValidPublicDeckId(deckId)
+        && resource.data.ownerUid == request.auth.uid
+        && isValidPublicDeckUpdate(request.resource.data, resource.data);
+      allow delete: if isAuthenticated()
+        && resource.data.ownerUid == request.auth.uid;
     }
 
     // Deny all other paths by default

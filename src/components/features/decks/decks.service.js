@@ -118,30 +118,44 @@ export function prepareDeckLists(filtered) {
 
   const totalBeforeMin = decks.length;
   const visibleDecks = decks.filter(d => d.games >= state.deckMinGames);
+  const sortDir = state.deckSortDir === 'asc' ? 1 : -1;
 
   visibleDecks.sort((a, b) => {
-    if (state.deckSort === 'weighted') return (b.wilson - a.wilson) || (b.games - a.games);
-    if (state.deckSort === 'fav') {
-      const fa = isFavDeck(a.deck) ? 1 : 0;
-      const fb = isFavDeck(b.deck) ? 1 : 0;
-      if (fb !== fa) return fb - fa;
-      return (b.games - a.games) || (b.wr - a.wr) || deckDisplayName(a.deck).localeCompare(deckDisplayName(b.deck), 'pt-BR');
+    const cmpName = () => deckDisplayName(a.deck).localeCompare(deckDisplayName(b.deck), 'pt-BR');
+    if (state.deckSort === 'name') {
+      return sortDir * cmpName();
     }
-    if (state.deckSort === 'wr') {
-      const qa = a.games >= 5 ? 1 : 0;
-      const qb = b.games >= 5 ? 1 : 0;
-      if (qb !== qa) return qb - qa;
+    if (state.deckSort === 'weighted') {
       const ha = a.games > 0 ? 1 : 0;
       const hb = b.games > 0 ? 1 : 0;
       if (hb !== ha) return hb - ha;
-      return (b.wr - a.wr) || (b.games - a.games);
+      return (sortDir * (a.wilson - b.wilson)) || (sortDir * (a.games - b.games)) || cmpName();
     }
-    if (state.deckSort === 'wins') return (b.w - a.w) || (b.wr - a.wr);
-    if (state.deckSort === 'name') return deckDisplayName(a.deck).localeCompare(deckDisplayName(b.deck), 'pt-BR');
-    return (b.games - a.games) || (b.wr - a.wr) || deckDisplayName(a.deck).localeCompare(deckDisplayName(b.deck), 'pt-BR');
+    if (state.deckSort === 'fav') {
+      const fa = isFavDeck(a.deck) ? 1 : 0;
+      const fb = isFavDeck(b.deck) ? 1 : 0;
+      if (fa !== fb) return sortDir * (fa - fb);
+      return (b.games - a.games) || (b.wr - a.wr) || cmpName();
+    }
+    if (state.deckSort === 'wr') {
+      const ha = a.games > 0 ? 1 : 0;
+      const hb = b.games > 0 ? 1 : 0;
+      if (hb !== ha) return hb - ha;
+      if (sortDir === -1) {
+        const qa = a.games >= 5 ? 1 : 0;
+        const qb = b.games >= 5 ? 1 : 0;
+        if (qb !== qa) return qb - qa;
+      }
+      return (sortDir * (a.wr - b.wr)) || (b.games - a.games) || cmpName();
+    }
+    if (state.deckSort === 'wins') {
+      return (sortDir * (a.w - b.w)) || (sortDir * (a.wr - b.wr)) || cmpName();
+    }
+    // Default: 'games' (Volume de jogos)
+    return (sortDir * (a.games - b.games)) || (sortDir * (a.wr - b.wr)) || cmpName();
   });
 
-  const splitHonorable = state.deckSort === 'wr' && visibleDecks.some(d => d.games >= 5) && visibleDecks.some(d => d.games < 5);
+  const splitHonorable = state.deckSort === 'wr' && sortDir === -1 && visibleDecks.some(d => d.games >= 5) && visibleDecks.some(d => d.games < 5);
   const mainDecks = splitHonorable ? visibleDecks.filter(d => d.games >= 5) : visibleDecks;
   const honorableDecks = splitHonorable ? visibleDecks.filter(d => d.games < 5) : [];
   const showWeighted = state.deckSort === 'weighted';
@@ -152,6 +166,7 @@ export function prepareDeckLists(filtered) {
   return {
     totalBeforeMin,
     totalUnfilteredDecks: allProfileDecks.length,
+    allProfileDecks,
     visibleDecks,
     splitHonorable,
     mainDecks,

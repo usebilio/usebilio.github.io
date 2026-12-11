@@ -124,10 +124,13 @@ export const state = {
   deckView: 'cards',
   deckMinGames: 0,
   deckSort: 'games',
+  deckSortDir: 'desc', // 'desc' | 'asc'
   deckSearch: '',
   deckFolderFilter: 'all', // 'all' | '__none__' | folder name
   deckBracketFilter: 'all', // 'all' | '1'..'5' | 'none'
   showDeckFolderManager: false,
+  deckFolderEditTarget: '', // folder name open for bulk add/remove deck checklist
+  deckFolderCardMenu: '', // deckKey whose inline card folder picker is open
   deckFolderNewInput: '',
   selectedDeck: null,
   deckDetailTab: 'summary', // 'summary' | 'decklist' | 'analysis'
@@ -249,6 +252,8 @@ export function resetProfileFilters() {
   state.deckFolderFilter = 'all';
   state.deckBracketFilter = 'all';
   state.showDeckFolderManager = false;
+  state.deckFolderEditTarget = '';
+  state.deckFolderCardMenu = '';
   state.deckFolderNewInput = '';
   state.selectedDeck = null;
   state.deckDetailTab = 'summary';

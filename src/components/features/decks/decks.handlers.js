@@ -422,10 +422,97 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     return true;
   }
 
-  // Deck Folder & Bracket Filters + Folder Manager
+  // Deck Folder & Bracket Filters + Folder Manager + Quick Deck Folder Assignment
+  const toggleCardFolderBtn = e.target.closest('[data-toggle-deck-folder-menu]');
+  if (toggleCardFolderBtn) {
+    const dk = toggleCardFolderBtn.dataset.toggleDeckFolderMenu;
+    state.deckFolderCardMenu = state.deckFolderCardMenu === dk ? '' : dk;
+    render();
+    return true;
+  }
+
+  const assignDeckFolderBtn = e.target.closest('[data-assign-deck-folder]');
+  if (assignDeckFolderBtn) {
+    const dk = assignDeckFolderBtn.dataset.assignDeckFolder;
+    const targetFolder = assignDeckFolderBtn.dataset.folderName || '';
+    const saved = setDeckFolder(dk, targetFolder);
+    state.deckFolderCardMenu = '';
+    render();
+    showToast(saved
+      ? tr(`"${deckDisplayName(dk)}" adicionado à pasta "${saved}".`, `"${deckDisplayName(dk)}" added to "${saved}".`)
+      : tr(`"${deckDisplayName(dk)}" removido da pasta.`, `"${deckDisplayName(dk)}" removed from folder.`));
+    return true;
+  }
+
+  const createFolderForDeckBtn = e.target.closest('[data-create-folder-for-deck]');
+  if (createFolderForDeckBtn) {
+    const dk = createFolderForDeckBtn.dataset.createFolderForDeck;
+    const created = typeof window !== 'undefined'
+      ? window.prompt(tr(`Nova pasta para "${deckDisplayName(dk)}":`, `New folder for "${deckDisplayName(dk)}":`), '')
+      : '';
+    state.deckFolderCardMenu = '';
+    if (created && created.trim()) {
+      const saved = setDeckFolder(dk, created.trim());
+      render();
+      showToast(tr(`"${deckDisplayName(dk)}" movido para a nova pasta "${saved}"!`, `"${deckDisplayName(dk)}" moved to new folder "${saved}"!`));
+    } else {
+      render();
+    }
+    return true;
+  }
+
+  // Click inside card folder popover should not open the deck page
+  if (e.target.closest('[data-deck-folder-card-popover]')) {
+    return true;
+  }
+
+  // Close open card folder popover when clicking outside it
+  if (state.deckFolderCardMenu) {
+    state.deckFolderCardMenu = '';
+    render();
+  }
+
+  const editFolderDecksBtn = e.target.closest('[data-edit-folder-decks]');
+  if (editFolderDecksBtn) {
+    const f = editFolderDecksBtn.dataset.editFolderDecks || '';
+    state.deckFolderEditTarget = (state.deckFolderEditTarget && state.deckFolderEditTarget.toLowerCase() === f.toLowerCase()) ? '' : f;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-close-folder-decks]')) {
+    state.deckFolderEditTarget = '';
+    render();
+    return true;
+  }
+
+  const toggleDeckInFolderBtn = e.target.closest('[data-toggle-deck-in-folder]');
+  if (toggleDeckInFolderBtn) {
+    const dk = toggleDeckInFolderBtn.dataset.toggleDeckInFolder;
+    const targetF = toggleDeckInFolderBtn.dataset.targetFolder || '';
+    const curF = (deckMeta[dk] && deckMeta[dk].folder) ? String(deckMeta[dk].folder).trim() : '';
+    const isAlreadyIn = curF.toLowerCase() === targetF.toLowerCase();
+    if (isAlreadyIn) {
+      setDeckFolder(dk, '');
+    } else {
+      setDeckFolder(dk, targetF);
+    }
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-toggle-deck-sort-dir]')) {
+    state.deckSortDir = state.deckSortDir === 'asc' ? 'desc' : 'asc';
+    render();
+    return true;
+  }
+
   const folderFilterBtn = e.target.closest('[data-deck-folder-filter]');
   if (folderFilterBtn) {
     state.deckFolderFilter = folderFilterBtn.dataset.deckFolderFilter || 'all';
+    if (state.deckFolderFilter === 'all' || state.deckFolderFilter === '__none__') {
+      state.deckFolderEditTarget = '';
+    }
     render();
     return true;
   }
@@ -462,8 +549,9 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     }
     const created = addDeckFolder(raw);
     state.deckFolderNewInput = '';
+    state.deckFolderEditTarget = created;
     render();
-    showToast(tr(`Pasta "${created}" criada!`, `Folder "${created}" created!`));
+    showToast(tr(`Pasta "${created}" criada! Selecione abaixo os decks para adicionar.`, `Folder "${created}" created! Pick decks below to add.`));
     return true;
   }
 
@@ -478,6 +566,9 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       if (state.deckFolderFilter && state.deckFolderFilter.toLowerCase() === oldName.toLowerCase()) {
         state.deckFolderFilter = next.trim();
       }
+      if (state.deckFolderEditTarget && state.deckFolderEditTarget.toLowerCase() === oldName.toLowerCase()) {
+        state.deckFolderEditTarget = next.trim();
+      }
       render();
       showToast(tr(`Pasta renomeada para "${next.trim()}"!`, `Folder renamed to "${next.trim()}"!`));
     }
@@ -490,6 +581,9 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     deleteDeckFolder(target);
     if (state.deckFolderFilter && state.deckFolderFilter.toLowerCase() === target.toLowerCase()) {
       state.deckFolderFilter = 'all';
+    }
+    if (state.deckFolderEditTarget && state.deckFolderEditTarget.toLowerCase() === target.toLowerCase()) {
+      state.deckFolderEditTarget = '';
     }
     render();
     showToast(tr(`Pasta "${target}" removida (seus decks foram mantidos).`, `Folder "${target}" deleted (your decks were kept).`));
@@ -1872,7 +1966,12 @@ export function handleDecksInput(e, { render }) {
 }
 
 export function handleDecksChange(e, { render }) {
-  if (e.target.id === 'deck-sort') { state.deckSort = e.target.value; render(); return true; }
+  if (e.target.id === 'deck-sort') {
+    state.deckSort = e.target.value;
+    state.deckSortDir = state.deckSort === 'name' ? 'asc' : 'desc';
+    render();
+    return true;
+  }
   if (e.target.id === 'new-deck-borrowed' && state.newDeckDraft) { state.newDeckDraft.borrowed = e.target.checked; return true; }
   if (e.target && e.target.dataset && e.target.dataset.setDeckFolder) {
     const dk = e.target.dataset.setDeckFolder;

@@ -59,14 +59,25 @@ function dsWrapLines(ctx, text, maxW, maxLines = 2) {
 }
 
 function dsDrawCoverImg(ctx, img, x, y, w, h) {
-  const iw = img.naturalWidth || img.width || 1;
-  const ih = img.naturalHeight || img.height || 1;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width || 0;
+  const ih = img.naturalHeight || img.height || 0;
+  if (!iw || !ih) return;
   const scale = Math.max(w / iw, h / ih);
   const sw = w / scale;
   const sh = h / scale;
   const sx = (iw - sw) / 2;
   const sy = Math.max(0, (ih - sh) * 0.28);
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  try {
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  } catch (_) {}
+}
+
+function dsResolveImg(entry) {
+  if (!entry) return null;
+  if (entry.img && (entry.img.naturalWidth || entry.img.width)) return entry.img;
+  if (typeof HTMLImageElement !== 'undefined' && entry instanceof HTMLImageElement && (entry.naturalWidth || entry.width)) return entry;
+  return null;
 }
 
 function dsDrawArtBox(ctx, x, y, w, h, radius, img1, img2, colors, fallbackTitle, isDark) {
@@ -283,8 +294,8 @@ export function renderDeckShareCardCanvas(deckModel, {
   // 3. Hero Commander Art Banner (matches Match Share Card iconic style!)
   const heroY = 116;
   const heroH = 446;
-  const img1 = deckModel.cmd1 ? artImages[deckModel.cmd1.toLowerCase()] || null : null;
-  const img2 = deckModel.cmd2 ? artImages[deckModel.cmd2.toLowerCase()] || null : null;
+  const img1 = deckModel.cmd1 ? dsResolveImg(artImages[deckModel.cmd1.toLowerCase()]) : null;
+  const img2 = deckModel.cmd2 ? dsResolveImg(artImages[deckModel.cmd2.toLowerCase()]) : null;
 
   // Drop shadow behind hero card
   ctx.save();
