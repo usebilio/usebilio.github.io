@@ -1,9 +1,14 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
-import { tr } from '../../../services/i18n.service.js';
+import { isEn, tr } from '../../../services/i18n.service.js';
 import { getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
+import { getDeckThemePackages, getDeckCardPackageMap } from '../../../services/decklist-storage.service.js';
 import { getCommanderTemplateBlueprint } from '../../../lib/deck-analysis/deck-grouping.js';
 import {
-  canCardBeCommander,
+  getCommanderThemeSuggestions,
+  LANDBASE_SHORTCUTS,
+  UTILITY_PACKAGE_QUERIES
+} from '../../../lib/deck-analysis/theme-packages.data.js';
+import {
   canPairAsCommanders,
   validateCardAddition
 } from '../../../lib/deck-analysis/deck-legality.js';
@@ -26,36 +31,73 @@ function sparklesSvg(size = 12) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3z"/></svg>`;
 }
 
+function undoSvg(size = 13) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
+}
+
 export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { commanders = [], formatKey = 'commander' } = {}) {
-  const bp = getCommanderTemplateBlueprint(cards, {
+  const safeCards = Array.isArray(cards) ? cards : [];
+  const bp = getCommanderTemplateBlueprint(safeCards, {
     thresholdOverride: state.deckBuilderThreshold,
     commanders,
     deckKey,
     formatKey
   });
-  const deckCount = legalityReport ? legalityReport.deckCount : bp.totalMain;
+  const deckCount = legalityReport && Number.isFinite(legalityReport.deckCount) ? legalityReport.deckCount : bp.totalMain;
   const excess = Math.max(0, deckCount - 100);
 
+  const themePkgs = getDeckThemePackages(deckKey);
+  const pkgMap = getDeckCardPackageMap(deckKey);
+  const activePkgIds = new Set(themePkgs.map(p => p.id.toLowerCase()));
+  const suggestions = getCommanderThemeSuggestions(commanders, 12);
+  const recentSet = new Set((state.deckRecentlyAddedCards || []).map(x => String(x).toLowerCase()));
+
+  // Map mainboard cards assigned to each theme package
+  const cardsByPkgId = new Map();
+  for (const c of safeCards) {
+    if (c.isWishlist || c.isSideboard) continue;
+    const assigned = String(pkgMap[String(c.name || '').toLowerCase()] || '').toLowerCase();
+    if (!assigned) continue;
+    if (!cardsByPkgId.has(assigned)) cardsByPkgId.set(assigned, []);
+    cardsByPkgId.get(assigned).push(c);
+  }
+  const totalThemeCards = themePkgs.reduce((acc, p) => {
+    const list = cardsByPkgId.get(p.id.toLowerCase()) || [];
+    return acc + list.reduce((s, c) => s + (Number(c.qty) || 1), 0);
+  }, 0);
+  const totalThemeTarget = themePkgs.length
+    ? themePkgs.reduce((acc, p) => acc + p.target, 0)
+    : (bp.slots.find(s => s.key === 'theme')?.target || 28);
+
+  const utilitySlots = bp.slots.filter(s => ['ramp', 'draw', 'interaction'].includes(s.key));
+  const landSlot = bp.slots.find(s => s.key === 'lands') || { count: 0, target: bp.targetLands || 38 };
+  const landPct = landSlot.target > 0 ? Math.min(100, Math.round((landSlot.count / landSlot.target) * 100)) : 100;
+  const landDiff = landSlot.count - landSlot.target;
+  const landBarCol = Math.abs(landDiff) <= 1 ? '#4A5530' : (landDiff < -2 ? '#D7653A' : '#E2A64B');
+
+  const undoSnap = (state.deckUndoSnapshot && state.deckUndoSnapshot.deckKey === deckKey) ? state.deckUndoSnapshot : null;
+
   return `
-    <section id="dl-template-blueprint" class="nb-folder">
+    <section id="dl-template-blueprint" class="nb-folder space-y-0">
       <div class="nb-folder-tab" style="background:#C8CF7A"></div>
-      <div class="nb-folder-body p-4 space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b-2 border-[#DCCBAE]">
+      <div class="nb-folder-body p-4 space-y-4">
+        <!-- Header + Operational Threshold + Cut to 100 -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b-2 border-[#DCCBAE]">
           <div class="space-y-0.5">
             <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-sm font-black uppercase tracking-wide">${esc(tr('Bancada de Construção', 'Deck Blueprint'))}</h3>
+              <h3 class="text-sm font-black uppercase tracking-wide">${esc(tr('Bancada de Construção 2.0', 'Deck Blueprint 2.0'))}</h3>
               <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${deckCount}/100</span>
               <span class="px-2 py-0.2 rounded-md text-[10px] font-black badge-pop-purple" data-tip="${esc(tr('Operational Threshold: quantidade de mana que seu deck precisa para começar a operar o plano de jogo (padrão = MV do comandante). Ajusta automaticamente as metas de Terrenos, Ramp e Draw.', 'Operational Threshold: mana needed for your deck to execute its gameplan (defaults to commander MV). Automatically adjusts Land, Ramp, and Draw targets.'))}" data-tip-fast="1">
                 ${esc(tr(`Threshold MV ${bp.threshold}`, `Threshold MV ${bp.threshold}`))}
               </span>
             </div>
             <p class="text-[11px] font-semibold text-muted">
-              ${esc(tr('Construa seu deck equilibrando Terrenos, Ramp, Card Draw, Interação e Tema (8×8) conforme o Operational Threshold.', 'Build your deck balancing Lands, Ramp, Card Draw, Interaction, and Theme (8×8) based on your Operational Threshold.'))}
+              ${esc(tr('Monte seus pacotes de tema (8×8), navegue por todas as páginas do Scryfall e use Preencher para acelerar a construção.', 'Build custom theme packages (8×8), browse all Scryfall pages, and Auto-Fill packages while keeping Bilio rules enforced.'))}
             </p>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
             <div class="inline-flex items-center gap-1 text-[11px]">
-              <span class="font-extrabold text-muted mr-0.5">${esc(tr('MV:', 'MV:'))}</span>
+              <span class="font-extrabold text-muted mr-0.5">MV:</span>
               <button type="button" data-dl-template-threshold=""
                 class="nb-pill px-2 py-0.5 text-[11px] ${bp.isAutoThreshold ? 'nb-pill-active' : ''}">${esc(tr('Auto', 'Auto'))}</button>
               ${[2, 3, 4, 5, 6].map(n => `
@@ -63,17 +105,8 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
                   class="nb-pill px-2 py-0.5 text-[11px] tabular-nums ${!bp.isAutoThreshold && bp.threshold === n ? 'nb-pill-active' : ''}">${n}</button>
               `).join('')}
             </div>
-            <button type="button" data-dl-auto-basics="${esc(deckKey)}"
-              data-tip="${esc(tr(`Calcula os símbolos de mana das suas mágicas e balanceia os terrenos básicos automaticamente para atingir a meta de ${bp.targetLands} terrenos.`, `Calculates your spells’ mana pips and automatically balances basic lands to hit the ${bp.targetLands}-land target.`))}"
-              data-tip-fast="1"
-              class="nb-btn nb-btn-green px-2.5 py-1 text-xs inline-flex items-center gap-1">
-              ${sparklesSvg(12)}
-              <span>${esc(tr('Auto Basics', 'Auto Basics'))}</span>
-            </button>
             ${excess > 0 ? `
               <button type="button" data-dl-cut-to-100="${esc(deckKey)}"
-                data-tip="${esc(tr(`Move ${excess} carta(s) excedente(s) do deck para a Wishlist sem perder nenhuma ideia.`, `Moves ${excess} excess card(s) to Wishlist without losing any card ideas.`))}"
-                data-tip-fast="1"
                 class="nb-btn nb-btn-yellow px-2.5 py-1 text-xs">
                 ${esc(tr(`Cortar para 100 (−${excess})`, `Cut to 100 (−${excess})`))}
               </button>
@@ -81,38 +114,210 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-          ${bp.slots.map(slot => {
-            const pct = slot.target > 0 ? Math.min(100, Math.round((slot.count / slot.target) * 100)) : 100;
-            const diff = slot.count - slot.target;
-            const statusCls = Math.abs(diff) <= 1 ? 'badge-win' : (diff < -2 ? 'badge-loss' : 'badge-pop-yellow');
-            const barColor = Math.abs(diff) <= 1 ? '#4A5530' : (diff < -2 ? '#D7653A' : '#E2A64B');
-            return `
-              <div class="rounded-xl p-2.5 bg-[#F3ECE0] border-[1.5px] border-[#4E3626] space-y-1.5">
-                <div class="flex items-center justify-between gap-1">
-                  <span class="text-[11px] font-black truncate">${esc(slot.label)}</span>
-                  <span class="px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums ${statusCls}">${slot.count}/${slot.target}</span>
+        <!-- SECTION 1: THEME PACKAGES (8×8) -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-black uppercase tracking-wider">${esc(tr('1. Pacotes de Tema (8×8)', '1. Theme Packages (8×8)'))}</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-yellow tabular-nums">${totalThemeCards}/${totalThemeTarget}</span>
+            </div>
+            <button type="button" data-dl-toggle-new-pkg="1"
+              class="nb-btn ${state.deckShowNewPkgForm ? 'nb-btn-black' : 'nb-btn-yellow'} px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+              ${plusSvg(11)}
+              <span>${esc(state.deckShowNewPkgForm ? tr('Fechar', 'Close') : tr('Novo Pacote', 'Add Package'))}</span>
+            </button>
+          </div>
+
+          <!-- Smart Theme Suggestions for Commander -->
+          <div class="p-2.5 rounded-xl bg-[#F3ECE0] border border-[#DCCBAE] space-y-1.5">
+            <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+              ${esc(tr('Sugestões de pacotes (clique para adicionar / remover)', 'Theme suggestions (click to toggle package)'))}
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${suggestions.map(s => {
+                const isActive = activePkgIds.has(s.id.toLowerCase());
+                const lbl = isEn() ? s.labelEn : s.labelPt;
+                return `
+                  <button type="button" data-dl-toggle-theme-pkg="${esc(s.id)}" data-deck-key="${esc(deckKey)}"
+                    class="nb-pill px-2.5 py-0.5 text-[11px] inline-flex items-center gap-1 transition-all ${isActive ? 'nb-pill-active !bg-[#C8CF7A] !text-[#263117]' : ''}">
+                    <span>${isActive ? '✓' : '+'}</span>
+                    <span>${esc(lbl)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Custom Package Creator Form -->
+          ${state.deckShowNewPkgForm ? `
+            <div class="nb-subtle p-3 space-y-2 border-2 border-[#4E3626]">
+              <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
+                <div class="sm:col-span-2">
+                  <label for="dl-new-pkg-name" class="block text-[10px] font-black uppercase text-muted mb-0.5">${esc(tr('Nome do Pacote', 'Package Name'))}</label>
+                  <input id="dl-new-pkg-name" type="text" maxlength="40" value="${esc(state.deckNewPkgName || '')}"
+                    placeholder="${esc(tr('Ex.: Proteção, Tesouros, Combos...', 'e.g. Protection, Treasures, Combos...'))}"
+                    class="w-full px-2.5 py-1.5 text-xs bg-[#FCF8F0]" />
                 </div>
-                <div class="h-1.5 rounded-full bg-[#FCF8F0] border border-[#4E3626]/30 overflow-hidden">
-                  <div class="h-full transition-all" style="width:${pct}%;background:${barColor};"></div>
+                <div class="sm:col-span-1">
+                  <label for="dl-new-pkg-target" class="block text-[10px] font-black uppercase text-muted mb-0.5">${esc(tr('Meta', 'Target'))}</label>
+                  <input id="dl-new-pkg-target" type="number" min="1" max="40" value="${esc(state.deckNewPkgTarget || '8')}"
+                    class="w-full px-2.5 py-1.5 text-xs bg-[#FCF8F0] tabular-nums" />
                 </div>
-                <div class="flex items-center justify-between gap-1">
-                  <span class="text-[10px] font-bold text-muted">
-                    ${diff === 0 ? esc(tr('Na meta', 'On target')) : (diff > 0 ? `+${diff}` : `${diff}`)}
-                  </span>
-                  ${slot.scryfallHint ? `
-                    <button type="button" data-dl-template-search="${esc(slot.scryfallHint)}" data-deck-key="${esc(deckKey)}"
-                      class="px-1.5 py-0.2 rounded text-[10px] font-black bg-[#FCF8F0] border border-[#4E3626]/60 hover:bg-[#F1D27A] cursor-pointer inline-flex items-center gap-0.5">
-                      ${plusSvg(9)}<span>${esc(tr('Buscar', 'Find'))}</span>
-                    </button>
-                  ` : ''}
+                <div class="sm:col-span-3">
+                  <label for="dl-new-pkg-query" class="block text-[10px] font-black uppercase text-muted mb-0.5">${esc(tr('Busca Scryfall (opcional)', 'Scryfall Query (optional)'))}</label>
+                  <div class="flex items-center gap-1.5">
+                    <input id="dl-new-pkg-query" type="text" maxlength="200" value="${esc(state.deckNewPkgQuery || '')}"
+                      placeholder="${esc(tr('Ex.: o:"treasure token" ou otag:protection', 'e.g. o:"treasure token" or otag:protection'))}"
+                      class="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-[#FCF8F0]" />
+                    <button type="button" id="btn-dl-create-theme-pkg" data-deck-key="${esc(deckKey)}"
+                      class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs shrink-0">${esc(tr('Criar', 'Create'))}</button>
+                  </div>
                 </div>
               </div>
-            `;
-          }).join('')}
+            </div>
+          ` : ''}
+
+          <!-- Active Theme Package Cards -->
+          ${themePkgs.length ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              ${themePkgs.map(pkg => {
+                const pkgCards = cardsByPkgId.get(pkg.id.toLowerCase()) || [];
+                const cnt = pkgCards.reduce((a, c) => a + (Number(c.qty) || 1), 0);
+                const pct = pkg.target > 0 ? Math.min(100, Math.round((cnt / pkg.target) * 100)) : 100;
+                const diff = cnt - pkg.target;
+                const statusCls = Math.abs(diff) <= 1 ? 'badge-win' : (diff < -2 ? 'badge-loss' : 'badge-pop-yellow');
+                const barCol = Math.abs(diff) <= 1 ? '#4A5530' : (diff < -2 ? '#D7653A' : '#E2A64B');
+                const busy = state.deckAutofillBusyPkg === pkg.id;
+                return `
+                  <div class="rounded-xl p-3 bg-[#F3ECE0] border-[1.5px] border-[#4E3626] space-y-2">
+                    <div class="flex items-center justify-between gap-1.5">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-xs font-black truncate">${esc(pkg.name)}</span>
+                        <span class="px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums shrink-0 ${statusCls}">${cnt}/${pkg.target}</span>
+                      </div>
+                      <button type="button" data-dl-remove-theme-pkg="${esc(pkg.id)}" data-deck-key="${esc(deckKey)}"
+                        data-tip="${esc(tr('Remover pacote (as cartas continuam no deck)', 'Remove package (cards stay in deck)'))}"
+                        class="w-5 h-5 rounded hover:bg-[#F6DFD7] text-[#D7653A] inline-flex items-center justify-center text-xs font-black cursor-pointer shrink-0">×</button>
+                    </div>
+                    <div class="h-1.5 rounded-full bg-[#FCF8F0] border border-[#4E3626]/30 overflow-hidden">
+                      <div class="h-full bilio-progress-fill" style="width:${pct}%;background:${barCol};"></div>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <button type="button" data-dl-open-browser-pkg="${esc(pkg.id)}" data-browser-title="${esc(pkg.name)}" data-browser-query="${esc(pkg.query)}" data-browser-target="${pkg.target}" data-deck-key="${esc(deckKey)}"
+                        class="nb-btn nb-btn-yellow px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+                        ${plusSvg(10)}<span>${esc(tr('Navegar páginas', 'Browse pages'))}</span>
+                      </button>
+                      <button type="button" data-dl-autofill-pkg="${esc(pkg.id)}" data-autofill-title="${esc(pkg.name)}" data-autofill-query="${esc(pkg.query)}" data-autofill-target="${pkg.target}" data-deck-key="${esc(deckKey)}" ${busy ? 'disabled' : ''}
+                        data-tip="${esc(tr(`Preenche automaticamente até ${pkg.target} cartas populares no Scryfall (EDHREC) para este pacote — com botão Desfazer.`, `Auto-fills up to ${pkg.target} top EDHREC cards on Scryfall for this package — with 1-click Undo.`))}"
+                        class="nb-btn nb-btn-black px-2.5 py-1 text-[11px] inline-flex items-center gap-1 ${busy ? 'opacity-70' : ''}">
+                        ${sparklesSvg(11)}<span>${esc(busy ? tr('Preenchendo...', 'Filling...') : tr('Preencher', 'Auto-Fill'))}</span>
+                      </button>
+                    </div>
+                    ${pkgCards.length ? `
+                      <div class="flex items-center gap-1 flex-wrap pt-1 border-t border-[#DCCBAE]">
+                        ${pkgCards.slice(0, 8).map(c => `
+                          <span class="px-1.5 py-0.2 rounded bg-[#FCF8F0] border border-[#4E3626]/40 text-[10px] font-bold truncate max-w-[130px]">${esc(c.name)}</span>
+                        `).join('')}
+                        ${pkgCards.length > 8 ? `<span class="text-[10px] font-bold text-muted">+${pkgCards.length - 8}</span>` : ''}
+                      </div>
+                    ` : `
+                      <div class="text-[10px] font-semibold text-muted">${esc(tr('Clique em "Navegar páginas" ou "Preencher" para adicionar cartas.', 'Click "Browse pages" or "Auto-Fill" to add cards.'))}</div>
+                    `}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="px-3 py-2.5 rounded-xl bg-[#FCF8F0] border border-dashed border-[#4E3626]/50 text-xs font-semibold text-muted">
+              ${esc(tr('Selecione uma sugestão acima (ex.: Legends Matter, Tokens, Goblins) ou clique em "+ Novo Pacote" para estruturar o tema 8×8 do seu deck.', 'Pick a suggestion above or click "+ Add Package" to structure your deck’s 8×8 theme packages.'))}
+            </div>
+          `}
+        </div>
+
+        <!-- SECTION 2: UTILITY PACKAGES (Ramp, Card Draw, Interaction) -->
+        <div class="space-y-2 pt-2 border-t border-[#DCCBAE]">
+          <span class="text-xs font-black uppercase tracking-wider">${esc(tr('2. Utilidade (Motor do Deck)', '2. Utility (Deck Engine)'))}</span>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            ${utilitySlots.map(slot => {
+              const pct = slot.target > 0 ? Math.min(100, Math.round((slot.count / slot.target) * 100)) : 100;
+              const diff = slot.count - slot.target;
+              const statusCls = Math.abs(diff) <= 1 ? 'badge-win' : (diff < -2 ? 'badge-loss' : 'badge-pop-yellow');
+              const barColor = Math.abs(diff) <= 1 ? '#4A5530' : (diff < -2 ? '#D7653A' : '#E2A64B');
+              const q = UTILITY_PACKAGE_QUERIES[slot.key] || slot.scryfallHint || '';
+              const busy = state.deckAutofillBusyPkg === slot.key;
+              return `
+                <div class="rounded-xl p-2.5 bg-[#F3ECE0] border-[1.5px] border-[#4E3626] space-y-2">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="text-xs font-black truncate">${esc(slot.label)}</span>
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums ${statusCls}">${slot.count}/${slot.target}</span>
+                  </div>
+                  <div class="h-1.5 rounded-full bg-[#FCF8F0] border border-[#4E3626]/30 overflow-hidden">
+                    <div class="h-full bilio-progress-fill" style="width:${pct}%;background:${barColor};"></div>
+                  </div>
+                  <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                    <span class="text-[10px] font-bold text-muted">${diff === 0 ? esc(tr('Na meta', 'On target')) : (diff > 0 ? `+${diff}` : `${diff}`)}</span>
+                    <div class="inline-flex items-center gap-1">
+                      <button type="button" data-dl-open-browser-pkg="${esc(slot.key)}" data-browser-title="${esc(slot.label)}" data-browser-query="${esc(q)}" data-browser-target="${slot.target}" data-deck-key="${esc(deckKey)}"
+                        class="px-2 py-0.5 rounded-md text-[10px] font-black bg-[#FCF8F0] border border-[#4E3626] hover:bg-[#F1D27A] cursor-pointer inline-flex items-center gap-0.5">
+                        ${plusSvg(9)}<span>${esc(tr('Navegar', 'Browse'))}</span>
+                      </button>
+                      <button type="button" data-dl-autofill-pkg="${esc(slot.key)}" data-autofill-title="${esc(slot.label)}" data-autofill-query="${esc(q)}" data-autofill-target="${slot.target}" data-deck-key="${esc(deckKey)}" ${busy ? 'disabled' : ''}
+                        class="px-2 py-0.5 rounded-md text-[10px] font-black bg-[#4E3626] text-[#F1D27A] hover:opacity-90 cursor-pointer inline-flex items-center gap-0.5 ${busy ? 'opacity-65' : ''}">
+                        ${sparklesSvg(9)}<span>${esc(busy ? '...' : tr('Preencher', 'Fill'))}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- SECTION 3: LANDBASE (Auto Basics + Smart Land Shortcuts) -->
+        <div class="space-y-2 pt-2 border-t border-[#DCCBAE]">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-black uppercase tracking-wider">${esc(tr('3. Base de Mana (Terrenos)', '3. Landbase'))}</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums ${Math.abs(landDiff) <= 1 ? 'badge-win' : (landDiff < -2 ? 'badge-loss' : 'badge-pop-yellow')}">${landSlot.count}/${landSlot.target}</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" data-dl-auto-basics="${esc(deckKey)}"
+                data-tip="${esc(tr(`Balanceia terrenos básicos automaticamente pelos símbolos de mana das suas cartas até atingir ${landSlot.target} terrenos.`, `Balances basic lands automatically from your mana pips to reach ${landSlot.target} lands.`))}"
+                class="nb-btn nb-btn-green px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+                ${sparklesSvg(11)}
+                <span>${esc(tr('Auto Basics', 'Auto Basics'))}</span>
+              </button>
+              <button type="button" data-dl-open-browser-pkg="lands" data-browser-title="${esc(tr('Terrenos', 'Lands'))}" data-browser-query="${esc(UTILITY_PACKAGE_QUERIES.lands)}" data-browser-target="${landSlot.target}" data-deck-key="${esc(deckKey)}"
+                class="nb-btn nb-btn-yellow px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+                ${plusSvg(10)}<span>${esc(tr('Navegar Terrenos', 'Browse Lands'))}</span>
+              </button>
+            </div>
+          </div>
+          <div class="h-1.5 rounded-full bg-[#FCF8F0] border border-[#4E3626]/30 overflow-hidden">
+            <div class="h-full bilio-progress-fill" style="width:${landPct}%;background:${landBarCol};"></div>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[10px] font-black uppercase text-muted">${esc(tr('Atalhos de terrenos:', 'Land shortcuts:'))}</span>
+            ${LANDBASE_SHORTCUTS.map(ls => `
+              <button type="button" data-dl-open-browser-pkg="lands" data-browser-title="${esc(`${tr('Terrenos', 'Lands')} · ${isEn() ? ls.labelEn : ls.labelPt}`)}" data-browser-query="${esc(ls.query)}" data-browser-target="${landSlot.target}" data-deck-key="${esc(deckKey)}"
+                class="nb-pill px-2.5 py-0.5 text-[11px]">
+                ${esc(isEn() ? ls.labelEn : ls.labelPt)}
+              </button>
+            `).join('')}
+          </div>
         </div>
       </div>
     </section>
+
+    ${undoSnap ? `
+      <div id="dl-undo-floating-bar" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 nb-card-sm px-4 py-2.5 bg-[#161823] text-[#F2F6FB] border-2 border-[#F1D27A] flex items-center gap-3 shadow-xl bilio-slide-up">
+        <span class="text-xs font-extrabold">${esc(undoSnap.label)}</span>
+        <button type="button" id="btn-dl-undo-action" class="nb-btn nb-btn-yellow px-3 py-1 text-xs inline-flex items-center gap-1">
+          ${undoSvg(12)}<span>${esc(tr('Desfazer', 'Undo'))}</span>
+        </button>
+        <button type="button" id="btn-dl-dismiss-undo" class="px-1.5 py-0.5 text-xs font-black opacity-75 hover:opacity-100 cursor-pointer" aria-label="${esc(tr('Fechar', 'Close'))}">×</button>
+      </div>
+    ` : ''}
   `;
 }
 
@@ -149,20 +354,23 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b-2 border-[#DCCBAE]">
           <div class="space-y-0.5">
             <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-sm font-black">${esc(tr('Construtor Interno · Buscar & Adicionar Cartas (Scryfall)', 'In-App Deck Builder · Search & Add Cards (Scryfall)'))}</h3>
+              <h3 class="text-sm font-black">${esc(tr('Busca Rápida de Cartas (Scryfall)', 'Quick Card Search (Scryfall)'))}</h3>
               <span class="px-2 py-0.2 rounded text-[10px] badge-pop-purple">${esc(fmtLabel)}</span>
               ${isCmdFormat && allowedColors.length ? renderManaIdentityHtml(allowedColors, { size: 'sm' }) : ''}
             </div>
             <p class="text-[11px] font-semibold text-muted">
-              ${esc(tr('Pesquise por nome ou sintaxe Scryfall (ex.: "Sol Ring", "t:goblin mv<=2") e adicione direto ao deck respeitando as regras do formato.', 'Search by card name or Scryfall syntax (e.g. "Sol Ring", "t:goblin mv<=2") and add directly while enforcing format rules.'))}
+              ${esc(tr('Pesquise por nome ou abra o Navegador Paginado completo para explorar centenas de cartas com paginação.', 'Search by card name or open the full Paginated Browser to explore hundreds of cards across pages.'))}
             </p>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" data-dl-open-browser-pkg="" data-browser-title="${esc(tr('Explorar Cartas no Scryfall', 'Explore Scryfall Cards'))}" data-browser-query="${esc(state.deckBuilderQuery || 't:creature')}" data-browser-target="0" data-deck-key="${esc(deckKey)}"
+              class="nb-btn nb-btn-green px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+              ${searchSvg(11)}<span>${esc(tr('Navegador Paginado', 'Paginated Browser'))}</span>
+            </button>
             <button type="button" data-dl-toggle-strict="1"
-              data-tip="${esc(tr('Quando ativo, filtra o Scryfall pela legalidade do formato e identidade de cor do comandante e impede adições ilegais.', 'When enabled, filters Scryfall by format legality and commander color identity and blocks illegal additions.'))}"
               class="nb-pill px-2.5 py-1 text-[11px] inline-flex items-center gap-1 ${strict ? 'nb-pill-active' : ''}">
               ${shieldSvg(11)}
-              <span>${esc(strict ? tr('Regras do formato: ON', 'Format rules: ON') : tr('Regras do formato: OFF', 'Format rules: OFF'))}</span>
+              <span>${esc(strict ? tr('Regras: ON', 'Rules: ON') : tr('Regras: OFF', 'Rules: OFF'))}</span>
             </button>
             ${cards.length ? `
               <button type="button" data-dl-toggle-builder="1" class="nb-btn px-2.5 py-1 text-xs">
@@ -187,7 +395,7 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
         <div class="flex items-center gap-1.5 flex-wrap">
           <span class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Atalhos:', 'Presets:'))}</span>
           ${quickPresets.map(pr => `
-            <button type="button" data-dl-template-search="${esc(pr.q)}" data-deck-key="${esc(deckKey)}"
+            <button type="button" data-dl-open-browser-pkg="" data-browser-title="${esc(pr.label)}" data-browser-query="${esc(pr.q)}" data-browser-target="0" data-deck-key="${esc(deckKey)}"
               class="nb-pill px-2 py-0.5 text-[11px]">+ ${esc(pr.label)}</button>
           `).join('')}
         </div>
@@ -251,7 +459,7 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
           </div>
         ` : (state.deckBuilderQuery ? `
           <div class="text-xs font-bold text-muted py-1">
-            ${esc(tr('Nenhuma carta encontrada para esta busca dentro das regras ativas. Tente outro termo ou ajuste os filtros.', 'No cards matched this search under active rules. Try another term or adjust filters.'))}
+            ${esc(tr('Nenhuma carta encontrada para esta busca dentro das regras ativas.', 'No cards matched this search under active rules.'))}
           </div>
         ` : ''))}
       </div>

@@ -474,13 +474,10 @@ export function ddRenderDecklistTab(deckKey) {
     const activeFmt = getActiveFormat();
     const isCmdFormat = Boolean(activeFmt && activeFmt.cmdFormat);
     const formatKey = state.format || 'commander';
-    const emptyBp = isCmdFormat
-      ? getCommanderTemplateBlueprint([], { thresholdOverride: state.deckBuilderThreshold, commanders: [], deckKey, formatKey })
-      : null;
     return `
       <div class="space-y-4">
-        ${isCmdFormat && state.deckBuilderOpen && emptyBp ? ddRenderTemplateBlueprintBar(deckKey, emptyBp) : ''}
-        ${ddRenderDeckBuilderPanel(deckKey, [], emptyBp, { isCmdFormat, formatKey, commanders: [] })}
+        ${isCmdFormat && state.deckBuilderOpen ? ddRenderTemplateBlueprintBar(deckKey, [], null, { commanders: [], formatKey }) : ''}
+        ${ddRenderDeckBuilderPanel(deckKey, [], null, { isCmdFormat, formatKey, commanders: [] })}
         ${editorBox}
       </div>
     `;

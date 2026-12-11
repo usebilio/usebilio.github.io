@@ -240,3 +240,108 @@ export function setDeckCompanionName(deckKey, cardName) {
   return true;
 }
 
+
+// ============================================================================
+// Bancada 2.0: Custom Theme Packages (8×8) & Card-to-Package Assignments
+// ============================================================================
+
+export function getDeckThemePackages(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const list = clean && deckMeta[clean] && Array.isArray(deckMeta[clean].themePackages)
+    ? deckMeta[clean].themePackages
+    : [];
+  return list
+    .filter(p => p && typeof p.id === 'string' && p.id.trim() && typeof p.name === 'string' && p.name.trim())
+    .map(p => ({
+      id: p.id.trim(),
+      name: p.name.trim().slice(0, 40),
+      target: Math.max(1, Math.min(40, Math.round(Number(p.target) || 8))),
+      query: String(p.query || '').trim().slice(0, 220),
+      isCustom: Boolean(p.isCustom)
+    }));
+}
+
+export function addDeckThemePackage(deckKey, { id = '', name = '', target = 8, query = '', isCustom = false } = {}) {
+  const clean = String(deckKey || '').trim();
+  const cleanName = String(name || '').trim().slice(0, 40);
+  if (!clean || !cleanName) return null;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  const cur = getDeckThemePackages(clean);
+  const slugId = (String(id || '').trim() || cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `pkg-${Date.now().toString(36)}`).slice(0, 36);
+  const existing = cur.find(p => p.id.toLowerCase() === slugId.toLowerCase() || p.name.toLowerCase() === cleanName.toLowerCase());
+  if (existing) return existing;
+  const item = {
+    id: slugId,
+    name: cleanName,
+    target: Math.max(1, Math.min(40, Math.round(Number(target) || 8))),
+    query: String(query || '').trim().slice(0, 220) || cleanName,
+    isCustom: Boolean(isCustom)
+  };
+  deckMeta[clean].themePackages = [...cur, item];
+  saveDeckMeta();
+  return item;
+}
+
+export function removeDeckThemePackage(deckKey, pkgId) {
+  const clean = String(deckKey || '').trim();
+  const targetId = String(pkgId || '').trim().toLowerCase();
+  if (!clean || !targetId || !deckMeta[clean]) return false;
+  const cur = getDeckThemePackages(clean);
+  const next = cur.filter(p => p.id.toLowerCase() !== targetId);
+  if (next.length === cur.length) return false;
+  if (next.length) deckMeta[clean].themePackages = next;
+  else delete deckMeta[clean].themePackages;
+  if (deckMeta[clean].cardPackages && typeof deckMeta[clean].cardPackages === 'object') {
+    Object.keys(deckMeta[clean].cardPackages).forEach(cKey => {
+      if (String(deckMeta[clean].cardPackages[cKey] || '').toLowerCase() === targetId) {
+        delete deckMeta[clean].cardPackages[cKey];
+      }
+    });
+    if (!Object.keys(deckMeta[clean].cardPackages).length) delete deckMeta[clean].cardPackages;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
+export function getDeckCardPackageMap(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const m = clean && deckMeta[clean] && deckMeta[clean].cardPackages && typeof deckMeta[clean].cardPackages === 'object'
+    ? deckMeta[clean].cardPackages
+    : {};
+  return { ...m };
+}
+
+export function assignCardToPackage(deckKey, cardName, pkgId) {
+  const clean = String(deckKey || '').trim();
+  const cKey = String(cardName || '').trim().toLowerCase();
+  const pId = String(pkgId || '').trim();
+  if (!clean || !cKey) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  if (!deckMeta[clean].cardPackages || typeof deckMeta[clean].cardPackages !== 'object') {
+    deckMeta[clean].cardPackages = {};
+  }
+  if (!pId) {
+    delete deckMeta[clean].cardPackages[cKey];
+    if (!Object.keys(deckMeta[clean].cardPackages).length) delete deckMeta[clean].cardPackages;
+  } else {
+    deckMeta[clean].cardPackages[cKey] = pId;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
+export function replaceDeckCardPackageMap(deckKey, nextMap) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  if (nextMap && typeof nextMap === 'object' && Object.keys(nextMap).length) {
+    deckMeta[clean].cardPackages = { ...nextMap };
+  } else {
+    delete deckMeta[clean].cardPackages;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}

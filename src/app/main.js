@@ -37,6 +37,7 @@ import {
 import { renderKPIs } from '../components/features/overview/overview.view.js';
 import { handleOverviewClick } from '../components/features/overview/overview.handlers.js';
 import { handleDecksClick, handleDecksInput, handleDecksChange, handleDecksKeydown } from '../components/features/decks/decks.handlers.js';
+import { renderDeckCardBrowserModal } from '../components/features/decks/deck-card-browser-modal.view.js';
 import { handleOpponentsClick, handleOpponentsInput } from '../components/features/opponents/opponents.handlers.js';
 import { handlePerformanceClick, handlePerformanceInput, handlePerformanceChange } from '../components/features/performance/performance.handlers.js';
 import { handleHistoryClick, handleHistoryInput } from '../components/features/history/history.handlers.js';
@@ -141,6 +142,7 @@ function render(preserveFocusId = null) {
   renderFeedbackModal();
   renderRecapModal();
   renderFriendsModal();
+  renderDeckCardBrowserModal();
 
   normalizeNativeTitles(document);
   requestAnimationFrame(initTableScrollbars);
@@ -205,6 +207,10 @@ initMetricsCloud();
 
 initTooltipSystem({
   onEscape: () => {
+    if (state.deckBrowserOpen) {
+      state.deckBrowserOpen = false;
+      render();
+    }
     if (state.decklistArtPickerCard || state.decklistPreviewCard || state.decklistMenuCard) {
       state.decklistArtPickerCard = '';
       state.decklistArtPickerLoading = false;
@@ -239,6 +245,13 @@ initTooltipSystem({
 bindFilterInputs(render);
 
 document.addEventListener('click', e => {
+  const keyBtn = e.target.closest('.bilio-key-btn, .nb-btn-yellow, .nb-btn-green, .nb-btn-black, .nb-btn-purple, [data-close-deck-detail], [data-close-player-detail]');
+  if (keyBtn && !keyBtn.disabled) {
+    keyBtn.classList.remove('bilio-key-press');
+    void keyBtn.offsetWidth;
+    keyBtn.classList.add('bilio-key-press');
+    setTimeout(() => keyBtn.classList.remove('bilio-key-press'), 210);
+  }
   try {
     if (handleDecklistShareClick(e, ctx)) return;
     if (handleMatchShareClick(e)) return;
@@ -305,8 +318,15 @@ render();
 initSharedDeckLinkListener(ctx);
 initHistoryNavigation({
   render,
-  isMatchShareOpen: () => isMatchShareModalOpen() || isDecklistShareModalOpen(),
-  closeMatchShare: () => closeDecklistShareModal() || closeMatchShareModal(),
+  isMatchShareOpen: () => isMatchShareModalOpen() || isDecklistShareModalOpen() || Boolean(state.deckBrowserOpen),
+  closeMatchShare: () => {
+    if (state.deckBrowserOpen) {
+      state.deckBrowserOpen = false;
+      render();
+      return true;
+    }
+    return closeDecklistShareModal() || closeMatchShareModal();
+  },
   isRecapOpen: isRecapModalOpen,
   closeRecap: closeRecapModal,
   closeFeedback: closeFeedbackModal,

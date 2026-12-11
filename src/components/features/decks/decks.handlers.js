@@ -1,5 +1,5 @@
 import { state, getActiveFormat, createEmptyDecklistFilters } from '../../../lib/state/store.js';
-import { tr } from '../../../services/i18n.service.js';
+import { isEn, tr } from '../../../services/i18n.service.js';
 import { getFilteredMatches } from '../../../lib/data/matches.repository.js';
 import { MANA_ORDER } from '../../../lib/constants/mana-identity.data.js';
 import {
@@ -39,7 +39,13 @@ import {
   setDeckCardPrint,
   clearDeckCardPrint,
   getDeckCompanionName,
-  setDeckCompanionName
+  setDeckCompanionName,
+  getDeckThemePackages,
+  addDeckThemePackage,
+  removeDeckThemePackage,
+  getDeckCardPackageMap,
+  assignCardToPackage,
+  replaceDeckCardPackageMap
 } from '../../../services/decklist-storage.service.js';
 import {
   parseDecklistText,
@@ -55,6 +61,7 @@ import {
   fetchCardPrintsFromScryfall,
   loadDeckCardsForPage,
   searchScryfallCardsForBuilder,
+  searchScryfallCardsPaginated,
   cacheScryfallSimpleCard
 } from '../../../services/scryfall-collection.service.js';
 import {
@@ -62,6 +69,7 @@ import {
   getCommanderTemplateBlueprint,
   computeAutoBasicsDistribution
 } from '../../../lib/deck-analysis/deck-grouping.js';
+import { THEME_PACKAGE_CATALOG } from '../../../lib/deck-analysis/theme-packages.data.js';
 import {
   canCardBeCommander,
   canPairAsCommanders,
@@ -212,6 +220,241 @@ async function runDeckBuilderSearch(deckKey, rawQuery, render) {
     state.deckBuilderResults = [];
     state.deckBuilderError = tr('Não foi possível buscar no Scryfall agora. Verifique sua conexão.', 'Could not search Scryfall right now. Check your connection.');
     render();
+  }
+}
+
+let deckBrowserReqSeq = 0;
+let recentFlashTimer = null;
+
+function resolveAllowedColorsForDeck(deckKey, rawQuery = '') {
+  const formatKey = state.format || 'commander';
+  const activeFmt = getActiveFormat();
+  const isCmdFormat = Boolean(activeFmt && activeFmt.cmdFormat);
+  if (!isCmdFormat || /\bis:commander\b/i.test(String(rawQuery || ''))) return null;
+  const cache = getDeckCardsCacheEntry(deckKey);
+  const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+  const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+  const cmds = cards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, deckKey, formatKey, hasExplicit));
+  if (cmds.length) {
+    const s = new Set();
+    cmds.forEach(c => (Array.isArray(c.colorIdentity) ? c.colorIdentity : []).forEach(col => s.add(col)));
+    return MANA_ORDER.filter(c => s.has(c));
+  }
+  const metaCols = getDeckColorIdentity(deckKey);
+  return metaCols.length ? metaCols : null;
+}
+
+function buildBrowserExtraFilter() {
+  const parts = [];
+  if (state.deckBrowserMvFilter === '0-2') parts.push('mv<=2');
+  else if (state.deckBrowserMvFilter === '3-4') parts.push('mv>=3 mv<=4');
+  else if (state.deckBrowserMvFilter === '5+') parts.push('mv>=5');
+  if (state.deckBrowserTypeFilter) parts.push(`t:${state.deckBrowserTypeFilter}`);
+  return parts.join(' ');
+}
+
+function flashRecentlyAddedCards(names = []) {
+  state.deckRecentlyAddedCards = (Array.isArray(names) ? names : []).filter(Boolean);
+}
+
+function resetBancada2TransientState() {
+  state.deckBrowserOpen = false;
+  state.deckBrowserDeckKey = '';
+  state.deckBrowserPkgId = '';
+  state.deckBrowserLoading = false;
+  state.deckBrowserResults = [];
+  state.deckBrowserError = '';
+  state.deckShowNewPkgForm = false;
+  state.deckNewPkgName = '';
+  state.deckNewPkgTarget = '8';
+  state.deckNewPkgQuery = '';
+  state.deckAutofillBusyPkg = '';
+  state.deckRecentlyAddedCards = [];
+  state.deckUndoSnapshot = null;
+  clearTimeout(recentFlashTimer);
+}
+
+async function fetchDeckCardBrowserPage(page, render) {
+  const dk = state.deckBrowserDeckKey || state.selectedDeck || '';
+  const q = String(state.deckBrowserQuery || '').trim();
+  const reqId = ++deckBrowserReqSeq;
+  state.deckBrowserError = '';
+  if (!q) {
+    state.deckBrowserLoading = false;
+    state.deckBrowserResults = [];
+    state.deckBrowserTotalCards = 0;
+    state.deckBrowserTotalPages = 1;
+    state.deckBrowserPage = 1;
+    state.deckBrowserStartIdx = 0;
+    state.deckBrowserEndIdx = 0;
+    state.deckBrowserScryfallUrl = '';
+    render();
+    return;
+  }
+
+  const formatKey = state.format || 'commander';
+  const allowedColors = resolveAllowedColorsForDeck(dk, q);
+  const extraFilter = buildBrowserExtraFilter();
+  const targetPage = Math.max(1, Math.floor(Number(page) || 1));
+
+  state.deckBrowserLoading = true;
+  state.deckBrowserPage = targetPage;
+  render();
+
+  try {
+    const res = await searchScryfallCardsPaginated(q, {
+      allowedColors,
+      formatKey,
+      strictRules: state.deckBuilderStrictRules !== false,
+      page: targetPage,
+      pageSize: 15,
+      order: state.deckBrowserOrder || 'edhrec',
+      extraFilter
+    });
+    if (reqId !== deckBrowserReqSeq) return;
+    state.deckBrowserLoading = false;
+    state.deckBrowserResults = res.cards;
+    state.deckBrowserPage = res.page;
+    state.deckBrowserTotalCards = res.totalCards;
+    state.deckBrowserTotalPages = res.totalPages;
+    state.deckBrowserStartIdx = res.startIdx;
+    state.deckBrowserEndIdx = res.endIdx;
+    state.deckBrowserScryfallUrl = res.scryfallWebUrl || '';
+    render();
+  } catch (_) {
+    if (reqId !== deckBrowserReqSeq) return;
+    state.deckBrowserLoading = false;
+    state.deckBrowserResults = [];
+    state.deckBrowserError = tr(
+      'Não foi possível buscar no Scryfall agora. Verifique sua conexão.',
+      'Could not search Scryfall right now. Check your connection.'
+    );
+    render();
+  }
+}
+
+function openDeckCardBrowser({ deckKey, pkgId = '', title = '', query = '', target = 0 }, render) {
+  const cleanKey = String(deckKey || state.selectedDeck || '').trim();
+  if (!cleanKey) return;
+  state.deckBrowserOpen = true;
+  state.deckBrowserDeckKey = cleanKey;
+  state.deckBrowserPkgId = String(pkgId || '').trim();
+  state.deckBrowserTitle = String(title || tr('Explorar Cartas no Scryfall', 'Explore Scryfall Cards')).trim();
+  state.deckBrowserQuery = String(query || '').trim();
+  state.deckBrowserTarget = Math.max(0, Number(target) || 0);
+  state.deckBrowserMvFilter = '';
+  state.deckBrowserTypeFilter = '';
+  state.deckBrowserError = '';
+  state.deckBrowserResults = [];
+  fetchDeckCardBrowserPage(1, render);
+}
+
+async function runAutofillPackage({ deckKey, pkgId = '', title = '', query = '', target = 8 }, render) {
+  const dk = String(deckKey || state.selectedDeck || '').trim();
+  const q = String(query || '').trim();
+  const safeTarget = Math.max(1, Number(target) || 8);
+  if (!dk || !q) return;
+
+  const formatKey = state.format || 'commander';
+  const cache = getDeckCardsCacheEntry(dk);
+  const existingCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+  const hasExplicit = existingCards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+  const cmds = existingCards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, formatKey, hasExplicit));
+  const isUtilitySlot = ['ramp', 'draw', 'interaction', 'lands'].includes(pkgId);
+
+  let currentCount = 0;
+  if (isUtilitySlot) {
+    const bp = getCommanderTemplateBlueprint(existingCards, {
+      thresholdOverride: state.deckBuilderThreshold,
+      commanders: cmds,
+      deckKey: dk,
+      formatKey
+    });
+    const slot = bp.slots.find(s => s.key === pkgId);
+    currentCount = slot ? slot.count : 0;
+  } else {
+    const pkgMap = getDeckCardPackageMap(dk);
+    const lowId = String(pkgId || '').toLowerCase();
+    for (const c of existingCards) {
+      if (c.isWishlist || c.isSideboard) continue;
+      if (String(pkgMap[String(c.name || '').toLowerCase()] || '').toLowerCase() === lowId) {
+        currentCount += Number(c.qty) || 1;
+      }
+    }
+  }
+
+  const missing = Math.max(0, safeTarget - currentCount);
+  if (missing <= 0) {
+    showToast(tr(`"${title}" já atingiu a meta (${currentCount}/${safeTarget})!`, `"${title}" already reached its target (${currentCount}/${safeTarget})!`));
+    return;
+  }
+
+  state.deckAutofillBusyPkg = pkgId || title;
+  render();
+
+  try {
+    const allowedColors = resolveAllowedColorsForDeck(dk, q);
+    const strict = state.deckBuilderStrictRules !== false;
+    const res = await searchScryfallCardsPaginated(q, {
+      allowedColors,
+      formatKey,
+      strictRules: strict,
+      page: 1,
+      pageSize: Math.min(30, Math.max(15, missing + 12)),
+      order: 'edhrec'
+    });
+
+    const inDeckSet = new Set(
+      existingCards
+        .filter(c => !c.isWishlist && !c.isSideboard)
+        .map(c => String(c.name || '').toLowerCase())
+    );
+    const picked = [];
+    for (const card of (res.cards || [])) {
+      if (picked.length >= missing) break;
+      const low = String(card.name || '').toLowerCase();
+      if (!low || inDeckSet.has(low)) continue;
+      const check = validateCardAddition(card, existingCards, {
+        targetZone: 'main',
+        deckKey: dk,
+        formatKey,
+        isCommanderFn: c => isDeckCommanderCard(c, dk, formatKey, hasExplicit),
+        strictRules: strict
+      });
+      if (!check.ok) continue;
+      inDeckSet.add(low);
+      picked.push(card);
+    }
+
+    state.deckAutofillBusyPkg = '';
+    if (!picked.length) {
+      render();
+      showToast(tr(`Nenhuma carta nova encontrada no Scryfall para "${title}".`, `No new cards found on Scryfall for "${title}".`), 'error');
+      return;
+    }
+
+    const prevRawText = getSavedDecklistText(dk);
+    const prevPkgMap = getDeckCardPackageMap(dk);
+    let nextRaw = prevRawText;
+    const isThemePkg = Boolean(pkgId) && !isUtilitySlot;
+    for (const card of picked) {
+      nextRaw = updateCardQtyInDecklist(nextRaw, card.name, 'main', 1, { set: card.set, collectorNumber: card.collectorNumber });
+      if (isThemePkg) assignCardToPackage(dk, card.name, pkgId);
+    }
+
+    state.deckUndoSnapshot = {
+      deckKey: dk,
+      label: tr(`+${picked.length} carta(s) preenchidas em "${title}"`, `+${picked.length} card(s) auto-filled in "${title}"`),
+      prevRawText,
+      prevPkgMap
+    };
+    flashRecentlyAddedCards(picked.map(c => c.name), render);
+    commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: picked });
+    showToast(tr(`Preencher: +${picked.length} carta(s) adicionadas em "${title}"!`, `Auto-Fill: +${picked.length} card(s) added to "${title}"!`));
+  } catch (_) {
+    state.deckAutofillBusyPkg = '';
+    render();
+    showToast(tr('Não foi possível preencher via Scryfall agora.', 'Could not auto-fill from Scryfall right now.'), 'error');
   }
 }
 
@@ -399,6 +642,252 @@ async function runNewDeckCommanderSearch(slot, rawQuery, render, preserveInputId
 }
 
 export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
+  // --- Bancada 2.0: Paginated Card Browser Modal ---
+  if (e.target.closest('#btn-close-dcb') || e.target.id === 'dcb-backdrop') {
+    state.deckBrowserOpen = false;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-dcb-toggle-zoom]')) {
+    state.deckBrowserZoom = state.deckBrowserZoom === 'large' ? 'normal' : 'large';
+    render();
+    return true;
+  }
+
+  const dcbPageBtn = e.target.closest('[data-dcb-page]');
+  if (dcbPageBtn) {
+    const p = Number(dcbPageBtn.dataset.dcbPage);
+    if (p >= 1 && p <= Math.max(1, Number(state.deckBrowserTotalPages) || 1)) {
+      fetchDeckCardBrowserPage(p, render);
+    }
+    return true;
+  }
+
+  if (e.target.closest('#btn-dcb-search')) {
+    const inp = document.getElementById('dcb-query-input');
+    if (inp) state.deckBrowserQuery = inp.value;
+    fetchDeckCardBrowserPage(1, render);
+    return true;
+  }
+
+  const dcbMvBtn = e.target.closest('[data-dcb-mv]');
+  if (dcbMvBtn) {
+    state.deckBrowserMvFilter = dcbMvBtn.dataset.dcbMv || '';
+    fetchDeckCardBrowserPage(1, render);
+    return true;
+  }
+
+  const dcbTypeBtn = e.target.closest('[data-dcb-type]');
+  if (dcbTypeBtn) {
+    state.deckBrowserTypeFilter = dcbTypeBtn.dataset.dcbType || '';
+    fetchDeckCardBrowserPage(1, render);
+    return true;
+  }
+
+  const dcbToggleBtn = e.target.closest('[data-dcb-toggle-card]');
+  if (dcbToggleBtn) {
+    const idx = Number(dcbToggleBtn.dataset.dcbToggleCard);
+    const dk = state.deckBrowserDeckKey || state.selectedDeck || '';
+    const card = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults[idx] : null;
+    if (!dk || !card) return true;
+
+    const formatKey = state.format || 'commander';
+    const cache = getDeckCardsCacheEntry(dk);
+    const existingCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const hasExplicit = existingCards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+    const existingMain = existingCards.find(c => !c.isWishlist && !c.isSideboard && String(c.name || '').toLowerCase() === String(card.name || '').toLowerCase());
+    const curRaw = getSavedDecklistText(dk);
+
+    if (existingMain) {
+      const nextRaw = updateCardQtyInDecklist(curRaw, card.name, 'main', 0, { setExact: true });
+      assignCardToPackage(dk, card.name, '');
+      commitDecklistEdit(dk, nextRaw, render);
+      showToast(tr(`"${card.name}" removida do deck.`, `"${card.name}" removed from deck.`));
+      return true;
+    }
+
+    const check = validateCardAddition(card, existingCards, {
+      targetZone: 'main',
+      deckKey: dk,
+      formatKey,
+      isCommanderFn: c => isDeckCommanderCard(c, dk, formatKey, hasExplicit),
+      strictRules: state.deckBuilderStrictRules !== false
+    });
+    if (!check.ok) {
+      showToast(check.error || tr('Esta carta viola as regras do formato.', 'This card violates format rules.'), 'error');
+      return true;
+    }
+
+    const nextRaw = updateCardQtyInDecklist(curRaw, card.name, 'main', 1, { set: card.set, collectorNumber: card.collectorNumber });
+    const activePkgId = String(state.deckBrowserPkgId || '').trim();
+    if (activePkgId && !['ramp', 'draw', 'interaction', 'lands'].includes(activePkgId)) {
+      assignCardToPackage(dk, card.name, activePkgId);
+    }
+    flashRecentlyAddedCards([card.name], render);
+    commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card] });
+    showToast(tr(`+1 "${card.name}" adicionada ao deck!`, `+1 "${card.name}" added to deck!`));
+    return true;
+  }
+
+  const dcbZoneBtn = e.target.closest('[data-dcb-add-zone]');
+  if (dcbZoneBtn) {
+    const idx = Number(dcbZoneBtn.dataset.dcbAddZone);
+    const targetZone = dcbZoneBtn.dataset.targetZone || 'wishlist';
+    const dk = state.deckBrowserDeckKey || state.selectedDeck || '';
+    const card = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults[idx] : null;
+    if (!dk || !card) return true;
+
+    const formatKey = state.format || 'commander';
+    const cache = getDeckCardsCacheEntry(dk);
+    const existingCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const hasExplicit = existingCards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+    const check = validateCardAddition(card, existingCards, {
+      targetZone,
+      deckKey: dk,
+      formatKey,
+      isCommanderFn: c => isDeckCommanderCard(c, dk, formatKey, hasExplicit),
+      strictRules: state.deckBuilderStrictRules !== false
+    });
+    if (!check.ok) {
+      showToast(check.error || tr('Esta carta viola as regras do formato.', 'This card violates format rules.'), 'error');
+      return true;
+    }
+
+    const curRaw = getSavedDecklistText(dk);
+    if (targetZone === 'commander') {
+      const currentCmds = existingCards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, formatKey, hasExplicit));
+      let nextCmdCards = [card];
+      if (currentCmds.length === 1 && currentCmds[0].name.toLowerCase() !== card.name.toLowerCase()) {
+        const pair = canPairAsCommanders(currentCmds[0], card, formatKey);
+        if (pair.ok) nextCmdCards = [currentCmds[0], card];
+      }
+      const nextRaw = setDeckCommandersInText(curRaw, nextCmdCards.map(c => c.name));
+      commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card], syncCommanderCards: nextCmdCards });
+      showToast(nextCmdCards.length === 2
+        ? tr(`"${card.name}" adicionado como 2º Comandante (Partner)!`, `"${card.name}" added as 2nd Commander (Partner)!`)
+        : tr(`"${card.name}" definido como Comandante do deck!`, `"${card.name}" set as deck Commander!`));
+      return true;
+    }
+
+    const nextRaw = updateCardQtyInDecklist(curRaw, card.name, targetZone, 1, { set: card.set, collectorNumber: card.collectorNumber });
+    commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card] });
+    const zoneLabel = targetZone === 'wishlist' ? 'Wishlist' : 'Sideboard';
+    showToast(tr(`+1 "${card.name}" adicionada em ${zoneLabel}!`, `+1 "${card.name}" added to ${zoneLabel}!`));
+    return true;
+  }
+
+  // --- Bancada 2.0: Theme Packages (8×8), Open Paginated Browser, Auto-Fill & Undo ---
+  const openBrowserPkgBtn = e.target.closest('[data-dl-open-browser-pkg]');
+  if (openBrowserPkgBtn) {
+    const dk = openBrowserPkgBtn.dataset.deckKey || state.selectedDeck || '';
+    const pkgId = openBrowserPkgBtn.dataset.dlOpenBrowserPkg || '';
+    const title = openBrowserPkgBtn.dataset.browserTitle || tr('Explorar Cartas', 'Browse Cards');
+    const query = openBrowserPkgBtn.dataset.browserQuery || '';
+    const target = Number(openBrowserPkgBtn.dataset.browserTarget) || 0;
+    openDeckCardBrowser({ deckKey: dk, pkgId, title, query, target }, render);
+    return true;
+  }
+
+  const toggleThemePkgBtn = e.target.closest('[data-dl-toggle-theme-pkg]');
+  if (toggleThemePkgBtn) {
+    const pkgId = toggleThemePkgBtn.dataset.dlToggleThemePkg || '';
+    const dk = toggleThemePkgBtn.dataset.deckKey || state.selectedDeck || '';
+    if (!dk || !pkgId) return true;
+    const active = getDeckThemePackages(dk);
+    const exists = active.some(p => p.id.toLowerCase() === pkgId.toLowerCase());
+    if (exists) {
+      removeDeckThemePackage(dk, pkgId);
+      render();
+      showToast(tr('Pacote removido da Bancada (cartas mantidas no deck).', 'Package removed from Blueprint (cards kept in deck).'));
+    } else {
+      const cat = THEME_PACKAGE_CATALOG.find(item => item.id.toLowerCase() === pkgId.toLowerCase());
+      if (cat) {
+        const lbl = isEn() ? cat.labelEn : cat.labelPt;
+        addDeckThemePackage(dk, { id: cat.id, name: lbl, target: 8, query: cat.query, isCustom: false });
+        render();
+        showToast(tr(`Pacote "${lbl}" adicionado (meta 8 cartas)!`, `Package "${lbl}" added (8-card target)!`));
+      }
+    }
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-toggle-new-pkg]')) {
+    state.deckShowNewPkgForm = !state.deckShowNewPkgForm;
+    if (state.deckShowNewPkgForm) {
+      state.deckNewPkgName = '';
+      state.deckNewPkgTarget = '8';
+      state.deckNewPkgQuery = '';
+    }
+    render();
+    return true;
+  }
+
+  const createThemePkgBtn = e.target.closest('#btn-dl-create-theme-pkg');
+  if (createThemePkgBtn) {
+    const dk = createThemePkgBtn.dataset.deckKey || state.selectedDeck || '';
+    const nameEl = document.getElementById('dl-new-pkg-name');
+    const targetEl = document.getElementById('dl-new-pkg-target');
+    const queryEl = document.getElementById('dl-new-pkg-query');
+    const name = (nameEl ? nameEl.value : state.deckNewPkgName || '').trim();
+    const target = Math.max(1, Math.min(40, Number(targetEl ? targetEl.value : state.deckNewPkgTarget) || 8));
+    const query = (queryEl ? queryEl.value : state.deckNewPkgQuery || '').trim() || name;
+    if (!name) {
+      showToast(tr('Digite um nome para o pacote (ex.: Tesouros, Proteção).', 'Enter a package name (e.g. Treasures, Protection).'), 'error');
+      return true;
+    }
+    const created = addDeckThemePackage(dk, { name, target, query, isCustom: true });
+    state.deckShowNewPkgForm = false;
+    state.deckNewPkgName = '';
+    state.deckNewPkgTarget = '8';
+    state.deckNewPkgQuery = '';
+    render();
+    if (created) {
+      showToast(tr(`Pacote "${created.name}" criado (meta ${created.target})!`, `Package "${created.name}" created (target ${created.target})!`));
+    }
+    return true;
+  }
+
+  const removeThemePkgBtn = e.target.closest('[data-dl-remove-theme-pkg]');
+  if (removeThemePkgBtn) {
+    const dk = removeThemePkgBtn.dataset.deckKey || state.selectedDeck || '';
+    const pkgId = removeThemePkgBtn.dataset.dlRemoveThemePkg || '';
+    if (dk && pkgId && removeDeckThemePackage(dk, pkgId)) {
+      render();
+      showToast(tr('Pacote removido da Bancada (suas cartas continuam no deck).', 'Package removed from Blueprint (your cards stay in deck).'));
+    }
+    return true;
+  }
+
+  const autofillPkgBtn = e.target.closest('[data-dl-autofill-pkg]');
+  if (autofillPkgBtn) {
+    const dk = autofillPkgBtn.dataset.deckKey || state.selectedDeck || '';
+    const pkgId = autofillPkgBtn.dataset.dlAutofillPkg || '';
+    const title = autofillPkgBtn.dataset.autofillTitle || pkgId;
+    const query = autofillPkgBtn.dataset.autofillQuery || '';
+    const target = Number(autofillPkgBtn.dataset.autofillTarget) || 8;
+    runAutofillPackage({ deckKey: dk, pkgId, title, query, target }, render);
+    return true;
+  }
+
+  if (e.target.closest('#btn-dl-undo-action')) {
+    const snap = state.deckUndoSnapshot;
+    if (snap && snap.deckKey) {
+      state.deckUndoSnapshot = null;
+      state.deckRecentlyAddedCards = [];
+      replaceDeckCardPackageMap(snap.deckKey, snap.prevPkgMap || {});
+      commitDecklistEdit(snap.deckKey, snap.prevRawText || '', render);
+      showToast(tr('Alteração desfeita com sucesso!', 'Action undone cleanly!'));
+    }
+    return true;
+  }
+
+  if (e.target.closest('#btn-dl-dismiss-undo')) {
+    state.deckUndoSnapshot = null;
+    render();
+    return true;
+  }
+
   // Open "+ New Deck" from onboarding or empty state (switches to Decks tab if needed)
   if (e.target.closest('[data-open-new-deck]')) {
     state.tab = 'decks';
@@ -911,6 +1400,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckBuilderResults = [];
     state.deckBuilderError = '';
     state.deckBuilderThreshold = null;
+    resetBancada2TransientState();
     state.expandedQuadrant = '';
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
@@ -1001,7 +1491,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
   if (tmplSearchBtn) {
     const dk = tmplSearchBtn.dataset.deckKey || state.selectedDeck || '';
     const q = tmplSearchBtn.dataset.dlTemplateSearch || '';
-    runDeckBuilderSearch(dk, q, render);
+    const title = /\bis:commander\b/i.test(q) ? tr('Comandantes Legais', 'Legal Commanders') : q;
+    openDeckCardBrowser({ deckKey: dk, pkgId: '', title, query: q, target: 0 }, render);
     return true;
   }
 
@@ -1189,10 +1680,18 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     } else {
       allowedColors = getDeckColorIdentity(dk);
     }
+    const prevRawText = getSavedDecklistText(dk);
+    const prevPkgMap = getDeckCardPackageMap(dk);
     const dist = computeAutoBasicsDistribution(cards, { targetLands: bp.targetLands, allowedColors, deckKey: dk, formatKey });
-    const nextRaw = applyAutoBasicsToDecklist(getSavedDecklistText(dk), dist.counts);
-    commitDecklistEdit(dk, nextRaw, render);
+    const nextRaw = applyAutoBasicsToDecklist(prevRawText, dist.counts);
     const summary = Object.entries(dist.counts).map(([k, v]) => `${v} ${k}`).join(', ') || tr('0 básicos necessários', '0 basics needed');
+    state.deckUndoSnapshot = {
+      deckKey: dk,
+      label: tr(`Auto Basics aplicado (${summary})`, `Auto Basics applied (${summary})`),
+      prevRawText,
+      prevPkgMap
+    };
+    commitDecklistEdit(dk, nextRaw, render);
     showToast(tr(`Auto Basics aplicado (${summary}) · meta ${bp.targetLands} terrenos!`, `Auto Basics applied (${summary}) · ${bp.targetLands}-land target!`));
     return true;
   }
@@ -1220,7 +1719,9 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
         return (Number(b.cmc) || 0) - (Number(a.cmc) || 0);
       });
 
-    let nextRaw = getSavedDecklistText(dk);
+    const prevRawText = getSavedDecklistText(dk);
+    const prevPkgMap = getDeckCardPackageMap(dk);
+    let nextRaw = prevRawText;
     const moved = [];
     for (const c of candidates) {
       if (moved.length >= excess) break;
@@ -1228,6 +1729,12 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       moved.push(c.name);
     }
     if (moved.length) {
+      state.deckUndoSnapshot = {
+        deckKey: dk,
+        label: tr(`Cortar para 100: ${moved.length} carta(s) movida(s) para Wishlist`, `Cut to 100: ${moved.length} card(s) moved to Wishlist`),
+        prevRawText,
+        prevPkgMap
+      };
       commitDecklistEdit(dk, nextRaw, render);
       showToast(tr(
         `Cortar para 100: ${moved.length} carta(s) movida(s) para a Wishlist (${moved.slice(0, 3).join(', ')}${moved.length > 3 ? '...' : ''}).`,
@@ -1596,6 +2103,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckBuilderResults = [];
     state.deckBuilderError = '';
     state.deckBuilderThreshold = null;
+    resetBancada2TransientState();
     state.expandedQuadrant = '';
     state.decklistAssignCard = '';
     state.decklistPreviewCard = '';
@@ -1858,6 +2366,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckBuilderResults = [];
     state.deckBuilderError = '';
     state.deckBuilderThreshold = null;
+    resetBancada2TransientState();
     state.expandedQuadrant = '';
     state.decklistAssignCard = '';
     state.decklistMenuCard = '';
@@ -1884,6 +2393,10 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 }
 
 export function handleDecksInput(e, { render }) {
+  if (e.target.id === 'dcb-query-input') { state.deckBrowserQuery = e.target.value; return true; }
+  if (e.target.id === 'dl-new-pkg-name') { state.deckNewPkgName = e.target.value; return true; }
+  if (e.target.id === 'dl-new-pkg-target') { state.deckNewPkgTarget = e.target.value; return true; }
+  if (e.target.id === 'dl-new-pkg-query') { state.deckNewPkgQuery = e.target.value; return true; }
   if (e.target.id === 'deck-search') { state.deckSearch = e.target.value; render('deck-search'); return true; }
   if (e.target.id === 'dl-card-search') { state.decklistSearch = e.target.value; render('dl-card-search'); return true; }
   if (e.target.id === 'dl-builder-search-input') { state.deckBuilderQuery = e.target.value; return true; }
@@ -1966,6 +2479,11 @@ export function handleDecksInput(e, { render }) {
 }
 
 export function handleDecksChange(e, { render }) {
+  if (e.target.id === 'dcb-order-select') {
+    state.deckBrowserOrder = e.target.value || 'edhrec';
+    fetchDeckCardBrowserPage(1, render);
+    return true;
+  }
   if (e.target.id === 'deck-sort') {
     state.deckSort = e.target.value;
     state.deckSortDir = state.deckSort === 'name' ? 'asc' : 'desc';
@@ -1998,6 +2516,17 @@ export function handleDecksChange(e, { render }) {
 
 export function handleDecksKeydown(e, { render }) {
   if (e.key !== 'Enter') return false;
+  if (e.target && e.target.id === 'dcb-query-input') {
+    e.preventDefault();
+    state.deckBrowserQuery = e.target.value;
+    fetchDeckCardBrowserPage(1, render);
+    return true;
+  }
+  if (e.target && (e.target.id === 'dl-new-pkg-name' || e.target.id === 'dl-new-pkg-target' || e.target.id === 'dl-new-pkg-query')) {
+    e.preventDefault();
+    document.getElementById('btn-dl-create-theme-pkg')?.click();
+    return true;
+  }
   if (e.target && e.target.id === 'deck-folder-new-input') {
     e.preventDefault();
     document.getElementById('btn-create-deck-folder')?.click();

@@ -746,3 +746,86 @@ html, body {
   background: var(--t-accent);
   color: var(--t-btn-ink, var(--t-ink));
 }
+
+/* ==========================================================================
+   BANCADA DE CONSTRUÇÃO 2.0 — KEY-BUTTON CLICK FEEDBACK (v3.17 preview)
+   Zero opacity flashes on lists/cards. Tactile click animation ONLY on key
+   buttons (confirm, back, add/remove, page nav, auto-fill, undo, close).
+   ========================================================================== */
+@keyframes bilioSlideUp {
+  0% { opacity: 0; transform: translate(-50%, 14px); }
+  100% { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes bilioShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes bilioKeyClickPop {
+  0% { transform: translate(2px, 2px) scale(0.95); }
+  55% { transform: translate(-0.5px, -0.5px) scale(1.03); }
+  100% { transform: translate(0, 0) scale(1); }
+}
+
+.bilio-slide-up {
+  animation: bilioSlideUp 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bilio-key-btn,
+.nb-btn-yellow,
+.nb-btn-green,
+.nb-btn-black,
+.nb-btn-purple,
+[data-close-deck-detail],
+[data-close-player-detail] {
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 110ms ease, background-color 120ms ease;
+}
+
+.bilio-key-btn:active:not(:disabled) {
+  transform: translate(1.5px, 1.5px) scale(0.96);
+}
+
+.bilio-key-press {
+  animation: bilioKeyClickPop 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bilio-progress-fill {
+  transition: width 300ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease;
+}
+
+.bilio-browser-card {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bilio-browser-card:hover {
+  transform: translateY(-2px);
+}
+
+.bilio-skeleton {
+  background: linear-gradient(90deg, var(--t-subtle, #EFE7D8) 25%, var(--t-surface, #FCF8F0) 50%, var(--t-subtle, #EFE7D8) 75%);
+  background-size: 200% 100%;
+  animation: bilioShimmer 1.3s ease-in-out infinite;
+}
+
+body[data-theme="midnight"] .bilio-skeleton {
+  background: linear-gradient(90deg, #1E2130 25%, #2B2F45 50%, #1E2130 75%);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bilio-slide-up,
+  .bilio-key-press,
+  .bilio-skeleton {
+    animation: none !important;
+  }
+  .bilio-progress-fill,
+  .bilio-browser-card,
+  .bilio-key-btn {
+    transition: none !important;
+  }
+  .bilio-browser-card:hover,
+  .bilio-key-btn:active {
+    transform: none !important;
+  }
+}

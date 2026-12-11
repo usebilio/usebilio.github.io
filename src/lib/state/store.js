@@ -147,6 +147,33 @@ export const state = {
   deckBuilderResults: [],
   deckBuilderError: '',
   deckBuilderThreshold: null,
+  // Bancada 2.0 (v3.17 preview): Theme Packages, Paginated Card Browser, Autofill & Undo
+  deckBrowserOpen: false,
+  deckBrowserDeckKey: '',
+  deckBrowserPkgId: '',
+  deckBrowserTitle: '',
+  deckBrowserTarget: 0,
+  deckBrowserQuery: '',
+  deckBrowserOrder: 'edhrec', // 'edhrec' | 'cmc' | 'usd' | 'name'
+  deckBrowserMvFilter: '', // '' | '0-2' | '3-4' | '5+'
+  deckBrowserTypeFilter: '', // '' | 'creature' | 'instant' | 'sorcery' | 'artifact' | 'enchantment' | 'land'
+  deckBrowserPage: 1,
+  deckBrowserTotalCards: 0,
+  deckBrowserTotalPages: 1,
+  deckBrowserStartIdx: 0,
+  deckBrowserEndIdx: 0,
+  deckBrowserScryfallUrl: '',
+  deckBrowserZoom: 'normal', // 'normal' | 'large'
+  deckBrowserLoading: false,
+  deckBrowserResults: [],
+  deckBrowserError: '',
+  deckShowNewPkgForm: false,
+  deckNewPkgName: '',
+  deckNewPkgTarget: '8',
+  deckNewPkgQuery: '',
+  deckAutofillBusyPkg: '',
+  deckRecentlyAddedCards: [],
+  deckUndoSnapshot: null, // { deckKey, label, prevRawText, prevPkgMap }
   decklistAssignCard: '',
   decklistMenuCard: '',
   decklistPreviewCard: '',

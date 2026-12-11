@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.16.0` (`usebilio/usebilio.github.io` · `95` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.17.0` (`usebilio/usebilio.github.io` · `97` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Versão Base Estável (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
 - **Produção:** https://usebilio.github.io (Firebase project `match-tracker-b2d8b`)
@@ -34,6 +34,17 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.17.0` — Bancada de Construção 2.0 (Pacotes 8×8, Navegador Visual Paginado, Preencher + Desfazer & Feedback Tátil de Botões)
+- **Pacotes de Tema (8×8) & Sugestões Inteligentes (`theme-packages.data.js`, `deck-detail-builder.view.js`, `decklist-storage.service.js`):**
+  - 26 pacotes curados ranqueados automaticamente conforme o comandante do deck, ativáveis em 1 clique, além do formulário **`+ Novo Pacote`** para pacotes customizados com nome, meta de cartas e query Scryfall própria — tudo persistido em `deckMeta[dk].themePackages` e `cardPackages`.
+- **Navegador Visual Paginado do Scryfall (`deck-card-browser-modal.view.js`, `scryfall-collection.service.js`):**
+  - Paginação real (**`← Anterior` / `Próxima →`**, 15 cartas por página, cache das páginas de 175 cartas do Scryfall, contador `X–Y de N`), alternância **Ampliar 3× / Grade 5×**, ordenação (`EDHREC`, `MV`, `USD`, `Nome`), filtros rápidos de MV/Tipo, preço em USD, link `Scryfall`, e **atualização cirúrgica in-place** ao clicar nas cartas (zero piscada, zero recarga de imagens e zero pulo de scroll).
+- **Auto-Fill (`Preencher`), Base de Mana & Barra Flutuante `Desfazer` (Undo) (`decks.handlers.js`):**
+  - Botão **`Preencher`** em pacotes de Tema e Utilidade (*Ramp*, *Card Draw*, *Interação*) respeitando identidade de cor e legalidade, com barra flutuante **`Desfazer`** em 1 clique (também ativa para **`Auto Basics`** e **`Cortar para 100`**).
+  - Atalhos rápidos da Base de Mana (**`Untapped`**, **`Condicionais`**, **`Fetchables`**, **`MDFCs`**, **`Utilidade`**) abrindo direto o Navegador Paginado.
+- **Feedback Tátil apenas em Botões-Chave (`components.css`, `main.js`):**
+  - Micro-animação tátil elástica (`bilio-key-press`) aplicada exclusivamente em botões-chave (confirmação, voltar, adicionar/remover, paginação, preencher, desfazer e fechar), sem animações de opacidade que façam listas ou cards piscarem, respeitando `prefers-reduced-motion`.
 
 ### `v3.16.0` — Páginas Públicas de Decks (Modo Espectador + Link Curto `?d=...` + QR Code Limpo)
 - **Coleção `publicDecks/{deckId}` no Firestore (`firestore.rules` + `src/services/cloud/public-decks.cloud.js`):**

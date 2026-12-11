@@ -49,6 +49,7 @@ function daSimplifyScryfallCard(sc) {
     printsSearchUri: sc.prints_search_uri || '',
     imageNormal: imgs ? (imgs.normal || imgs.small || '') : '',
     imageSmall: imgs ? (imgs.small || imgs.normal || '') : '',
+    priceUsd: sc && sc.prices ? String(sc.prices.usd || sc.prices.usd_foil || '') : '',
     scryfallUri: sc.scryfall_uri || ''
   };
 }
@@ -338,6 +339,122 @@ export async function searchScryfallCardsForBuilder(rawQuery, { allowedColors = 
     if (results.length >= limit) break;
   }
   return results;
+}
+
+const daPaginatedSearchCache = new Map(); // fullQ + order + scryPage -> { cards, totalCards, hasMore }
+
+/**
+ * Paginated Scryfall search for the Bancada Card Browser (15 cards per UI page,
+ * fetching Scryfall's 175-card API pages lazily & caching them for instant Prev/Next).
+ */
+export async function searchScryfallCardsPaginated(rawQuery, {
+  allowedColors = null,
+  formatKey = 'commander',
+  strictRules = true,
+  page = 1,
+  pageSize = 15,
+  order = 'edhrec',
+  extraFilter = ''
+} = {}) {
+  const q = String(rawQuery || '').trim();
+  if (!q) {
+    return { cards: [], totalCards: 0, page: 1, totalPages: 1, startIdx: 0, endIdx: 0, hasPrev: false, hasNext: false, fullQuery: '', scryfallWebUrl: '' };
+  }
+
+  const parts = [q];
+  if (extraFilter && String(extraFilter).trim()) parts.push(String(extraFilter).trim());
+  if (strictRules) {
+    const scryFmt = SCRYFALL_BUILDER_FORMAT_MAP[formatKey] || '';
+    if (scryFmt && !/\b(?:f|format|legal):/i.test(q)) {
+      parts.push(`f:${scryFmt}`);
+    }
+    if (Array.isArray(allowedColors) && !/\b(?:id|ci|identity)[<:=]/i.test(q)) {
+      const ciStr = allowedColors.length ? allowedColors.join('').toLowerCase() : 'c';
+      parts.push(`id<=${ciStr}`);
+    }
+  }
+  const fullQ = parts.join(' ');
+  const safeOrder = ['edhrec', 'cmc', 'usd', 'name', 'released'].includes(order) ? order : 'edhrec';
+  const safePage = Math.max(1, Math.floor(Number(page) || 1));
+  const safeSize = Math.max(6, Math.min(30, Math.floor(Number(pageSize) || 15)));
+  const globalStart = (safePage - 1) * safeSize;
+  const scryPage = Math.floor(globalStart / 175) + 1;
+  const localStart = globalStart % 175;
+  const cacheKey = `${safeOrder}::${scryPage}::${fullQ.toLowerCase()}`;
+
+  let pageData = daPaginatedSearchCache.get(cacheKey);
+  if (!pageData) {
+    const url = `https://api.scryfall.com/cards/search?order=${encodeURIComponent(safeOrder)}&page=${scryPage}&q=${encodeURIComponent(fullQ)}`;
+    const resp = await fetch(url);
+    if (resp.status === 404) {
+      pageData = { cards: [], totalCards: 0, hasMore: false };
+    } else if (!resp.ok) {
+      throw new Error(`Scryfall Search HTTP ${resp.status}`);
+    } else {
+      const json = await resp.json();
+      const rawList = Array.isArray(json.data) ? json.data : [];
+      const simplified = [];
+      for (const sc of rawList) {
+        const simple = daSimplifyScryfallCard(sc);
+        if (!simple.name) continue;
+        daCacheScryfallCard(simple);
+        simplified.push(simple);
+      }
+      pageData = {
+        cards: simplified,
+        totalCards: Number(json.total_cards) || simplified.length,
+        hasMore: Boolean(json.has_more)
+      };
+    }
+    daPaginatedSearchCache.set(cacheKey, pageData);
+  }
+
+  // If slice straddles Scryfall API page boundary (rare), fetch next API page too
+  let slice = pageData.cards.slice(localStart, localStart + safeSize);
+  if (slice.length < safeSize && pageData.hasMore && localStart + safeSize > pageData.cards.length) {
+    const nextKey = `${safeOrder}::${scryPage + 1}::${fullQ.toLowerCase()}`;
+    let nextData = daPaginatedSearchCache.get(nextKey);
+    if (!nextData) {
+      try {
+        const resp2 = await fetch(`https://api.scryfall.com/cards/search?order=${encodeURIComponent(safeOrder)}&page=${scryPage + 1}&q=${encodeURIComponent(fullQ)}`);
+        if (resp2.ok) {
+          const json2 = await resp2.json();
+          const raw2 = Array.isArray(json2.data) ? json2.data : [];
+          const simp2 = [];
+          for (const sc of raw2) {
+            const simple = daSimplifyScryfallCard(sc);
+            if (!simple.name) continue;
+            daCacheScryfallCard(simple);
+            simp2.push(simple);
+          }
+          nextData = { cards: simp2, totalCards: Number(json2.total_cards) || pageData.totalCards, hasMore: Boolean(json2.has_more) };
+          daPaginatedSearchCache.set(nextKey, nextData);
+        }
+      } catch (_) {}
+    }
+    if (nextData && nextData.cards.length) {
+      slice = slice.concat(nextData.cards.slice(0, safeSize - slice.length));
+    }
+  }
+
+  const totalCards = pageData.totalCards || 0;
+  const totalPages = Math.max(1, Math.ceil(totalCards / safeSize));
+  const clampedPage = Math.min(safePage, totalPages);
+  const startIdx = totalCards ? (globalStart + 1) : 0;
+  const endIdx = totalCards ? Math.min(totalCards, globalStart + slice.length) : 0;
+
+  return {
+    cards: slice,
+    totalCards,
+    page: clampedPage,
+    totalPages,
+    startIdx,
+    endIdx,
+    hasPrev: clampedPage > 1,
+    hasNext: clampedPage < totalPages,
+    fullQuery: fullQ,
+    scryfallWebUrl: `https://scryfall.com/search?q=${encodeURIComponent(fullQ)}&order=${encodeURIComponent(safeOrder)}`
+  };
 }
 
 
