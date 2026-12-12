@@ -509,10 +509,15 @@ export function handleHeaderClick(e, { render, onDataChange }) {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     const nextTab = tabBtn.dataset.tab;
-    // Clicking the Decks nav button while inside a Deck Page returns cleanly to the Deck Garage
-    if (nextTab === 'decks' && state.tab === 'decks' && state.selectedDeck) {
-      state.selectedDeck = null;
-      state.deckDetailTab = 'summary';
+    // Clicking the Decks nav button while inside a Deck Page or Folder returns cleanly up one level
+    if (nextTab === 'decks' && state.tab === 'decks') {
+      if (state.selectedDeck) {
+        state.selectedDeck = null;
+        state.deckDetailTab = 'summary';
+      } else if (state.deckFolderFilter && state.deckFolderFilter !== 'all') {
+        state.deckFolderFilter = 'all';
+        state.deckFolderEditTarget = '';
+      }
     }
     state.tab = nextTab;
     render();

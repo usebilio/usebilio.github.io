@@ -318,7 +318,7 @@ function renderNewDeckPanel() {
 function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket, allProfileDecks }) {
   const activeFolder = state.deckFolderFilter || 'all';
   const activeBracket = state.deckBracketFilter || 'all';
-  const isSpecificFolderActive = activeFolder !== 'all' && activeFolder !== '__none__';
+  const isSpecificFolderActive = activeFolder !== 'all' && activeFolder !== '__none__' && activeFolder !== '__flat__';
   const editTarget = state.deckFolderEditTarget && folderList.some(f => f.toLowerCase() === state.deckFolderEditTarget.toLowerCase())
     ? folderList.find(f => f.toLowerCase() === state.deckFolderEditTarget.toLowerCase())
     : '';
@@ -337,7 +337,7 @@ function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, h
           </span>
           <button type="button" data-deck-folder-filter="all"
             class="nb-pill px-2.5 py-1 text-xs ${activeFolder === 'all' ? 'nb-pill-active' : ''}">
-            ${esc(tr('Todas', 'All'))} (${folderCounts.__all__ || 0})
+            ${folderList.length ? esc(tr(`Garagem (${folderList.length} ${folderList.length === 1 ? 'pasta' : 'pastas'})`, `Garage (${folderList.length} ${folderList.length === 1 ? 'folder' : 'folders'})`)) : esc(tr(`Todas (${folderCounts.__all__ || 0})`, `All (${folderCounts.__all__ || 0})`))}
           </button>
           ${folderList.map(f => `
             <button type="button" data-deck-folder-filter="${esc(f)}"
@@ -348,9 +348,10 @@ function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, h
             </button>
           `).join('')}
           ${folderList.length ? `
-            <button type="button" data-deck-folder-filter="__none__"
-              class="nb-pill px-2.5 py-1 text-xs ${activeFolder === '__none__' ? 'nb-pill-active' : ''}">
-              ${esc(tr('Sem pasta', 'Unfiled'))} (${folderCounts.__none__ || 0})
+            <button type="button" data-deck-folder-filter="__flat__"
+              data-tip="${esc(tr('Ver todos os decks juntos (incluindo os que estão dentro de pastas)', 'Show all decks in a flat list (including decks inside folders)'))}"
+              class="nb-pill px-2.5 py-1 text-xs ${activeFolder === '__flat__' ? 'nb-pill-active' : ''}">
+              ${esc(tr('Ver todos', 'Show all'))} (${folderCounts.__all__ || 0})
             </button>
           ` : ''}
         </div>
@@ -480,6 +481,112 @@ function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, h
   `;
 }
 
+function renderVisualFolderGrid(folderSummaries) {
+  if (!Array.isArray(folderSummaries) || !folderSummaries.length) return '';
+  return `
+    <section class="space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-xs badge-pop-yellow inline-flex items-center gap-1">${decksIcon('folder', 11)} ${esc(tr('PASTAS', 'FOLDERS'))}</span>
+          <h2 class="text-sm font-black">${esc(tr(`Minhas Pastas (${folderSummaries.length})`, `My Folders (${folderSummaries.length})`))}</h2>
+        </div>
+        <span class="text-xs font-semibold text-muted">${esc(tr('Clique em uma pasta para abrir os decks guardados nela', 'Click any folder to open the decks inside'))}</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        ${folderSummaries.map(fs => {
+          const tabColor = fs.games > 0 && fs.wr >= 0.55 ? '#C8CF7A' : '#E2A64B';
+          const rem = Math.max(0, fs.deckCount - fs.previewDecks.length);
+          return `
+            <div data-open-deck-folder="${esc(fs.name)}" class="nb-folder nb-folder-clickable min-w-0">
+              <div class="nb-folder-tab" style="background:${tabColor}"></div>
+              <div class="nb-folder-body p-3.5 flex flex-col justify-between gap-3 overflow-hidden">
+                <div class="flex items-start gap-3 min-w-0">
+                  <div class="nb-icon-box" style="background:${tabColor}; color:#4E3626">${decksIcon('folder', 20)}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1.5">
+                      <span class="text-xs font-bold text-muted tabular-nums">${fs.deckCount} ${esc(tr(fs.deckCount === 1 ? 'deck' : 'decks', fs.deckCount === 1 ? 'deck' : 'decks'))}</span>
+                      <button type="button" data-edit-folder-decks="${esc(fs.name)}"
+                        data-tip="${esc(tr('Adicionar ou remover decks desta pasta', 'Add or remove decks in this folder'))}"
+                        class="px-2 py-0.5 rounded text-[10px] font-black border border-[#4E3626] bg-[#F3ECE0] hover:bg-[#F1D27A] cursor-pointer shrink-0">
+                        ${esc(tr('+ Decks', '+ Decks'))}
+                      </button>
+                    </div>
+                    <div class="text-base font-black leading-snug truncate mt-0.5" title="${esc(fs.name)}">${esc(fs.name)}</div>
+                    <div class="flex items-baseline gap-2 flex-wrap mt-0.5">
+                      ${fs.games > 0 ? `
+                        <span class="text-sm font-black tabular-nums ${wrClass(fs.wr)}">${fmtPct(fs.wr)}</span>
+                        <span class="text-xs font-bold text-muted tabular-nums">${fmtRecord(fs.w, fs.l, fs.d)} · ${fs.games} ${esc(tr(fs.games === 1 ? 'jogo' : 'jogos', fs.games === 1 ? 'game' : 'games'))}</span>
+                      ` : `
+                        <span class="text-xs font-bold text-muted">${esc(tr('Sem partidas ainda', 'No matches yet'))}</span>
+                      `}
+                    </div>
+                  </div>
+                </div>
+
+                ${fs.previewDecks.length ? `
+                  <div class="flex items-center gap-1 flex-wrap">
+                    ${fs.previewDecks.map(d => `
+                      <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-[#F3ECE0] border border-[#DCCBAE] truncate max-w-[140px]">${esc(deckDisplayName(d.deck))}</span>
+                    `).join('')}
+                    ${rem > 0 ? `<span class="text-[10px] font-black text-muted">+${rem}</span>` : ''}
+                  </div>
+                ` : `
+                  <div class="text-[11px] font-semibold text-muted">${esc(tr('Pasta vazia · clique para adicionar decks', 'Empty folder · click to add decks'))}</div>
+                `}
+
+                <div class="flex items-center justify-between gap-2 pt-2 border-t-2 border-[#DCCBAE] text-xs font-extrabold">
+                  <span>${esc(tr('Abrir pasta', 'Open folder'))}</span>
+                  <span class="opacity-70">→</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `;
+}
+
+function renderOpenFolderBanner(openFolderSummary) {
+  if (!openFolderSummary) return '';
+  const fs = openFolderSummary;
+  return `
+    <div class="nb-card-sm p-3.5 bg-[#F6EDD6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 flex-wrap min-w-0">
+        <button type="button" data-deck-folder-filter="all" class="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5 shrink-0">
+          <span>←</span>
+          <span>${esc(tr('Voltar para Decks', 'Back to Decks'))}</span>
+        </button>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="inline-flex items-center gap-1 text-base font-black leading-tight">${decksIcon('folder', 15)} ${esc(fs.name)}</span>
+            <span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-yellow tabular-nums">${fs.deckCount} ${esc(tr(fs.deckCount === 1 ? 'deck' : 'decks', fs.deckCount === 1 ? 'deck' : 'decks'))}</span>
+          </div>
+          <div class="text-xs font-bold text-muted">
+            ${fs.games > 0
+              ? `${fs.games} ${esc(tr(fs.games === 1 ? 'partida' : 'partidas', fs.games === 1 ? 'match' : 'matches'))} · ${fmtRecord(fs.w, fs.l, fs.d)} · ${fmtPct(fs.wr)} WR`
+              : esc(tr('Decks organizados nesta pasta', 'Decks organized in this folder'))}
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+        <button type="button" data-edit-folder-decks="${esc(fs.name)}" class="nb-btn nb-btn-yellow px-2.5 py-1 text-xs inline-flex items-center gap-1">
+          ${decksIcon('plus', 12)}
+          <span>${esc(tr('Adicionar / remover decks', 'Add / remove decks'))}</span>
+        </button>
+        <button type="button" data-rename-deck-folder="${esc(fs.name)}" class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1">
+          ${decksIcon('edit', 12)}
+          <span>${esc(tr('Renomear', 'Rename'))}</span>
+        </button>
+        <button type="button" data-delete-deck-folder="${esc(fs.name)}" class="nb-btn px-2.5 py-1 text-xs text-[#D7653A] inline-flex items-center gap-1">
+          ${decksIcon('trash', 12)}
+          <span>${esc(tr('Excluir', 'Delete'))}</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 export function renderDecks(filtered) {
   const activeFmt = getActiveFormat();
   const {
@@ -494,6 +601,10 @@ export function renderDecks(filtered) {
     activeDeckObj,
     folderList,
     folderCounts,
+    folderSummaries,
+    isFolderRootView,
+    isOpenFolderView,
+    openFolderSummary,
     bracketCounts,
     hasAnyBracket
   } = prepareDeckLists(filtered);
@@ -536,8 +647,9 @@ export function renderDecks(filtered) {
     `;
   }
 
-  // Scatter SVG (only decks with 1+ games)
-  const playedDecks = visibleDecks.filter(d => d.games > 0);
+  // Scatter SVG (only decks with 1+ games; on folder root view include all profile decks so chart stays complete)
+  const scatterSource = isFolderRootView ? allProfileDecks : visibleDecks;
+  const playedDecks = scatterSource.filter(d => d.games > 0);
   const SW = 680, SH = 230, spL = 42, spR = 24, spT = 18, spB = 34;
   const sPlotW = SW - spL - spR, sPlotH = SH - spT - spB;
   const maxG = Math.max(5, ...playedDecks.map(d => d.games));
@@ -651,7 +763,7 @@ export function renderDecks(filtered) {
   const dirArrowSvg = isAsc
     ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>'
     : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>';
-  const activeFolderEmpty = state.deckFolderFilter && state.deckFolderFilter !== 'all' && state.deckFolderFilter !== '__none__';
+  const activeFolderEmpty = isOpenFolderView;
 
   return `
     <div class="nb-card-sm p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 overflow-hidden">
@@ -696,6 +808,10 @@ export function renderDecks(filtered) {
 
     ${renderNewDeckPanel()}
 
+    ${isOpenFolderView ? renderOpenFolderBanner(openFolderSummary) : ''}
+
+    ${isFolderRootView ? renderVisualFolderGrid(folderSummaries) : ''}
+
     ${showWeighted ? `
       <div class="nb-subtle px-4 py-2.5 text-xs font-medium flex items-start gap-2">
         <span class="px-1.5 py-0.2 rounded badge-pop-yellow shrink-0">WILSON 90%</span>
@@ -703,7 +819,12 @@ export function renderDecks(filtered) {
       </div>
     ` : ''}
 
-    ${!visibleDecks.length ? `
+    ${!visibleDecks.length ? (isFolderRootView ? `
+      <div class="nb-subtle px-4 py-3 text-xs font-bold text-muted flex items-center justify-between gap-2 flex-wrap">
+        <span>${esc(tr('Todos os seus decks estão organizados dentro das pastas acima! Clique em qualquer pasta para abri-los.', 'All your decks are organized inside the folders above! Click any folder to open them.'))}</span>
+        <button type="button" data-deck-folder-filter="__flat__" class="nb-pill px-2.5 py-1 text-[11px]">${esc(tr('Ver todos em lista única', 'View all flat'))}</button>
+      </div>
+    ` : `
       <div class="nb-card p-8 text-center space-y-3">
         <div class="text-base font-black">${activeFolderEmpty ? esc(tr(`Nenhum deck na pasta "${state.deckFolderFilter}" ainda`, `No decks in "${state.deckFolderFilter}" yet`)) : tr('Nenhum deck encontrado para este filtro', 'No decks match this filter')}</div>
         <p class="text-xs font-medium text-muted">${activeFolderEmpty ? esc(tr('Adicione decks existentes a esta pasta com 1 clique ou cadastre um novo deck.', 'Add existing decks to this folder in 1 click or register a new deck.')) : tr('Ajuste a pasta, o Bracket, o mínimo de jogos ou clique em "+ Novo Deck" para cadastrar um deck.', 'Adjust folder, Bracket, min games, or click "+ New Deck" to add a deck.')}</p>
@@ -713,25 +834,32 @@ export function renderDecks(filtered) {
               ${esc(tr(`+ Adicionar decks à pasta "${state.deckFolderFilter}"`, `+ Add decks to "${state.deckFolderFilter}"`))}
             </button>
           ` : ''}
-          <button type="button" data-reset-deck-filters="1" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">${tr('Mostrar todos os decks', 'Show all decks')}</button>
+          <button type="button" data-reset-deck-filters="1" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">${tr('Voltar para Decks', 'Back to Decks')}</button>
         </div>
       </div>
-    ` : `
+    `) : `
       <div class="space-y-5 min-w-0">
-        <div class="space-y-3">
-          ${splitHonorable ? `
+        <div class="space-y-3 ${isFolderRootView ? 'pt-3 border-t-2 border-dashed border-[#4E3626]/40' : ''}">
+          ${isFolderRootView ? `
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-black">${esc(tr(`Decks fora de pastas (${visibleDecks.length})`, `Unfiled Decks (${visibleDecks.length})`))}</h2>
+              </div>
+              <span class="text-xs font-semibold text-muted">${esc(tr('Use o ícone de pasta no deck para movê-lo para dentro de uma pasta', 'Use the folder icon on any deck to move it into a folder'))}</span>
+            </div>
+          ` : (splitHonorable ? `
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-2">
                 <span class="px-2 py-0.5 rounded text-xs badge-win">${tr('5+ JOGOS', '5+ GAMES')}</span>
                 <h2 class="text-sm font-black">${tr('Ranking Principal', 'Main Ranking')} (${mainDecks.length} decks)</h2>
               </div>
-              <span class="text-xs font-semibold text-muted">${tr('Clique em qualquer pasta para abrir a página do deck', 'Click any folder to open the deck page')}</span>
+              <span class="text-xs font-semibold text-muted">${tr('Clique em qualquer deck para abrir a página do deck', 'Click any deck to open its deck page')}</span>
             </div>
           ` : `
             <div class="text-xs font-bold text-muted px-0.5">
               ${esc(tr(`${visibleDecks.length} deck(s) · Clique em qualquer deck para abrir Resumo, Decklist visual e Análise`, `${visibleDecks.length} deck(s) · Click any deck to open Summary, Visual Decklist & Analysis`))}
             </div>
-          `}
+          `)}
           ${renderDeckGroup(mainDecks, false)}
         </div>
 
@@ -746,33 +874,33 @@ export function renderDecks(filtered) {
             ${renderDeckGroup(honorableDecks, true)}
           </div>
         ` : ''}
-
-        ${playedDecks.length ? `
-          <div class="nb-card p-4">
-            <div class="mb-2">
-              <h2 class="text-sm font-black">${tr('Mapa de Desempenho: Volume × Taxa de Vitória', 'Performance Map: Volume × Win Rate')}</h2>
-              <p class="text-xs font-medium text-muted">${tr('Passe o mouse na bolha para ver o nome completo · Clique para abrir a página do deck', 'Hover any bubble for the full deck name · Click to open its deck page')}</p>
-            </div>
-            <svg viewBox="0 0 ${SW} ${SH}" class="w-full h-auto overflow-visible">
-              ${[0, 0.25, 0.5, 0.75, 1].map(f => {
-                const y = spT + sPlotH * (1 - f);
-                return `
-                  <line x1="${spL}" y1="${y}" x2="${SW - spR}" y2="${y}" stroke="#4E3626" stroke-opacity="${f === 0.5 ? '0.6' : '0.12'}" stroke-width="${f === 0.5 ? '1.8' : '1'}" stroke-dasharray="${f === 0.5 ? '5,5' : '2,3'}" />
-                  <text x="${spL - 6}" y="${y + 4}" text-anchor="end" fill="#745A46" font-size="11" font-weight="700">${Math.round(f * 100)}%</text>
-                `;
-              }).join('')}
-              ${xTicks.map(v => {
-                const x = spL + (v / xMax) * sPlotW;
-                return `
-                  <line x1="${x}" y1="${spT}" x2="${x}" y2="${spT + sPlotH}" stroke="#4E3626" stroke-opacity="0.1" stroke-dasharray="2,3" />
-                  <text x="${x}" y="${SH - 12}" text-anchor="middle" fill="#745A46" font-size="11" font-weight="700">${v}</text>
-                `;
-              }).join('')}
-              ${bubbles}
-            </svg>
-          </div>
-        ` : ''}
       </div>
     `}
+
+    ${playedDecks.length ? `
+      <div class="nb-card p-4">
+        <div class="mb-2">
+          <h2 class="text-sm font-black">${tr('Mapa de Desempenho: Volume × Taxa de Vitória', 'Performance Map: Volume × Win Rate')}</h2>
+          <p class="text-xs font-medium text-muted">${tr('Passe o mouse na bolha para ver o nome completo · Clique para abrir a página do deck', 'Hover any bubble for the full deck name · Click to open its deck page')}</p>
+        </div>
+        <svg viewBox="0 0 ${SW} ${SH}" class="w-full h-auto overflow-visible">
+          ${[0, 0.25, 0.5, 0.75, 1].map(f => {
+            const y = spT + sPlotH * (1 - f);
+            return `
+              <line x1="${spL}" y1="${y}" x2="${SW - spR}" y2="${y}" stroke="#4E3626" stroke-opacity="${f === 0.5 ? '0.6' : '0.12'}" stroke-width="${f === 0.5 ? '1.8' : '1'}" stroke-dasharray="${f === 0.5 ? '5,5' : '2,3'}" />
+              <text x="${spL - 6}" y="${y + 4}" text-anchor="end" fill="#745A46" font-size="11" font-weight="700">${Math.round(f * 100)}%</text>
+            `;
+          }).join('')}
+          ${xTicks.map(v => {
+            const x = spL + (v / xMax) * sPlotW;
+            return `
+              <line x1="${x}" y1="${spT}" x2="${x}" y2="${spT + sPlotH}" stroke="#4E3626" stroke-opacity="0.1" stroke-dasharray="2,3" />
+              <text x="${x}" y="${SH - 12}" text-anchor="middle" fill="#745A46" font-size="11" font-weight="700">${v}</text>
+            `;
+          }).join('')}
+          ${bubbles}
+        </svg>
+      </div>
+    ` : ''}
   `;
 }

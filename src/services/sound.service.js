@@ -26,6 +26,7 @@ const INTERACTIVE_SOUND_SELECTOR = [
   '.nb-folder-clickable',
   '.interactive-row',
   '[data-select-deck]',
+  '[data-open-deck-folder]',
   '[data-jump-deck]',
   '[data-select-player]',
   '[data-filter-ecmd]',

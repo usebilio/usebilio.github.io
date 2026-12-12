@@ -69,7 +69,7 @@ import {
   getCommanderTemplateBlueprint,
   computeAutoBasicsDistribution
 } from '../../../lib/deck-analysis/deck-grouping.js';
-import { THEME_PACKAGE_CATALOG } from '../../../lib/deck-analysis/theme-packages.data.js';
+import { THEME_PACKAGE_CATALOG, resolveThemePackageAssignments } from '../../../lib/deck-analysis/theme-packages.data.js';
 import {
   canCardBeCommander,
   canPairAsCommanders,
@@ -370,17 +370,18 @@ async function runAutofillPackage({ deckKey, pkgId = '', title = '', query = '',
       deckKey: dk,
       formatKey
     });
-    const slot = bp.slots.find(s => s.key === pkgId);
+    const slotKey = pkgId === 'lands' ? 'land' : pkgId;
+    const slot = bp.slots.find(s => s.key === slotKey);
     currentCount = slot ? slot.count : 0;
   } else {
     const pkgMap = getDeckCardPackageMap(dk);
     const lowId = String(pkgId || '').toLowerCase();
-    for (const c of existingCards) {
-      if (c.isWishlist || c.isSideboard) continue;
-      if (String(pkgMap[String(c.name || '').toLowerCase()] || '').toLowerCase() === lowId) {
-        currentCount += Number(c.qty) || 1;
-      }
-    }
+    const themePkgs = getDeckThemePackages(dk);
+    const pkgObj = themePkgs.find(p => String(p.id || '').toLowerCase() === lowId) || { id: pkgId, name: title, query: q };
+    const cmdNames = new Set(cmds.map(c => String(c.name || '').toLowerCase()));
+    const { cardsByPkgId } = resolveThemePackageAssignments(existingCards, [pkgObj], pkgMap, { commanderNames: cmdNames });
+    const entries = cardsByPkgId.get(lowId) || [];
+    currentCount = entries.reduce((sum, entry) => sum + (Number(entry.card.qty) || 1), 0);
   }
 
   const missing = Math.max(0, safeTarget - currentCount);
@@ -804,9 +805,20 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       const cat = THEME_PACKAGE_CATALOG.find(item => item.id.toLowerCase() === pkgId.toLowerCase());
       if (cat) {
         const lbl = isEn() ? cat.labelEn : cat.labelPt;
-        addDeckThemePackage(dk, { id: cat.id, name: lbl, target: 8, query: cat.query, isCustom: false });
+        const pkgObj = { id: cat.id, name: lbl, target: 8, query: cat.query, isCustom: false };
+        addDeckThemePackage(dk, pkgObj);
+        const cache = getDeckCardsCacheEntry(dk);
+        const loadedCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+        const pkgMap = getDeckCardPackageMap(dk);
+        const hasExplicit = loadedCards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+        const cmds = loadedCards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, state.format || 'commander', hasExplicit));
+        const cmdNames = new Set(cmds.map(c => String(c.name || '').toLowerCase()));
+        const { cardsByPkgId } = resolveThemePackageAssignments(loadedCards, [pkgObj], pkgMap, { commanderNames: cmdNames });
+        const matchedCnt = (cardsByPkgId.get(cat.id.toLowerCase()) || []).reduce((s, x) => s + (Number(x.card.qty) || 1), 0);
         render();
-        showToast(tr(`Pacote "${lbl}" adicionado (meta 8 cartas)!`, `Package "${lbl}" added (8-card target)!`));
+        showToast(matchedCnt > 0
+          ? tr(`Pacote "${lbl}" adicionado — ${matchedCnt} carta(s) da sua decklist já foram identificadas!`, `Package "${lbl}" added — ${matchedCnt} card(s) from your decklist auto-matched!`)
+          : tr(`Pacote "${lbl}" adicionado (meta 8 cartas)!`, `Package "${lbl}" added (8-card target)!`));
       }
     }
     return true;
@@ -841,9 +853,22 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckNewPkgName = '';
     state.deckNewPkgTarget = '8';
     state.deckNewPkgQuery = '';
+    let matchedCnt = 0;
+    if (created) {
+      const cache = getDeckCardsCacheEntry(dk);
+      const loadedCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+      const pkgMap = getDeckCardPackageMap(dk);
+      const hasExplicit = loadedCards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
+      const cmds = loadedCards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, state.format || 'commander', hasExplicit));
+      const cmdNames = new Set(cmds.map(c => String(c.name || '').toLowerCase()));
+      const { cardsByPkgId } = resolveThemePackageAssignments(loadedCards, [created], pkgMap, { commanderNames: cmdNames });
+      matchedCnt = (cardsByPkgId.get(created.id.toLowerCase()) || []).reduce((s, x) => s + (Number(x.card.qty) || 1), 0);
+    }
     render();
     if (created) {
-      showToast(tr(`Pacote "${created.name}" criado (meta ${created.target})!`, `Package "${created.name}" created (target ${created.target})!`));
+      showToast(matchedCnt > 0
+        ? tr(`Pacote "${created.name}" criado — ${matchedCnt} carta(s) da sua decklist já foram encaixadas!`, `Package "${created.name}" created — ${matchedCnt} existing deck card(s) auto-matched!`)
+        : tr(`Pacote "${created.name}" criado (meta ${created.target})!`, `Package "${created.name}" created (target ${created.target})!`));
     }
     return true;
   }
@@ -996,12 +1021,23 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     return true;
   }
 
+  const openFolderCard = e.target.closest('[data-open-deck-folder]');
+  if (openFolderCard && !e.target.closest('[data-edit-folder-decks], [data-rename-deck-folder], [data-delete-deck-folder]')) {
+    const targetFolder = openFolderCard.dataset.openDeckFolder || 'all';
+    state.deckFolderFilter = targetFolder;
+    state.deckFolderEditTarget = '';
+    state.deckFolderCardMenu = '';
+    render();
+    return true;
+  }
+
   const folderFilterBtn = e.target.closest('[data-deck-folder-filter]');
   if (folderFilterBtn) {
     state.deckFolderFilter = folderFilterBtn.dataset.deckFolderFilter || 'all';
-    if (state.deckFolderFilter === 'all' || state.deckFolderFilter === '__none__') {
+    if (state.deckFolderFilter === 'all' || state.deckFolderFilter === '__none__' || state.deckFolderFilter === '__flat__') {
       state.deckFolderEditTarget = '';
     }
+    state.deckFolderCardMenu = '';
     render();
     return true;
   }

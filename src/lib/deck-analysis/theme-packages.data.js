@@ -1,6 +1,7 @@
 // ============================================================================
 // Commander Theme Packages (8×8 Blueprint) & Landbase Shortcuts
-// Curated Scryfall queries + Commander synergy suggestion engine (zero backend).
+// Curated Scryfall queries + local Scryfall/oracle auto-matching engine for
+// existing decklists (works for both built-in 26 packages & custom packages).
 // ============================================================================
 
 export const THEME_PACKAGE_CATALOG = [
@@ -47,23 +48,335 @@ export const UTILITY_PACKAGE_QUERIES = {
   lands: 't:land -t:basic'
 };
 
+function cardFields(card) {
+  const tl = `${card.typeLine || ''} ${card.backTypeLine || ''}`.toLowerCase();
+  const ot = `${card.oracleText || ''} ${card.backOracleText || ''}`.toLowerCase();
+  const kw = Array.isArray(card.keywords) ? card.keywords.join(' ').toLowerCase() : '';
+  const name = String(card.name || '').toLowerCase();
+  const cmc = Number(card.cmc) || 0;
+  const isLand = /\bland\b/.test(tl) && !/\/\//.test(tl);
+  const isBasic = /\bbasic\b/.test(tl) && /\bland\b/.test(tl);
+  const isManaRock = /\bartifact\b/.test(tl) && !/\bcreature\b/.test(tl)
+    && /\{t\}[^.\n]*add\b/.test(ot)
+    && !/\b(food|clue|treasure|affinity|improvise|artifact you control|artifacts you control|whenever an artifact)\b/.test(ot);
+  return { tl, ot, kw, name, cmc, isLand, isBasic, isManaRock, roles: (card.meta && card.meta.roles) || [] };
+}
+
+// Local semantic matchers mirroring Scryfall otag & theme synergy rules on already-fetched card data
+const BUILTIN_THEME_MATCHERS = {
+  legends: f => !f.isLand && (/\blegendary\b/.test(f.tl) || /\b(legendary|historic)\b/.test(f.ot)),
+  anthems: f => !f.isLand && /(creatures you control get \+|other [a-z\s]+ you control get \+|attacking creatures you control get \+|each creature you control gets \+|put a \+1\/\+1 counter on each creature)/.test(f.ot),
+  tokens: f => !f.isBasic && /(\bcreate (?:a|an|two|three|four|five|x|that many|\d+)[^\n.]*token\b|\btokens? you control\b|\bpopulate\b|\bmyriad\b|\boffspring\b|\bmobilize\b|\bincubate\b|\bamass\b|\bembalm\b|\beternalize\b|\bsquad\b|\bencore\b|\bliving weapon\b|\bfor mirrodin\b|\bjob select\b|\bfood token\b|\bclue token\b|\btreasure token\b)/.test(`${f.ot} ${f.kw}`),
+  spellslinger: f => !f.isLand && (/\b(instant or sorcery|magecraft|prowess|storm|copy target instant|copy target sorcery|whenever you cast an instant|whenever you cast a sorcery|whenever you cast a noncreature)\b/.test(`${f.ot} ${f.kw}`)),
+  cantrips: f => !f.isLand && /\b(instant|sorcery)\b/.test(f.tl) && f.cmc <= 2 && /\b(draw a card|scry|target creature gets \+|gains? (?:hexproof|indestructible|protection|double strike|first strike|haste|trample|flying))\b/.test(f.ot),
+  aristocrats: f => !f.isLand && /(whenever (?:a|another|one or more) [a-z\s]*creatures? (?:you control )?dies|whenever you sacrifice|whenever [^\n.]* dies,[^\n.]*(?:loses?|gains?|draw|create|damage)|each opponent loses \d+ life and you gain)/.test(f.ot),
+  sacrifice: f => !f.isLand && /(\bsacrifice (?:a|an|another|one or more|\d+) (?:creature|artifact|permanent|token|food|clue|enchantment)\b|\bdevour\b|\bexploit\b|\bcasualty\b|\bbargain\b|\bemerg\w*\b)/.test(`${f.ot} ${f.kw}`),
+  voltron: f => !f.isLand && (/\b(equipment|aura)\b/.test(f.tl) || /\b(equipped creature|enchanted creature|attach [^\n.]* to target creature|double strike)\b/.test(`${f.ot} ${f.kw}`)),
+  counters: f => !f.isLand && /(\+1\/\+1 counter|\bproliferate\b|\bmodified\b|\badapt\b|\bevolve\b|\bbolster\b|\bmentor\b|\btraining\b|\bmodular\b|\briot\b|\bbackup\b|\bundying\b|\bpersist\b|\bexplore\b)/.test(`${f.ot} ${f.kw}`),
+  lifegain: f => !f.isBasic && /(\bgains? (?:\d+|x|that much|life equal)[^\n.]*life\b|\byou gain \d+ life\b|\byou gain life\b|\bgained life\b|\blifelink\b|\bfood\b|\bextort\b|\bwhenever you gain life\b)/.test(`${f.ot} ${f.kw}`),
+  food: f => !f.isBasic && /(\bfood\b|\bclue\b|\binvestigate\b|\bforage\b)/.test(`${f.tl} ${f.ot} ${f.kw}`),
+  artifacts: f => !f.isLand && !f.isManaRock && (/\bartifact\b/.test(f.tl) || /\b(affinity for artifacts|metalcraft|improvise|artifact you control|artifacts you control|whenever an artifact|treasure|clue|food|equipment|vehicle)\b/.test(`${f.ot} ${f.kw}`)),
+  enchantments: f => !f.isLand && (/\benchantment\b/.test(f.tl) || /\b(constellation|enchantment you control|enchantments you control|whenever you cast an enchantment|aura)\b/.test(`${f.ot} ${f.kw}`)),
+  graveyard: f => !f.isBasic && /(\bfrom (?:your|a) graveyard\b|\bmill\b|\breanimate\b|\bflashback\b|\bunearth\b|\bdelve\b|\bescape\b|\bdredge\b|\bembalm\b|\bencore\b|\bthreshold\b|\bdelirium\b|\bdescend\b|\bundergrowth\b|\bdisturb\b|\bput [^\n.]* into your graveyard\b|\breturn target [^\n.]* from your graveyard\b)/.test(`${f.ot} ${f.kw}`),
+  blink: f => !f.isLand && /(\bexile (?:target|up to|another) [^\n.]* return (?:it|that card|those cards) to the battlefield\b|\bflicker\b|\bwhen [^\n.]* enters(?: the battlefield)?,|\bwhenever another creature [^\n.]* enters\b)/.test(f.ot),
+  landfall: f => !f.isBasic && /(\blandfall\b|whenever a land (?:you control )?enters|you may play an additional land|put a land card from your hand onto the battlefield|search your library for (?:a|up to two) [^\n.]*land)/.test(`${f.ot} ${f.kw}`),
+  cheat: f => !f.isLand && /(without paying (?:its|their) mana cost|\bcascade\b|\bdiscover\b|\bhideaway\b|\bsuspend\b|\bplot\b|\bput a [^\n.]* card from your (?:hand|library) onto the battlefield\b)/.test(`${f.ot} ${f.kw}`),
+  burn: f => !f.isLand && /(deals (?:\d+|x) damage to (?:each opponent|any target|target player|each player)|noncombat damage|if a [^\n.]* source you control would deal [^\n.]*damage)/.test(f.ot),
+  goblins: f => !f.isLand && (/\bgoblin\b/.test(f.tl) || /\bgoblins?\b/.test(f.ot)),
+  vampires: f => !f.isLand && (/\bvampire\b/.test(f.tl) || /\bvampires?\b/.test(f.ot)),
+  elves: f => !f.isLand && (/\belf\b/.test(f.tl) || /\b(elf|elves)\b/.test(f.ot)),
+  zombies: f => !f.isLand && (/\bzombie\b/.test(f.tl) || /\bzombies?\b/.test(f.ot)),
+  dragons: f => !f.isLand && (/\bdragon\b/.test(f.tl) || /\bdragons?\b/.test(f.ot)),
+  humans: f => !f.isLand && (/\bhuman\b/.test(f.tl) || /\bhumans?\b/.test(f.ot)),
+  wizards: f => !f.isLand && (/\bwizard\b/.test(f.tl) || /\bwizards?\b/.test(f.ot)),
+  elementals: f => !f.isLand && (/\belemental\b/.test(f.tl) || /\belementals?\b/.test(f.ot))
+};
+
+// Map common Scryfall otag: tags to local matchers for custom queries
+const OTAG_LOCAL_MATCHERS = {
+  'ramp': f => f.roles.includes('ramp') || /search your library for [^\n.]*land|add \{|treasure token/.test(f.ot),
+  'draw': f => f.roles.includes('draw') || /\bdraw (?:a|two|three|x|\d+) cards?\b/.test(f.ot),
+  'removal': f => f.roles.includes('interaction') || /\b(destroy target|exile target|counter target)\b/.test(f.ot),
+  'counterspell': f => /\bcounter target\b/.test(f.ot),
+  'board-wipe': f => /\b(destroy all|exile all|all creatures get -)\b/.test(f.ot),
+  'protection': f => /\b(hexproof|indestructible|ward|protection from|phase out|shroud|prevent all damage)\b/.test(`${f.ot} ${f.kw}`),
+  'anthem': BUILTIN_THEME_MATCHERS.anthems,
+  'token-generator': BUILTIN_THEME_MATCHERS.tokens,
+  'spellslinger': BUILTIN_THEME_MATCHERS.spellslinger,
+  'aristocrats': BUILTIN_THEME_MATCHERS.aristocrats,
+  'death-trigger': BUILTIN_THEME_MATCHERS.aristocrats,
+  'sacrifice-outlet': BUILTIN_THEME_MATCHERS.sacrifice,
+  'counters-matter': BUILTIN_THEME_MATCHERS.counters,
+  'lifegain-payoff': BUILTIN_THEME_MATCHERS.lifegain,
+  'lifegain': BUILTIN_THEME_MATCHERS.lifegain,
+  'artifact-synergy': BUILTIN_THEME_MATCHERS.artifacts,
+  'enchantress': BUILTIN_THEME_MATCHERS.enchantments,
+  'reanimate': BUILTIN_THEME_MATCHERS.graveyard,
+  'self-mill': BUILTIN_THEME_MATCHERS.graveyard,
+  'flicker': BUILTIN_THEME_MATCHERS.blink,
+  'cheat-into-play': BUILTIN_THEME_MATCHERS.cheat,
+  'burn': BUILTIN_THEME_MATCHERS.burn,
+  'mana-rock': f => f.isManaRock,
+  'treasure': f => /\btreasure\b/.test(f.ot),
+  'tutor': f => f.roles.includes('tutor') || /\bsearch your library for a\b/.test(f.ot)
+};
+
+// PT-BR -> EN keyword aliases so custom Portuguese package names auto-match English Scryfall oracle text
+const PT_NAME_SYNONYMS = {
+  tesouro: ['treasure'],
+  tesouros: ['treasure'],
+  protecao: ['hexproof', 'indestructible', 'ward', 'protection from', 'phase out'],
+  vida: ['gain life', 'lifelink', 'gained life'],
+  ficha: ['token'],
+  fichas: ['token'],
+  comida: ['food'],
+  comidas: ['food'],
+  pista: ['clue', 'investigate'],
+  pistas: ['clue', 'investigate'],
+  cemiterio: ['graveyard', 'mill', 'reanimate'],
+  artefato: ['artifact'],
+  artefatos: ['artifact'],
+  encantamento: ['enchantment'],
+  encantamentos: ['enchantment'],
+  equipamento: ['equipment'],
+  equipamentos: ['equipment'],
+  marcador: ['+1/+1 counter', 'proliferate'],
+  marcadores: ['+1/+1 counter', 'proliferate'],
+  sacrificio: ['sacrifice'],
+  dano: ['deals damage', 'damage'],
+  dragao: ['dragon'],
+  dragoes: ['dragon'],
+  anjo: ['angel'],
+  anjos: ['angel'],
+  elfo: ['elf'],
+  elfos: ['elf'],
+  zumbi: ['zombie'],
+  zumbis: ['zombie'],
+  vampiro: ['vampire'],
+  vampiros: ['vampire'],
+  humano: ['human'],
+  humanos: ['human'],
+  mago: ['wizard'],
+  magos: ['wizard'],
+  elemental: ['elemental'],
+  elementais: ['elemental'],
+  terreno: ['land'],
+  terrenos: ['land'],
+  compra: ['draw a card', 'draw cards'],
+  remocao: ['destroy target', 'exile target'],
+  anula: ['counter target'],
+  combo: ['untap', 'extra turn', 'win the game', 'copy target']
+};
+
+function stripAccents(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function tokenizeQueryClause(clause) {
+  const tokens = [];
+  const re = /-?(?:[a-z]+:(?:"[^"]*"|[^\s()]+)|[a-z]+(?:<=|>=|<|>|=)[^\s()]+|"[^"]+"|[^\s()]+)/gi;
+  let m;
+  while ((m = re.exec(clause)) !== null) {
+    tokens.push(m[0]);
+  }
+  return tokens;
+}
+
+function evalThemeScryfallToken(tok, f) {
+  let neg = false;
+  let raw = tok.trim();
+  if (raw.startsWith('-')) {
+    neg = true;
+    raw = raw.slice(1);
+  }
+  const unq = s => s.replace(/^"(.*)"$/, '$1').toLowerCase();
+  let matched = false;
+
+  const kv = raw.match(/^([a-z]+)(:|<=|>=|<|>|=)(.+)$/i);
+  if (kv) {
+    const key = kv[1].toLowerCase();
+    const op = kv[2];
+    const val = unq(kv[3]);
+    if (key === 't' || key === 'type') {
+      matched = f.tl.includes(val);
+    } else if (key === 'o' || key === 'oracle' || key === 'fo') {
+      matched = f.ot.includes(val);
+    } else if (key === 'kw' || key === 'keyword') {
+      matched = f.kw.includes(val) || f.ot.includes(val);
+    } else if (key === 'otag' || key === 'oracletag' || key === 'function') {
+      const fn = OTAG_LOCAL_MATCHERS[val];
+      if (fn) matched = fn(f);
+      else if (val.startsWith('typal-')) {
+        const tribe = val.slice(6);
+        matched = f.tl.includes(tribe) || f.ot.includes(tribe);
+      } else {
+        const clean = val.replace(/-/g, ' ');
+        matched = f.ot.includes(clean) || f.tl.includes(clean) || f.kw.includes(clean);
+      }
+    } else if (key === 'mv' || key === 'cmc') {
+      const n = Number(val);
+      if (Number.isFinite(n)) {
+        if (op === '<=') matched = f.cmc <= n;
+        else if (op === '>=') matched = f.cmc >= n;
+        else if (op === '<') matched = f.cmc < n;
+        else if (op === '>') matched = f.cmc > n;
+        else matched = f.cmc === n;
+      }
+    } else if (key === 'is') {
+      if (val === 'legendary') matched = f.tl.includes('legendary');
+      else if (val === 'permanent') matched = !/\b(instant|sorcery)\b/.test(f.tl);
+      else if (val === 'spell') matched = !f.isLand;
+      else if (val === 'historic') matched = /\b(legendary|artifact|saga)\b/.test(f.tl);
+      else if (val === 'mdfc') matched = Boolean(f.tl.includes('//'));
+      else matched = f.tl.includes(val) || f.ot.includes(val);
+    } else if (key === 'r' || key === 'rarity') {
+      matched = true; // neutral for theme synergy
+    } else {
+      matched = f.ot.includes(val) || f.tl.includes(val) || f.name.includes(val);
+    }
+  } else {
+    const clean = unq(raw);
+    if (!clean || clean === 'and') return true;
+    matched = f.name.includes(clean) || f.tl.includes(clean) || f.ot.includes(clean) || f.kw.includes(clean);
+  }
+  return neg ? !matched : matched;
+}
+
+function evalCustomScryfallQuery(query, f) {
+  const clean = String(query || '').replace(/[()]/g, ' ').trim();
+  if (!clean) return false;
+  const allowsLand = /\bt:land\b|\blandfall\b/i.test(clean);
+  if (f.isBasic && !allowsLand) return false;
+  if (f.isLand && !allowsLand) return false;
+
+  // Split by top-level OR
+  const orClauses = clean.split(/\s+or\s+/i).map(s => s.trim()).filter(Boolean);
+  for (const clause of orClauses) {
+    const tokens = tokenizeQueryClause(clause);
+    if (!tokens.length) continue;
+    let allOk = true;
+    for (const tok of tokens) {
+      if (!evalThemeScryfallToken(tok, f)) {
+        allOk = false;
+        break;
+      }
+    }
+    if (allOk) return true;
+  }
+  return false;
+}
+
 /**
- * Returns theme suggestions ranked by relevance to the deck's commander(s).
+ * Checks whether an already-loaded Scryfall card matches a Theme Package (built-in or custom).
  */
-export function getCommanderThemeSuggestions(commanders = [], limit = 12) {
+export function matchCardToThemePackage(card, pkg) {
+  if (!card || !pkg) return false;
+  const f = cardFields(card);
+  const idLow = String(pkg.id || '').toLowerCase();
+
+  // 1. Built-in curated theme matcher (fast & high precision)
+  if (BUILTIN_THEME_MATCHERS[idLow]) {
+    return Boolean(BUILTIN_THEME_MATCHERS[idLow](f));
+  }
+
+  // 2. Custom Scryfall query matcher (e.g. o:"treasure token", otag:protection, t:angel)
+  const q = String(pkg.query || '').trim();
+  if (q && evalCustomScryfallQuery(q, f)) {
+    return true;
+  }
+
+  // 3. Fallback: match meaningful words (PT/EN) from the package name if no query was supplied
+  if (!q && !f.isLand) {
+    const words = stripAccents(pkg.name || '')
+      .split(/[^a-z0-9+]+/)
+      .filter(w => w.length >= 3 && !['com', 'para', 'dos', 'das', 'the', 'and', 'deck', 'pacote'].includes(w));
+    const hay = `${f.name} ${f.tl} ${f.ot} ${f.kw}`;
+    for (const w of words) {
+      const syns = PT_NAME_SYNONYMS[w] || [w];
+      if (syns.some(s => hay.includes(s))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Resolves cards for every active Theme Package on a deck:
+ * - Always honors explicit manual card assignments (`pkgMap[name] === pkg.id`)
+ * - Automatically detects & counts existing mainboard deck cards matching each
+ *   package's Scryfall/oracle rules (excluding commanders, companions, wishlist & sideboard)
+ * - Computes `uniqueThemeCardCount` cleanly without double-counting multi-synergy cards.
+ */
+export function resolveThemePackageAssignments(cards, themePkgs, pkgMap = {}, { commanderNames = null, companionNames = null } = {}) {
+  const safeCards = Array.isArray(cards) ? cards : [];
+  const safePkgs = Array.isArray(themePkgs) ? themePkgs : [];
+  const cardsByPkgId = new Map();
+  safePkgs.forEach(p => cardsByPkgId.set(String(p.id || '').toLowerCase(), []));
+
+  const cmdSet = commanderNames instanceof Set ? commanderNames : new Set();
+  const compSet = companionNames instanceof Set ? companionNames : new Set();
+  const uniqueCardQtyByName = new Map();
+
+  for (const c of safeCards) {
+    if (!c || c.isWishlist || c.isSideboard) continue;
+    const low = String(c.name || '').toLowerCase();
+    const manualId = String(pkgMap[low] || '').toLowerCase();
+    const isCmdOrComp = Boolean(c.isCommander || c.isCompanion || cmdSet.has(low) || compSet.has(low));
+    const qty = Number(c.qty) || 1;
+
+    // Explicit manual assignment to an active package
+    if (manualId && manualId !== '__none__' && cardsByPkgId.has(manualId)) {
+      cardsByPkgId.get(manualId).push({ card: c, auto: false });
+      uniqueCardQtyByName.set(low, qty);
+      continue;
+    }
+
+    // Explicit user exclusion or commander/companion slot -> skip auto-matching
+    if (manualId === '__none__' || isCmdOrComp) continue;
+
+    // Auto-detect existing cards matching each active Theme Package via Scryfall oracle/type/keywords
+    for (const pkg of safePkgs) {
+      const pid = String(pkg.id || '').toLowerCase();
+      if (matchCardToThemePackage(c, pkg)) {
+        cardsByPkgId.get(pid).push({ card: c, auto: true });
+        uniqueCardQtyByName.set(low, qty);
+      }
+    }
+  }
+
+  let uniqueThemeCardCount = 0;
+  for (const q of uniqueCardQtyByName.values()) uniqueThemeCardCount += q;
+
+  return { cardsByPkgId, uniqueThemeCardCount };
+}
+
+/**
+ * Returns theme suggestions ranked by relevance to the deck's commander(s)
+ * AND existing deck cards (when already loaded).
+ */
+export function getCommanderThemeSuggestions(commanders = [], limit = 12, deckCards = []) {
   const hay = (Array.isArray(commanders) ? commanders : [])
     .map(c => `${c.name || ''} ${c.typeLine || ''} ${c.oracleText || ''}`)
     .join(' ')
     .toLowerCase();
 
+  const mainCards = (Array.isArray(deckCards) ? deckCards : [])
+    .filter(c => c && !c.isWishlist && !c.isSideboard && !c.isCommander && !c.isCompanion);
+
   const scored = THEME_PACKAGE_CATALOG.map((item, idx) => {
     let score = 0;
     for (const h of item.hints) {
-      if (hay && hay.includes(h.toLowerCase())) score += h.length >= 6 ? 3 : 2;
+      if (hay && hay.includes(h.toLowerCase())) score += h.length >= 6 ? 4 : 2;
     }
-    return { item, score, idx };
+    let deckMatches = 0;
+    if (mainCards.length) {
+      for (const c of mainCards) {
+        if (matchCardToThemePackage(c, item)) deckMatches += (Number(c.qty) || 1);
+      }
+      if (deckMatches >= 4) score += Math.min(8, Math.floor(deckMatches / 2));
+    }
+    return { item, score, deckMatches, idx };
   });
 
-  scored.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
-  return scored.slice(0, limit).map(x => ({ ...x.item, matched: x.score > 0 }));
+  scored.sort((a, b) => (b.score - a.score) || (b.deckMatches - a.deckMatches) || (a.idx - b.idx));
+  return scored.slice(0, limit).map(x => ({ ...x.item, matched: x.score > 0, deckMatches: x.deckMatches }));
 }

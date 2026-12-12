@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.20.0` (`usebilio/usebilio.github.io` · `98` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.21.0` (`usebilio/usebilio.github.io` · `98` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -14,8 +14,16 @@
 
 ## Registro de Sessões
 
-### 2026-12-10 — Fechamento do Dia (`v3.13.0` → `v3.19.0`)
-- **Publicação atômica no GitHub Pages:** `v3.19.0` publicada ao vivo em `usebilio/usebilio.github.io` (Commit **`35e3801b6b`** · `116` arquivos limpos, `97` módulos JS, `0` erros em `scripts/validate-arch.py`).
+### 2026-12-12 — Fechamento do Dia (`v3.21.0`)
+- **Publicação atômica no GitHub Pages:** `v3.21.0` publicada ao vivo em `usebilio/usebilio.github.io` (`117` arquivos limpos, `98` módulos JS, `0` erros em `scripts/validate-arch.py`).
+- **Entregas do dia:**
+  - **Pastas reais navegáveis na aba `Decks`:** ao mover um deck para dentro de uma pasta, ele sai da raiz de `Decks` e passa a viver dentro do Card de Pasta (com contagem de decks, Winrate agregado, histórico `V–D` e prévia dos decks). Clicar na pasta abre a tela interna com `← Voltar para Decks` (integrado ao `history-nav.js` e swipe-back no celular), enquanto busca/filtros de Bracket/Favoritos continuam encontrando decks dentro de pastas e a pílula `Ver todos` oferece visão plana opcional.
+  - **Auto-detecção de cartas existentes nos Pacotes de Tema (`8×8`):** `resolveThemePackageAssignments` em `theme-packages.data.js` escaneia instantaneamente o texto oracle, tipos, keywords e sintaxe Scryfall (`o:`, `t:`, `otag:`, `mv<=`, `or`, `-` + sinônimos PT→EN) das cartas já carregadas do deck tanto para os 26 pacotes do catálogo quanto para `+ Novo Pacote` customizados — atualizando live os contadores da Bancada, do Navegador de Cartas e do `Preencher` automático sem duplicar o total `X/24`.
+  - **Correção da Base de Mana na Bancada:** corrigida a busca de chave singular/plural (`'land'` vs `'lands'`) em `deck-detail-builder.view.js`, restaurando a contagem exata de terrenos (`ex.: 35/36`) em `3. Base de Mana (Terrenos)`.
+- **Pendências / próximos passos sugeridos:** escolher quais itens da revisão geral priorizar (Mão Inicial & London Mulligan interativo, preço estimado USD/R\$ do deck, changelog de cartas ligado ao `⚑`, Service Worker PWA offline, ou exclusão individual de cartas auto-detectadas nos pacotes `8×8`) e revogar o token temporário do GitHub quando encerrar os deploys assistidos.
+
+### 2026-12-10 / 2026-12-11 — Fechamento do Dia (`v3.13.0` → `v3.20.0`)
+- **Publicação atômica no GitHub Pages:** `v3.20.0` publicada ao vivo em `usebilio/usebilio.github.io` (Commit **`e10b9ce110`** · `117` arquivos limpos, `98` módulos JS, `0` erros em `scripts/validate-arch.py`).
 - **Âncora estável criada e verificada (`Rar.exe t` → Tudo OK):** `bilio-v3.17.0-ancora-estavel.rar` (510 KB · Commit `174d7f3ffa`).
 - **Regra permanente estabelecida:** **Fluxo Test-First** — toda novidade é desenvolvida primeiro em staging isolado e compilada no arquivo fixo `bilio-testes.html` (com cópia no chat) para teste prévio antes de promover para `commander-match-tracker/` e subir no GitHub Pages.
 - **Entregas do dia:**
@@ -25,7 +33,8 @@
   - `v3.17.0`: **Bancada de Construção 2.0** — 26 Pacotes de Tema `8×8` + `+ Novo Pacote`, **Navegador Visual Paginado** (`← Anterior` / `Próxima →`, `Ampliar 3×`, preços USD, patch cirúrgico in-place sem piscada e sem pulo de rolagem), **Preencher automático (`Auto-Fill`) + Barra Flutuante `Desfazer`**, atalhos de base de mana e clique tátil exclusivo em botões-chave (`bilio-key-press`).
   - `v3.18.0`: **Nova Estética Oficial Blueprint v2 (Sun-Washed Laguna & Midnight Periwinkle)** — malha milimetrada dupla, moldura perimetral dupla, cantos vivos `0px`, faixas técnicas, `Space Grotesk` + `JetBrains Mono`, responsividade para celulares estreitos e **QR Code Pixel-Perfect ISO** (`#000000` sobre `#FFFFFF`, `quietModules = 4`, `296 × 296 px` + alerta 1-clique **`Gerar QR Curto (Público)`**).
   - `v3.19.0`: **Contenção Mobile de Menus Flutuantes & Tags nas Caixas** — dropdowns (`Temas`, `Formato`, `Idioma`) em `position: fixed` sempre legíveis e dentro da tela (corrigido esmagamento de 52px e corte pela direita), `clampFloatingPopovers()` em filtros/pastas/menu da carta, `#kpi-strip` responsivo em 1 coluna abaixo de `480px` e `flex-wrap` + contenção de tags validados em `320px`, `375px` e `500px`.
-- **Pendências / lembretes:** testar `v3.19.0` no celular em `https://usebilio.github.io` na próxima sessão e revogar o token temporário do GitHub quando encerrar os deploys assistidos.
+  - `v3.20.0`: **Tema Claro Padrão (Laguna), Logo Botão Home (Animação do Jingle + Som Bell `1760 Hz`), Logo Girando em Loop nos Carregamentos & KPIs Exclusivos na `Visão Geral`** (`src/components/ui/bilio-loader.view.js`, watchdog automático `> 1,1s` e correção de especificidade `#kpi-strip:not(.hidden)`).
+- **Pendências / lembretes:** testar `v3.20.0` em `https://usebilio.github.io` no celular e revogar o token temporário do GitHub quando encerrar os deploys assistidos.
 
 ### 2026-12-08 / 2026-12-09 — Fechamento do Dia (`v3.5.2` → `v3.12.2`)
 - **Publicação atômica no GitHub Pages:** `v3.12.2` publicada ao vivo em `usebilio/usebilio.github.io` (`109` arquivos limpos, `90` módulos JS, `0` erros em `scripts/validate-arch.py`).
@@ -48,6 +57,11 @@
 ---
 
 ## Histórico de Versões
+
+### `v3.21.0` — Pastas Reais Navegáveis na Garagem, Auto-Detecção nos Pacotes 8×8 & Correção da Base de Mana
+- **Pastas Reais na Aba `Decks` (`decks.service.js`, `decks.view.js`, `decks.handlers.js`, `history-nav.js`, `header.view.js`):** decks inseridos em pastas saem da lista raiz e aparecem dentro dos Cards de Pasta (com métricas agregadas e prévia); abrir pasta mostra cabeçalho com `← Voltar para Decks` (suportado pelo botão Voltar e swipe-back no celular); busca e filtros continuam encontrando decks em todas as pastas.
+- **Auto-Detecção nos Pacotes de Tema `8×8` (`theme-packages.data.js`, `deck-detail-builder.view.js`, `deck-card-browser-modal.view.js`, `decks.handlers.js`):** classificação instantânea das cartas já existentes na decklist usando dados do Scryfall para todos os 26 pacotes do catálogo e pacotes customizados (queries Scryfall + sinônimos PT→EN), com contagem unificada na Bancada, Navegador de Cartas e `Preencher` automático.
+- **Correção do Contador de Terrenos na Bancada (`deck-detail-builder.view.js`):** corrigida leitura da chave `'land'` em `bp.slots`, sincronizando `3. Base de Mana (Terrenos)` com a contagem real de terrenos da decklist.
 
 ### `v3.20.0` — Tema Claro Padrão, Logo Botão Home (Animação Jingle + Bell), Loader Giratório em Loop & KPIs Exclusivos na Visão Geral
 - **Tema Claro (Sun-Washed Laguna) como Padrão Oficial (`index.html`, `src/lib/config/themes.config.js`):** novos acessos abrem sempre no tema Claro (`default`) com a pílula **`Claro`** ativa, mantendo **`Auto`** e **`Noturno`** opcionais no menu de Temas.

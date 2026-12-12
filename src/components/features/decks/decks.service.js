@@ -52,10 +52,14 @@ export function prepareDeckLists(filtered) {
   // Keep reference to all profile decks before folder/bracket/search narrowing so opening a deck always resolves
   const allProfileDecks = decks.slice();
 
-  // Compute folder & bracket counts on profile decks before applying folder/bracket filter
+  // Compute folder & bracket counts + folder aggregate summaries before applying folder/bracket filter
   const folderList = getDeckFolders();
   const folderCounts = { __all__: decks.length, __none__: 0 };
-  folderList.forEach(f => { folderCounts[f] = 0; });
+  const folderBucketMap = new Map();
+  folderList.forEach(f => {
+    folderCounts[f] = 0;
+    folderBucketMap.set(f.toLowerCase(), { name: f, decks: [], games: 0, w: 0, l: 0, d: 0 });
+  });
 
   const bracketCounts = { __all__: decks.length, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, none: 0 };
   for (const d of decks) {
@@ -63,6 +67,16 @@ export function prepareDeckLists(filtered) {
     if (f) {
       const canonical = folderList.find(x => x.toLowerCase() === f.toLowerCase()) || f;
       folderCounts[canonical] = (folderCounts[canonical] || 0) + 1;
+      const bKey = canonical.toLowerCase();
+      if (!folderBucketMap.has(bKey)) {
+        folderBucketMap.set(bKey, { name: canonical, decks: [], games: 0, w: 0, l: 0, d: 0 });
+      }
+      const bucket = folderBucketMap.get(bKey);
+      bucket.decks.push(d);
+      bucket.games += d.games;
+      bucket.w += d.w;
+      bucket.l += d.l;
+      bucket.d += d.d;
     } else {
       folderCounts.__none__ += 1;
     }
@@ -75,15 +89,47 @@ export function prepareDeckLists(filtered) {
   }
   const hasAnyBracket = (bracketCounts[1] + bracketCounts[2] + bracketCounts[3] + bracketCounts[4] + bracketCounts[5]) > 0;
 
-  // Apply folder filter
+  const folderSummaries = folderList.map(f => {
+    const b = folderBucketMap.get(f.toLowerCase()) || { name: f, decks: [], games: 0, w: 0, l: 0, d: 0 };
+    const previewDecks = b.decks
+      .slice()
+      .sort((a, x) => (x.games - a.games) || deckDisplayName(a.deck).localeCompare(deckDisplayName(x.deck), 'pt-BR'))
+      .slice(0, 3);
+    return {
+      name: b.name,
+      deckCount: b.decks.length,
+      games: b.games,
+      w: b.w,
+      l: b.l,
+      d: b.d,
+      wr: b.games ? (b.w / b.games) : 0,
+      previewDecks
+    };
+  });
+
+  // Determine real-folder navigation mode:
+  // - Root ('all') with folders & no narrowing filter: shows Folder Cards + ONLY unfiled decks!
+  // - Open folder (specific name): shows ONLY decks inside that folder!
+  // - '__flat__' (or searching/filtering by bracket/favs/minGames on root): searches across all decks!
   const folderFilter = state.deckFolderFilter || 'all';
-  if (folderFilter !== 'all') {
-    if (folderFilter === '__none__') {
-      decks = decks.filter(d => !getDeckFolder(d.deck));
-    } else {
-      const targetLow = folderFilter.toLowerCase();
-      decks = decks.filter(d => getDeckFolder(d.deck).toLowerCase() === targetLow);
-    }
+  const hasNarrowingFilter = Boolean(
+    state.deckSearch.trim()
+    || state.onlyFavorites
+    || state.deckMinGames > 0
+    || (state.deckBracketFilter && state.deckBracketFilter !== 'all')
+  );
+  const isOpenFolderView = folderFilter !== 'all' && folderFilter !== '__none__' && folderFilter !== '__flat__';
+  const isFolderRootView = folderFilter === 'all' && folderList.length > 0 && !hasNarrowingFilter;
+  const openFolderSummary = isOpenFolderView
+    ? (folderSummaries.find(fs => fs.name.toLowerCase() === folderFilter.toLowerCase()) || { name: folderFilter, deckCount: 0, games: 0, w: 0, l: 0, d: 0, wr: 0, previewDecks: [] })
+    : null;
+
+  // Apply folder filter
+  if (isFolderRootView || folderFilter === '__none__') {
+    decks = decks.filter(d => !getDeckFolder(d.deck));
+  } else if (isOpenFolderView) {
+    const targetLow = folderFilter.toLowerCase();
+    decks = decks.filter(d => getDeckFolder(d.deck).toLowerCase() === targetLow);
   }
 
   // Apply bracket filter
@@ -175,6 +221,10 @@ export function prepareDeckLists(filtered) {
     activeDeckObj,
     folderList,
     folderCounts,
+    folderSummaries,
+    isFolderRootView,
+    isOpenFolderView,
+    openFolderSummary,
     bracketCounts,
     hasAnyBracket
   };

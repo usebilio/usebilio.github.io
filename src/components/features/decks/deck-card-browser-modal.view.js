@@ -1,8 +1,9 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
-import { getDeckCardsCacheEntry, getDeckCardPackageMap } from '../../../services/decklist-storage.service.js';
-import { isDeckCommanderCard } from '../../../lib/deck-analysis/deck-grouping.js';
+import { getDeckCardsCacheEntry, getDeckCardPackageMap, getDeckThemePackages } from '../../../services/decklist-storage.service.js';
+import { isDeckCommanderCard, getCommanderTemplateBlueprint } from '../../../lib/deck-analysis/deck-grouping.js';
+import { resolveThemePackageAssignments } from '../../../lib/deck-analysis/theme-packages.data.js';
 import { canPairAsCommanders, validateCardAddition } from '../../../lib/deck-analysis/deck-legality.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
@@ -22,21 +23,28 @@ function cbIcon(name, size = 14) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.search}</svg>`;
 }
 
-function countCardsInActiveBrowserPkg(deckKey, cards, pkgId) {
+function countCardsInActiveBrowserPkg(deckKey, cards, pkgId, commanders = [], formatKey = 'commander') {
   if (!pkgId) return 0;
-  const pkgMap = getDeckCardPackageMap(deckKey);
   const lowId = pkgId.toLowerCase();
-  let n = 0;
-  for (const c of cards) {
-    if (c.isWishlist || c.isSideboard) continue;
-    const assigned = String(pkgMap[String(c.name || '').toLowerCase()] || '').toLowerCase();
-    if (assigned === lowId) {
-      n += Number(c.qty) || 1;
-      continue;
-    }
-    if (lowId === 'lands' && /\bland\b/i.test(String(c.typeLine || ''))) n += Number(c.qty) || 1;
+  if (['ramp', 'draw', 'interaction', 'lands', 'land'].includes(lowId)) {
+    const bp = getCommanderTemplateBlueprint(cards, {
+      thresholdOverride: state.deckBuilderThreshold,
+      commanders,
+      deckKey,
+      formatKey
+    });
+    const key = lowId === 'lands' ? 'land' : lowId;
+    const slot = bp.slots.find(s => s.key === key);
+    return slot ? slot.count : 0;
   }
-  return n;
+  const themePkgs = getDeckThemePackages(deckKey);
+  const pkgObj = themePkgs.find(p => String(p.id || '').toLowerCase() === lowId)
+    || { id: pkgId, name: state.deckBrowserTitle || pkgId, query: state.deckBrowserQuery || '' };
+  const pkgMap = getDeckCardPackageMap(deckKey);
+  const cmdNames = new Set((Array.isArray(commanders) ? commanders : []).map(c => String(c.name || '').toLowerCase()));
+  const { cardsByPkgId } = resolveThemePackageAssignments(cards, [pkgObj], pkgMap, { commanderNames: cmdNames });
+  const entries = cardsByPkgId.get(lowId) || [];
+  return entries.reduce((sum, e) => sum + (Number(e.card.qty) || 1), 0);
 }
 
 // Track structural render signature so toggling cards updates ONLY the changed
@@ -125,7 +133,7 @@ export function renderDeckCardBrowserModal() {
     ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5'
     : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3';
 
-  const pkgCount = countCardsInActiveBrowserPkg(deckKey, cards, state.deckBrowserPkgId);
+  const pkgCount = countCardsInActiveBrowserPkg(deckKey, cards, state.deckBrowserPkgId, commanders, formatKey);
   const pkgTarget = Number(state.deckBrowserTarget) || 0;
 
   const resultsSig = results.map(r => r.name).join('|');

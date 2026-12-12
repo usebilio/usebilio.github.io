@@ -39,6 +39,7 @@ function hasAnyOverlay(ov) {
 function captureBaseSnap() {
   return {
     tab: state.tab || 'overview',
+    deckFolderFilter: state.tab === 'decks' ? (state.deckFolderFilter || 'all') : 'all',
     selectedDeck: state.tab === 'decks' ? (state.selectedDeck || null) : null,
     deckDetailTab: (state.tab === 'decks' && state.selectedDeck) ? (state.deckDetailTab || 'summary') : 'summary',
     selectedPlayer: state.tab === 'opponents' ? (state.selectedPlayer || null) : null,
@@ -68,6 +69,7 @@ function baseSnapKey(snap) {
   if (!snap) return '';
   return JSON.stringify({
     tab: snap.tab || 'overview',
+    deckFolderFilter: snap.deckFolderFilter || 'all',
     selectedDeck: snap.selectedDeck || null,
     deckDetailTab: snap.deckDetailTab || 'summary',
     selectedPlayer: snap.selectedPlayer || null,
@@ -160,6 +162,7 @@ function closeAllOverlays() {
 function applyBaseSnap(snap) {
   if (!snap) return;
   state.tab = snap.tab || 'overview';
+  if (state.tab === 'decks') state.deckFolderFilter = snap.deckFolderFilter || 'all';
   state.selectedDeck = state.tab === 'decks' ? (snap.selectedDeck || null) : null;
   state.deckDetailTab = (state.tab === 'decks' && state.selectedDeck) ? (snap.deckDetailTab || 'summary') : 'summary';
   state.selectedPlayer = state.tab === 'opponents' ? (snap.selectedPlayer || null) : null;
@@ -172,7 +175,7 @@ export function canGoBackInApp() {
   const ov = readOverlayFlags();
   if (hasAnyOverlay(ov)) return true;
   if (state.langMenuOpen || state.formatMenuOpen || state.themeMenuOpen || state.editingPlayerName) return true;
-  if (state.tab === 'decks' && state.selectedDeck) return true;
+  if (state.tab === 'decks' && (state.selectedDeck || (state.deckFolderFilter && state.deckFolderFilter !== 'all'))) return true;
   if (state.tab === 'opponents' && state.selectedPlayer) return true;
   if (state.tab === 'performance' && state.perfTab && state.perfTab !== 'benchmarks') return true;
   return state.tab !== 'overview';
@@ -190,6 +193,12 @@ function stepBackHierarchically() {
       state.selectedDeck = null;
       state.deckDetailTab = 'summary';
     }
+    navDeps?.render?.();
+    return true;
+  }
+  if (state.tab === 'decks' && state.deckFolderFilter && state.deckFolderFilter !== 'all') {
+    state.deckFolderFilter = 'all';
+    state.deckFolderEditTarget = '';
     navDeps?.render?.();
     return true;
   }

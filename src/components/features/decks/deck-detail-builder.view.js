@@ -5,6 +5,7 @@ import { getDeckThemePackages, getDeckCardPackageMap } from '../../../services/d
 import { getCommanderTemplateBlueprint } from '../../../lib/deck-analysis/deck-grouping.js';
 import {
   getCommanderThemeSuggestions,
+  resolveThemePackageAssignments,
   LANDBASE_SHORTCUTS,
   UTILITY_PACKAGE_QUERIES
 } from '../../../lib/deck-analysis/theme-packages.data.js';
@@ -50,28 +51,20 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
   const themePkgs = getDeckThemePackages(deckKey);
   const pkgMap = getDeckCardPackageMap(deckKey);
   const activePkgIds = new Set(themePkgs.map(p => p.id.toLowerCase()));
-  const suggestions = getCommanderThemeSuggestions(commanders, 12);
-  const recentSet = new Set((state.deckRecentlyAddedCards || []).map(x => String(x).toLowerCase()));
+  const suggestions = getCommanderThemeSuggestions(commanders, 12, safeCards);
+  const commanderNameSet = new Set((Array.isArray(commanders) ? commanders : []).map(c => String(c.name || '').toLowerCase()));
 
-  // Map mainboard cards assigned to each theme package
-  const cardsByPkgId = new Map();
-  for (const c of safeCards) {
-    if (c.isWishlist || c.isSideboard) continue;
-    const assigned = String(pkgMap[String(c.name || '').toLowerCase()] || '').toLowerCase();
-    if (!assigned) continue;
-    if (!cardsByPkgId.has(assigned)) cardsByPkgId.set(assigned, []);
-    cardsByPkgId.get(assigned).push(c);
-  }
-  const totalThemeCards = themePkgs.reduce((acc, p) => {
-    const list = cardsByPkgId.get(p.id.toLowerCase()) || [];
-    return acc + list.reduce((s, c) => s + (Number(c.qty) || 1), 0);
-  }, 0);
+  // Resolve both manually assigned AND auto-detected existing deck cards for every Theme Package
+  const { cardsByPkgId, uniqueThemeCardCount } = resolveThemePackageAssignments(safeCards, themePkgs, pkgMap, {
+    commanderNames: commanderNameSet
+  });
+  const totalThemeCards = uniqueThemeCardCount;
   const totalThemeTarget = themePkgs.length
     ? themePkgs.reduce((acc, p) => acc + p.target, 0)
     : (bp.slots.find(s => s.key === 'theme')?.target || 28);
 
   const utilitySlots = bp.slots.filter(s => ['ramp', 'draw', 'interaction'].includes(s.key));
-  const landSlot = bp.slots.find(s => s.key === 'lands') || { count: 0, target: bp.targetLands || 38 };
+  const landSlot = bp.slots.find(s => s.key === 'land' || s.key === 'lands') || { count: 0, target: bp.targetLands || 38 };
   const landPct = landSlot.target > 0 ? Math.min(100, Math.round((landSlot.count / landSlot.target) * 100)) : 100;
   const landDiff = landSlot.count - landSlot.target;
   const landBarCol = Math.abs(landDiff) <= 1 ? '#4A5530' : (landDiff < -2 ? '#D7653A' : '#E2A64B');
@@ -138,11 +131,12 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
               ${suggestions.map(s => {
                 const isActive = activePkgIds.has(s.id.toLowerCase());
                 const lbl = isEn() ? s.labelEn : s.labelPt;
+                const matchHint = !isActive && s.deckMatches > 0 ? ` (${s.deckMatches})` : '';
                 return `
                   <button type="button" data-dl-toggle-theme-pkg="${esc(s.id)}" data-deck-key="${esc(deckKey)}"
                     class="nb-pill px-2.5 py-0.5 text-[11px] inline-flex items-center gap-1 transition-all ${isActive ? 'nb-pill-active !bg-[#C8CF7A] !text-[#263117]' : ''}">
                     <span>${isActive ? '✓' : '+'}</span>
-                    <span>${esc(lbl)}</span>
+                    <span>${esc(lbl)}${esc(matchHint)}</span>
                   </button>
                 `;
               }).join('')}
@@ -182,8 +176,9 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
           ${themePkgs.length ? `
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
               ${themePkgs.map(pkg => {
-                const pkgCards = cardsByPkgId.get(pkg.id.toLowerCase()) || [];
-                const cnt = pkgCards.reduce((a, c) => a + (Number(c.qty) || 1), 0);
+                const pkgEntries = cardsByPkgId.get(pkg.id.toLowerCase()) || [];
+                const cnt = pkgEntries.reduce((a, e) => a + (Number(e.card.qty) || 1), 0);
+                const autoCnt = pkgEntries.filter(e => e.auto).reduce((a, e) => a + (Number(e.card.qty) || 1), 0);
                 const pct = pkg.target > 0 ? Math.min(100, Math.round((cnt / pkg.target) * 100)) : 100;
                 const diff = cnt - pkg.target;
                 const statusCls = Math.abs(diff) <= 1 ? 'badge-win' : (diff < -2 ? 'badge-loss' : 'badge-pop-yellow');
@@ -192,9 +187,10 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
                 return `
                   <div class="rounded-xl p-3 bg-[#F3ECE0] border-[1.5px] border-[#4E3626] space-y-2">
                     <div class="flex items-center justify-between gap-1.5">
-                      <div class="flex items-center gap-1.5 min-w-0">
+                      <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                         <span class="text-xs font-black truncate">${esc(pkg.name)}</span>
                         <span class="px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums shrink-0 ${statusCls}">${cnt}/${pkg.target}</span>
+                        ${autoCnt > 0 ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-[#FCF8F0] border border-[#4E3626]/40 text-muted shrink-0" data-tip="${esc(tr(`${autoCnt} carta(s) já existentes no seu deck foram detectadas automaticamente pelos dados do Scryfall.`, `${autoCnt} existing card(s) in your deck were auto-detected from Scryfall oracle/type data.`))}">Auto ${autoCnt}</span>` : ''}
                       </div>
                       <button type="button" data-dl-remove-theme-pkg="${esc(pkg.id)}" data-deck-key="${esc(deckKey)}"
                         data-tip="${esc(tr('Remover pacote (as cartas continuam no deck)', 'Remove package (cards stay in deck)'))}"
@@ -214,15 +210,16 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
                         ${sparklesSvg(11)}<span>${esc(busy ? tr('Preenchendo...', 'Filling...') : tr('Preencher', 'Auto-Fill'))}</span>
                       </button>
                     </div>
-                    ${pkgCards.length ? `
+                    ${pkgEntries.length ? `
                       <div class="flex items-center gap-1 flex-wrap pt-1 border-t border-[#DCCBAE]">
-                        ${pkgCards.slice(0, 8).map(c => `
-                          <span class="px-1.5 py-0.2 rounded bg-[#FCF8F0] border border-[#4E3626]/40 text-[10px] font-bold truncate max-w-[130px]">${esc(c.name)}</span>
+                        ${pkgEntries.slice(0, 10).map(({ card: c }) => `
+                          <button type="button" data-dl-preview-card="${esc(c.name)}"
+                            class="px-1.5 py-0.2 rounded bg-[#FCF8F0] hover:bg-[#F1D27A] border border-[#4E3626]/40 text-[10px] font-bold truncate max-w-[140px] cursor-pointer">${esc(c.name)}</button>
                         `).join('')}
-                        ${pkgCards.length > 8 ? `<span class="text-[10px] font-bold text-muted">+${pkgCards.length - 8}</span>` : ''}
+                        ${pkgEntries.length > 10 ? `<span class="text-[10px] font-bold text-muted" data-tip="${esc(pkgEntries.slice(10).map(e => e.card.name).join(', '))}">+${pkgEntries.length - 10}</span>` : ''}
                       </div>
                     ` : `
-                      <div class="text-[10px] font-semibold text-muted">${esc(tr('Clique em "Navegar páginas" ou "Preencher" para adicionar cartas.', 'Click "Browse pages" or "Auto-Fill" to add cards.'))}</div>
+                      <div class="text-[10px] font-semibold text-muted">${esc(tr('Nenhuma carta do deck atual corresponde ainda — use "Navegar páginas" ou "Preencher".', 'No existing deck cards matched yet — use "Browse pages" or "Auto-Fill".'))}</div>
                     `}
                   </div>
                 `;
