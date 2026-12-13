@@ -324,6 +324,7 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
   const fmtLabel = tr(activeFmt.pt, activeFmt.en);
   const strict = state.deckBuilderStrictRules !== false;
   const results = Array.isArray(state.deckBuilderResults) ? state.deckBuilderResults : [];
+  const replaceTarget = (state.decklistReplaceTarget && state.decklistReplaceDeck === deckKey) ? String(state.decklistReplaceTarget) : '';
   const allowedColors = (legalityReport && Array.isArray(legalityReport.allowedColors) && legalityReport.allowedColors.length)
     ? legalityReport.allowedColors
     : getDeckColorIdentity(deckKey);
@@ -377,6 +378,17 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
             ` : ''}
           </div>
         </div>
+
+        ${replaceTarget ? `
+          <div class="p-2.5 rounded-lg bg-[#F1D27A]/45 border-[1.5px] border-[#4E3626] flex items-center justify-between gap-2 flex-wrap">
+            <div class="text-xs font-extrabold">
+              ${esc(tr(`Substituindo linha não encontrada: "${replaceTarget}" — escolha a carta abaixo para substituir no mesmo lugar.`, `Replacing unresolved line: "${replaceTarget}" — pick a card below to replace it in place.`))}
+            </div>
+            <button type="button" data-dl-cancel-replace="1" class="nb-btn px-2 py-0.5 text-[11px] shrink-0">
+              ${esc(tr('Cancelar', 'Cancel'))}
+            </button>
+          </div>
+        ` : ''}
 
         <div class="flex items-center gap-2 flex-wrap">
           <input id="dl-builder-search-input" type="search" maxlength="140"
@@ -433,7 +445,10 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
                     : `<div class="w-14 rounded-lg border border-[#4E3626] shrink-0 aspect-[488/680] bg-[#FCF8F0]"></div>`}
                   <div class="min-w-0 flex-1 space-y-1.5">
                     <div>
-                      <div class="text-xs font-black leading-tight truncate" title="${esc(c.name)}">${esc(c.name)}</div>
+                      <div class="text-xs font-black leading-tight truncate" title="${esc(c.flavorName || c.name)}">${esc(c.flavorName || c.name)}</div>
+                      ${c.flavorName && c.flavorName.toLowerCase() !== String(c.name || '').toLowerCase() ? `
+                        <div class="text-[10px] font-bold text-muted truncate">${esc(c.name)}</div>
+                      ` : ''}
                       <div class="text-[10px] font-bold text-muted truncate">${esc(c.typeLine || '')}</div>
                       ${c.manaCost ? `<div class="text-[10px] font-mono font-bold text-muted">${esc(c.manaCost.replace(/[{}]/g, ''))}</div>` : ''}
                     </div>
@@ -441,7 +456,7 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
                       <button type="button" data-dl-builder-add="${rIdx}" data-target-zone="main" data-deck-key="${esc(deckKey)}"
                         ${!checkMain.ok ? `data-tip="${esc(checkMain.error || '')}"` : ''}
                         class="px-2 py-0.5 rounded-md text-[10px] font-black border border-[#4E3626] cursor-pointer ${checkMain.ok ? 'bg-[#F1D27A] text-[#4E3626] hover:opacity-85' : 'bg-[#F6DFD7] text-[#745A46] opacity-70'}">
-                        ${esc(checkMain.ok ? tr('+ Deck', '+ Deck') : tr('! Regra', '! Rule'))}
+                        ${esc(checkMain.ok ? (replaceTarget ? tr('Substituir', 'Replace') : tr('+ Deck', '+ Deck')) : tr('! Regra', '! Rule'))}
                       </button>
                       ${checkCmd.ok ? `
                         <button type="button" data-dl-builder-add="${rIdx}" data-target-zone="commander" data-deck-key="${esc(deckKey)}"

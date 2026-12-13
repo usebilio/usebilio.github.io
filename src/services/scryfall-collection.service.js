@@ -1,5 +1,5 @@
 import { tr } from './i18n.service.js';
-import { parseDecklistText } from '../lib/deck-analysis/decklist-parser.js';
+import { parseDecklistText, normalizeCardLookupName } from '../lib/deck-analysis/decklist-parser.js';
 import {
   daDeckCardsCache,
   getSavedDecklistText,
@@ -9,9 +9,18 @@ import {
 
 const DA_SCRYFALL_COLLECTION = 'https://api.scryfall.com/cards/collection';
 const daCardCache = new Map();
+const daCanonicalChecked = new Set();
+
+function daNormKey(name) {
+  return normalizeCardLookupName(name).toLowerCase();
+}
+
+function daAlphaKey(name) {
+  return daNormKey(name).replace(/[^a-z0-9]/g, '');
+}
 
 // ============================================================================
-// Scryfall Batch Collection Fetcher (exact printing -> automatic default fallback)
+// Scryfall Batch Collection Fetcher (exact printing -> name -> flavor_name/fuzzy)
 // ============================================================================
 function daSimplifyScryfallCard(sc) {
   const face0 = Array.isArray(sc.card_faces) && sc.card_faces[0] ? sc.card_faces[0] : null;
@@ -27,8 +36,16 @@ function daSimplifyScryfallCard(sc) {
   const power = sc.power ?? (face0 ? face0.power : undefined);
   const toughness = sc.toughness ?? (face0 ? face0.toughness : undefined);
   const imgs = sc.image_uris || (face0 && face0.image_uris) || null;
+  const flavorName = sc.flavor_name
+    || (face0 && face0.flavor_name ? (face1 && face1.flavor_name ? `${face0.flavor_name} // ${face1.flavor_name}` : face0.flavor_name) : '')
+    || '';
+  const printedName = sc.printed_name
+    || (face0 && face0.printed_name ? face0.printed_name : '')
+    || '';
   return {
     name: sc.name || '',
+    flavorName: normalizeCardLookupName(flavorName),
+    printedName: normalizeCardLookupName(printedName),
     cmc: Number.isFinite(Number(sc.cmc)) ? Number(sc.cmc) : 0,
     manaCost,
     typeLine,
@@ -55,30 +72,177 @@ function daSimplifyScryfallCard(sc) {
 }
 
 function daEntryCacheKey(e) {
-  const lowName = String(e.name || '').toLowerCase();
+  const lowName = daNormKey(e.name);
   if (e.set && e.collectorNumber) return `print:${e.set.toLowerCase()}:${String(e.collectorNumber).toLowerCase()}`;
   if (e.set) return `set:${e.set.toLowerCase()}:${lowName}`;
   return lowName;
 }
 
-function daCacheScryfallCard(simple) {
-  const lowName = simple.name.toLowerCase();
+function daCacheScryfallCard(simple, extraLookupNames = []) {
+  const lowName = daNormKey(simple.name);
+  const lowFlavor = daNormKey(simple.flavorName);
+  const lowPrinted = daNormKey(simple.printedName);
+
   if (simple.set && simple.collectorNumber) {
     daCardCache.set(`print:${simple.set}:${simple.collectorNumber.toLowerCase()}`, simple);
   }
-  if (simple.set) {
+  if (simple.set && lowName) {
     const setKey = `set:${simple.set}:${lowName}`;
     if (!daCardCache.has(setKey)) daCardCache.set(setKey, simple);
   }
-  if (!daCardCache.has(lowName)) daCardCache.set(lowName, simple);
-  if (simple.name.includes(' // ')) {
-    const front = simple.name.split(' // ')[0].trim().toLowerCase();
-    if (!daCardCache.has(front)) daCardCache.set(front, simple);
-    if (simple.set) {
+  if (lowName) {
+    const prevCanon = daCardCache.get(lowName);
+    // Prefer canonical non-flavor printing for generic canonical name lookups
+    if (!prevCanon || (!simple.flavorName && prevCanon.flavorName)) {
+      daCardCache.set(lowName, simple);
+    }
+    if (!simple.flavorName) {
+      daCardCache.set(`canon:${lowName}`, simple);
+    }
+  }
+  if (simple.name && simple.name.includes(' // ')) {
+    const front = daNormKey(simple.name.split(' // ')[0]);
+    if (front) {
+      const prevFront = daCardCache.get(front);
+      if (!prevFront || (!simple.flavorName && prevFront.flavorName)) {
+        daCardCache.set(front, simple);
+      }
+    }
+    if (simple.set && front) {
       const frontSetKey = `set:${simple.set}:${front}`;
       if (!daCardCache.has(frontSetKey)) daCardCache.set(frontSetKey, simple);
     }
   }
+  if (lowFlavor) {
+    const prevFlavor = daCardCache.get(`flavor:${lowFlavor}`);
+    if (!prevFlavor || !prevFlavor.flavorName) {
+      daCardCache.set(`flavor:${lowFlavor}`, simple);
+    }
+    const prevDirect = daCardCache.get(lowFlavor);
+    if (!prevDirect || !prevDirect.flavorName) {
+      daCardCache.set(lowFlavor, simple);
+    }
+    if (simple.set) {
+      daCardCache.set(`set:${simple.set}:${lowFlavor}`, simple);
+    }
+    if (simple.flavorName.includes(' // ')) {
+      const frontFl = daNormKey(simple.flavorName.split(' // ')[0]);
+      if (frontFl) {
+        if (!daCardCache.has(`flavor:${frontFl}`)) daCardCache.set(`flavor:${frontFl}`, simple);
+        if (!daCardCache.has(frontFl)) daCardCache.set(frontFl, simple);
+      }
+    }
+  }
+  if (lowPrinted && lowPrinted !== lowName && !daCardCache.has(lowPrinted)) {
+    daCardCache.set(lowPrinted, simple);
+  }
+  for (const extra of (Array.isArray(extraLookupNames) ? extraLookupNames : [])) {
+    const ek = daNormKey(extra);
+    if (!ek) continue;
+    if (!daCardCache.has(ek)) daCardCache.set(ek, simple);
+    if (simple.flavorName && ek === lowFlavor) {
+      daCardCache.set(`flavor:${ek}`, simple);
+    }
+  }
+}
+
+async function daResolveMissingEntryFallback(entry) {
+  const normName = normalizeCardLookupName(entry && entry.name);
+  if (!normName || normName.length < 2) return null;
+  const targetLow = normName.toLowerCase();
+  const targetAlpha = daAlphaKey(normName);
+  const safeQ = normName.replace(/"/g, '\\"');
+  const wantedSet = String((entry && entry.set) || '').toLowerCase();
+
+  // 1) Universes Beyond / Secret Lair / Godzilla / Marvel / LOTR flavor_name lookup (preserves alternate-art print!)
+  try {
+    const flUrl = `https://api.scryfall.com/cards/search?unique=prints&q=${encodeURIComponent(`is:flavorname "${safeQ}"`)}`;
+    const resp = await fetch(flUrl);
+    if (resp.ok) {
+      const json = await resp.json();
+      const list = Array.isArray(json.data) ? json.data : [];
+      const exactMatches = list.filter(sc => {
+        const face0 = Array.isArray(sc.card_faces) && sc.card_faces[0] ? sc.card_faces[0] : null;
+        const fls = [sc.flavor_name, face0 && face0.flavor_name].filter(Boolean);
+        return fls.some(f => daNormKey(f) === targetLow || daAlphaKey(f) === targetAlpha);
+      });
+      const pool = exactMatches.length ? exactMatches : (list.length === 1 ? list : []);
+      if (pool.length) {
+        const picked = (wantedSet && pool.find(sc => String(sc.set || '').toLowerCase() === wantedSet))
+          || pool.find(sc => sc.lang === 'en')
+          || pool[0];
+        if (picked) {
+          const simple = daSimplifyScryfallCard(picked);
+          daCacheScryfallCard(simple, [normName]);
+          if (simple.flavorName) {
+            daCardCache.set(`flavor:${targetLow}`, simple);
+            daCardCache.set(targetLow, simple);
+          }
+          return simple;
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 2) Fuzzy canonical lookup (handles slight punctuation/apostrophe/DFC front-face variations)
+  try {
+    const fuzzyUrl = `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(normName)}${wantedSet ? `&set=${encodeURIComponent(wantedSet)}` : ''}`;
+    const resp = await fetch(fuzzyUrl);
+    if (resp.ok) {
+      const sc = await resp.json();
+      if (sc && sc.object === 'card' && sc.name) {
+        const simple = daSimplifyScryfallCard(sc);
+        daCacheScryfallCard(simple, [normName]);
+        return simple;
+      }
+    }
+  } catch (_) {}
+
+  // 3) Localized / printed_name exact lookup (e.g. Portuguese card names from LigaMagic)
+  try {
+    const locUrl = `https://api.scryfall.com/cards/search?unique=prints&q=${encodeURIComponent(`!"${safeQ}" lang:any`)}`;
+    const resp = await fetch(locUrl);
+    if (resp.ok) {
+      const json = await resp.json();
+      const list = Array.isArray(json.data) ? json.data : [];
+      const exactLoc = list.find(sc => {
+        const face0 = Array.isArray(sc.card_faces) && sc.card_faces[0] ? sc.card_faces[0] : null;
+        const candidates = [sc.printed_name, sc.flavor_name, sc.name, face0 && face0.printed_name, face0 && face0.flavor_name, face0 && face0.name].filter(Boolean);
+        return candidates.some(c => daNormKey(c) === targetLow || daAlphaKey(c) === targetAlpha);
+      });
+      if (exactLoc) {
+        const simple = daSimplifyScryfallCard(exactLoc);
+        daCacheScryfallCard(simple, [normName]);
+        return simple;
+      }
+    }
+  } catch (_) {}
+
+  return null;
+}
+
+async function daResolveCanonicalNonFlavorPrint(cardName) {
+  const normName = normalizeCardLookupName(cardName);
+  const lowName = normName.toLowerCase();
+  if (!lowName || daCanonicalChecked.has(lowName)) return daCardCache.get(`canon:${lowName}`) || null;
+  daCanonicalChecked.add(lowName);
+  const safeQ = normName.replace(/"/g, '\\"');
+  try {
+    const url = `https://api.scryfall.com/cards/search?order=released&unique=prints&q=${encodeURIComponent(`!"${safeQ}" -is:flavorname`)}`;
+    const resp = await fetch(url);
+    if (resp.ok) {
+      const json = await resp.json();
+      const list = Array.isArray(json.data) ? json.data : [];
+      const nonFlavor = list.filter(sc => !sc.flavor_name);
+      const picked = nonFlavor.find(sc => sc.lang === 'en') || nonFlavor[0] || null;
+      if (picked) {
+        const simple = daSimplifyScryfallCard(picked);
+        daCacheScryfallCard(simple);
+        return simple;
+      }
+    }
+  } catch (_) {}
+  return null;
 }
 
 async function daFetchCollectionBatch(identifiers) {
@@ -104,21 +268,21 @@ export async function fetchDeckCardsFromScryfall(entries, { deckKey = '' } = {})
   const seenReqKeys = new Set();
 
   for (const e of entries) {
-    const lowName = e.name.toLowerCase();
+    const lowName = daNormKey(e.name);
     const manual = customPrints[lowName] || null;
     const effEntry = (manual && manual.set && manual.collectorNumber)
       ? { ...e, set: manual.set, collectorNumber: manual.collectorNumber }
       : e;
     const cacheKey = daEntryCacheKey(effEntry);
-    if (!daCardCache.has(cacheKey) && !seenReqKeys.has(cacheKey)) {
+    if (!daCardCache.has(cacheKey) && !daCardCache.has(`flavor:${lowName}`) && !seenReqKeys.has(cacheKey)) {
       seenReqKeys.add(cacheKey);
       let ident;
       if (effEntry.set && effEntry.collectorNumber) {
         ident = { set: effEntry.set, collector_number: effEntry.collectorNumber };
       } else if (effEntry.set) {
-        ident = { name: effEntry.name, set: effEntry.set };
+        ident = { name: normalizeCardLookupName(effEntry.name), set: effEntry.set };
       } else {
-        ident = { name: effEntry.name };
+        ident = { name: normalizeCardLookupName(effEntry.name) };
       }
       primaryMissing.push({ entry: effEntry, ident });
     }
@@ -129,19 +293,19 @@ export async function fetchDeckCardsFromScryfall(entries, { deckKey = '' } = {})
     await daFetchCollectionBatch(chunk.map(x => x.ident));
   }
 
-  // Fallback: any entry whose specific (set, collector_number) wasn't found -> fetch default Scryfall printing by name!
+  // Fallback 1: any entry whose specific (set, collector_number) wasn't found -> fetch default Scryfall printing by canonical name
   const fallbackNames = [];
   const seenFallback = new Set();
   for (const e of entries) {
-    const lowName = e.name.toLowerCase();
+    const lowName = daNormKey(e.name);
     const manual = customPrints[lowName] || null;
     const effEntry = (manual && manual.set && manual.collectorNumber)
       ? { ...e, set: manual.set, collectorNumber: manual.collectorNumber }
       : e;
     const specificKey = daEntryCacheKey(effEntry);
-    if (!daCardCache.has(specificKey) && !daCardCache.has(lowName) && !seenFallback.has(lowName)) {
+    if (!daCardCache.has(specificKey) && !daCardCache.has(`flavor:${lowName}`) && !daCardCache.has(lowName) && !seenFallback.has(lowName)) {
       seenFallback.add(lowName);
-      fallbackNames.push(e.name);
+      fallbackNames.push(normalizeCardLookupName(e.name));
     }
   }
 
@@ -150,34 +314,92 @@ export async function fetchDeckCardsFromScryfall(entries, { deckKey = '' } = {})
     await daFetchCollectionBatch(chunk.map(name => ({ name })));
   }
 
-  const notFound = [];
-  const resolved = [];
+  // Fallback 2: Universes Beyond flavor_name (Marvel, LOTR, Godzilla, Secret Lair), fuzzy punctuation & localized names
+  const deepMissing = [];
+  const seenDeep = new Set();
   for (const e of entries) {
-    const lowName = e.name.toLowerCase();
+    const lowName = daNormKey(e.name);
     const manual = customPrints[lowName] || null;
     const effEntry = (manual && manual.set && manual.collectorNumber)
       ? { ...e, set: manual.set, collectorNumber: manual.collectorNumber }
       : e;
-    const found = daCardCache.get(daEntryCacheKey(effEntry)) || daCardCache.get(lowName) || null;
+    const specificKey = daEntryCacheKey(effEntry);
+    if (!daCardCache.has(specificKey) && !daCardCache.has(`flavor:${lowName}`) && !daCardCache.has(lowName) && !seenDeep.has(lowName)) {
+      seenDeep.add(lowName);
+      deepMissing.push(effEntry);
+    }
+  }
+
+  const MAX_DEEP_LOOKUPS = 30;
+  const deepSlice = deepMissing.slice(0, MAX_DEEP_LOOKUPS);
+  for (let i = 0; i < deepSlice.length; i += 3) {
+    const batch = deepSlice.slice(i, i + 3);
+    await Promise.all(batch.map(item => daResolveMissingEntryFallback(item)));
+    if (i + 3 < deepSlice.length) {
+      await new Promise(resolve => setTimeout(resolve, 65));
+    }
+  }
+
+  // Fallback 3: If player typed a canonical card name (no set/collector_number) and Scryfall's
+  // newest default printing happened to be a Universes Beyond flavor_name reskin (e.g. Marvel),
+  // fetch the canonical non-flavor Magic printing so "Containment Construct" shows Kamigawa art
+  // while "Awesome Android" keeps its Marvel art!
+  const canonicalUpgradeNames = [];
+  const seenCanonUpgrade = new Set();
+  for (const e of entries) {
+    const lowName = daNormKey(e.name);
+    const manual = customPrints[lowName] || null;
+    if ((e.set && e.collectorNumber) || (manual && manual.set && manual.collectorNumber)) continue;
+    const cached = daCardCache.get(lowName);
+    if (cached && cached.flavorName && daNormKey(cached.name) === lowName && !daCanonicalChecked.has(lowName) && !seenCanonUpgrade.has(lowName)) {
+      seenCanonUpgrade.add(lowName);
+      canonicalUpgradeNames.push(cached.name);
+    }
+  }
+  for (let i = 0; i < canonicalUpgradeNames.length; i += 3) {
+    const batch = canonicalUpgradeNames.slice(i, i + 3);
+    await Promise.all(batch.map(name => daResolveCanonicalNonFlavorPrint(name)));
+    if (i + 3 < canonicalUpgradeNames.length) {
+      await new Promise(resolve => setTimeout(resolve, 65));
+    }
+  }
+
+  const notFound = [];
+  const resolved = [];
+  for (const e of entries) {
+    const lowName = daNormKey(e.name);
+    const manual = customPrints[lowName] || null;
+    const effEntry = (manual && manual.set && manual.collectorNumber)
+      ? { ...e, set: manual.set, collectorNumber: manual.collectorNumber }
+      : e;
+    const hasExactPrint = Boolean(effEntry.set && effEntry.collectorNumber);
+    const found = (hasExactPrint ? daCardCache.get(daEntryCacheKey(effEntry)) : null)
+      || daCardCache.get(`flavor:${lowName}`)
+      || (!effEntry.set ? daCardCache.get(`canon:${lowName}`) : null)
+      || daCardCache.get(daEntryCacheKey(effEntry))
+      || daCardCache.get(lowName)
+      || null;
     if (found) {
+      const manualCanon = manual || customPrints[daNormKey(found.name)] || null;
       let cardObj = {
         ...found,
+        inputName: normalizeCardLookupName(e.name),
         qty: e.qty,
         isCommander: Boolean(e.isCommander),
         isCompanion: Boolean(e.isCompanion),
         isSideboard: Boolean(e.isSideboard),
         isWishlist: Boolean(e.isWishlist)
       };
-      if (manual && manual.imageNormal) {
+      if (manualCanon && manualCanon.imageNormal) {
         cardObj = {
           ...cardObj,
-          set: manual.set || cardObj.set,
-          setName: manual.setName || cardObj.setName,
-          collectorNumber: manual.collectorNumber || cardObj.collectorNumber,
-          artist: manual.artist || cardObj.artist,
-          imageNormal: manual.imageNormal,
-          imageSmall: manual.imageSmall || manual.imageNormal,
-          scryfallUri: manual.scryfallUri || cardObj.scryfallUri,
+          set: manualCanon.set || cardObj.set,
+          setName: manualCanon.setName || cardObj.setName,
+          collectorNumber: manualCanon.collectorNumber || cardObj.collectorNumber,
+          artist: manualCanon.artist || cardObj.artist,
+          imageNormal: manualCanon.imageNormal,
+          imageSmall: manualCanon.imageSmall || manualCanon.imageNormal,
+          scryfallUri: manualCanon.scryfallUri || cardObj.scryfallUri,
           isCustomArt: true
         };
       }

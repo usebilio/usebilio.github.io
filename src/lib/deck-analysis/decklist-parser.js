@@ -3,15 +3,26 @@
 // Captures optional Set Code + Collector Number (e.g. "(PKHM) 221s") for exact art,
 // plus Commander, Companion (#101), Sideboard (15), and Wishlist/Considering sections.
 // ============================================================================
+export function normalizeCardLookupName(raw) {
+  return String(raw || '')
+    .replace(/[\u2018\u2019\u201B\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u2033]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function daExtractPrintSpec(rawTail) {
-  let text = String(rawTail || '')
+  let text = normalizeCardLookupName(rawTail)
     .replace(/\*CMDR\*/gi, '')
     .replace(/\*CMPN\*/gi, '')
     .replace(/\*SB\*/gi, '')
-    .replace(/\*[A-Z]+\*/g, '')
+    .replace(/\*[A-Za-z]+\*/g, '')
     .replace(/\s+#[^\s]+/g, '')
     .replace(/\s+\[[^\]]+\]/g, '')
     .replace(/\s+\^[^\^]+\^/g, '')
+    .replace(/\s+<[^>]+>/g, '')
     .trim();
 
   let set = '';
@@ -32,7 +43,7 @@ function daExtractPrintSpec(rawTail) {
     }
   }
 
-  return { name: text.trim(), set, collectorNumber };
+  return { name: normalizeCardLookupName(text), set, collectorNumber };
 }
 
 const HEADER_SIDEBOARD_RE = /^(?:sideboard|reserva)(?:\s*\(\d+\))?\s*:?$/i;
@@ -260,18 +271,26 @@ export function setDeckCommandersInText(rawText, commanderNames = []) {
 /**
  * Adjusts quantity (or adds/removes) for a card inside a specific zone ('main' | 'sideboard' | 'wishlist').
  */
-export function updateCardQtyInDecklist(rawText, cardName, targetZone = 'main', qtyDeltaOrExact = 1, { setExact = false, set = '', collectorNumber = '' } = {}) {
-  const cleanName = String(cardName || '').trim();
+export function updateCardQtyInDecklist(rawText, cardName, targetZone = 'main', qtyDeltaOrExact = 1, { setExact = false, set = '', collectorNumber = '', aliases = [] } = {}) {
+  const cleanName = normalizeCardLookupName(cardName);
   const targetLow = cleanName.toLowerCase();
   if (!targetLow) return String(rawText || '');
+  const aliasSet = new Set([targetLow]);
+  for (const a of (Array.isArray(aliases) ? aliases : [])) {
+    const al = normalizeCardLookupName(a).toLowerCase();
+    if (al) aliasSet.add(al);
+  }
   const entries = parseDecklistText(rawText);
 
-  const matchEntry = e => {
+  const isZoneMatch = e => {
     const zone = e.isWishlist ? 'wishlist' : (e.isSideboard ? 'sideboard' : 'main');
-    return zone === targetZone && !e.isCommander && e.name.toLowerCase() === targetLow;
+    return zone === targetZone && !e.isCommander;
   };
 
-  const idx = entries.findIndex(matchEntry);
+  let idx = entries.findIndex(e => isZoneMatch(e) && normalizeCardLookupName(e.name).toLowerCase() === targetLow);
+  if (idx < 0 && aliasSet.size > 1) {
+    idx = entries.findIndex(e => isZoneMatch(e) && aliasSet.has(normalizeCardLookupName(e.name).toLowerCase()));
+  }
   if (idx >= 0) {
     const nextQty = setExact
       ? Math.floor(Number(qtyDeltaOrExact) || 0)
@@ -297,6 +316,82 @@ export function updateCardQtyInDecklist(rawText, cardName, targetZone = 'main', 
     }
   }
   return serializeDeckEntriesToText(entries);
+}
+
+/**
+ * Removes an entry by its exact (normalized) name from raw decklist text.
+ * Used when the player chooses to delete an unresolved/ghost line.
+ */
+export function removeCardEntryFromDecklist(rawText, entryName, targetZone = '') {
+  const targetLow = normalizeCardLookupName(entryName).toLowerCase();
+  if (!targetLow) return String(rawText || '');
+  const entries = parseDecklistText(rawText).filter(e => {
+    const zone = e.isWishlist ? 'wishlist' : (e.isSideboard ? 'sideboard' : 'main');
+    if (targetZone && zone !== targetZone) return true;
+    return normalizeCardLookupName(e.name).toLowerCase() !== targetLow;
+  });
+  return serializeDeckEntriesToText(entries);
+}
+
+/**
+ * Replaces an unresolved/old entry in-place with a chosen Scryfall card (preserving zone/flags).
+ */
+export function replaceCardEntryInDecklist(rawText, oldEntryName, newCardName, { set = '', collectorNumber = '', targetZone = '' } = {}) {
+  const oldLow = normalizeCardLookupName(oldEntryName).toLowerCase();
+  const cleanNew = normalizeCardLookupName(newCardName);
+  if (!oldLow || !cleanNew) return String(rawText || '');
+  const entries = parseDecklistText(rawText);
+  let replaced = false;
+  for (const e of entries) {
+    const zone = e.isWishlist ? 'wishlist' : (e.isSideboard ? 'sideboard' : 'main');
+    if (targetZone && zone !== targetZone) continue;
+    if (normalizeCardLookupName(e.name).toLowerCase() === oldLow) {
+      e.name = cleanNew;
+      e.set = String(set || '').toLowerCase();
+      e.collectorNumber = String(collectorNumber || '');
+      replaced = true;
+    }
+  }
+  if (!replaced) return String(rawText || '');
+  // Re-parse after serializing so if the new name already existed in the same zone, quantities merge cleanly
+  return serializeDeckEntriesToText(parseDecklistText(serializeDeckEntriesToText(entries)));
+}
+
+/**
+ * Player-driven duplicate variant resolution: keeps `keepEntryName` intact (preserving its
+ * exact set/collectorNumber and text line) and removes the other duplicate variant lines in `zone`.
+ */
+export function keepPreferredVariantInDecklist(rawText, keepEntryName, removeEntryNames = [], { set = '', collectorNumber = '', zone = 'main' } = {}) {
+  const keepLow = normalizeCardLookupName(keepEntryName).toLowerCase();
+  const removeSet = new Set(
+    (Array.isArray(removeEntryNames) ? removeEntryNames : [])
+      .map(n => normalizeCardLookupName(n).toLowerCase())
+      .filter(n => n && n !== keepLow)
+  );
+  if (!keepLow || !removeSet.size) return String(rawText || '');
+  const entries = parseDecklistText(rawText);
+  let keptFound = false;
+  const filtered = [];
+  for (const e of entries) {
+    const eZone = e.isWishlist ? 'wishlist' : (e.isSideboard ? 'sideboard' : 'main');
+    const eLow = normalizeCardLookupName(e.name).toLowerCase();
+    if (eZone === zone && removeSet.has(eLow)) {
+      continue;
+    }
+    if (eZone === zone && eLow === keepLow) {
+      keptFound = true;
+      const nextEntry = { ...e };
+      if (!nextEntry.set && set) {
+        nextEntry.set = String(set).toLowerCase();
+        nextEntry.collectorNumber = String(collectorNumber || '');
+      }
+      filtered.push(nextEntry);
+    } else {
+      filtered.push(e);
+    }
+  }
+  if (!keptFound) return String(rawText || '');
+  return serializeDeckEntriesToText(filtered);
 }
 
 /**

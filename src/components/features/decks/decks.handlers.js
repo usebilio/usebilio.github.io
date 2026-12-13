@@ -49,8 +49,12 @@ import {
 } from '../../../services/decklist-storage.service.js';
 import {
   parseDecklistText,
+  normalizeCardLookupName,
   appendCardToDecklistSection,
   removeCardFromDecklistZone,
+  removeCardEntryFromDecklist,
+  replaceCardEntryInDecklist,
+  keepPreferredVariantInDecklist,
   setDeckCommandersInText,
   updateCardQtyInDecklist,
   moveCardZoneInDecklist,
@@ -83,25 +87,36 @@ import { showToast } from '../../ui/toast.js';
 function rebuildLiveCardsFromRaw(deckKey, nextRawText, extraKnownCards = []) {
   const entries = parseDecklistText(nextRawText);
   const cache = getDeckCardsCacheEntry(deckKey);
-  const byLow = new Map();
+  const byInput = new Map();
+  const byFlavor = new Map();
+  const byName = new Map();
+  const indexCard = c => {
+    if (!c || !c.name) return;
+    const nLow = normalizeCardLookupName(c.name).toLowerCase();
+    const fLow = normalizeCardLookupName(c.flavorName || '').toLowerCase();
+    const iLow = normalizeCardLookupName(c.inputName || '').toLowerCase();
+    if (iLow && !byInput.has(iLow)) byInput.set(iLow, c);
+    if (fLow && !byFlavor.has(fLow)) byFlavor.set(fLow, c);
+    if (nLow && !byName.has(nLow)) byName.set(nLow, c);
+  };
   if (cache && Array.isArray(cache.cards)) {
-    for (const c of cache.cards) {
-      if (c && c.name) byLow.set(c.name.toLowerCase(), c);
-    }
+    for (const c of cache.cards) indexCard(c);
   }
   for (const c of (Array.isArray(extraKnownCards) ? extraKnownCards : [])) {
     if (c && c.name) {
       cacheScryfallSimpleCard(c);
-      byLow.set(c.name.toLowerCase(), c);
+      indexCard(c);
     }
   }
   const resolved = [];
   let hasMissing = false;
   for (const e of entries) {
-    const known = byLow.get(e.name.toLowerCase());
+    const eLow = normalizeCardLookupName(e.name).toLowerCase();
+    const known = byInput.get(eLow) || byFlavor.get(eLow) || byName.get(eLow) || null;
     if (known) {
       resolved.push({
         ...known,
+        inputName: normalizeCardLookupName(e.name),
         qty: e.qty,
         isCommander: Boolean(e.isCommander),
         isCompanion: Boolean(e.isCompanion),
@@ -1572,10 +1587,78 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
       return true;
     }
 
+    const replaceTarget = (state.decklistReplaceTarget && state.decklistReplaceDeck === dk && targetZone === 'main')
+      ? String(state.decklistReplaceTarget)
+      : '';
+    if (replaceTarget) {
+      const nextRaw = replaceCardEntryInDecklist(curRaw, replaceTarget, card.name, { set: card.set, collectorNumber: card.collectorNumber });
+      state.decklistReplaceTarget = '';
+      state.decklistReplaceDeck = '';
+      commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card] });
+      showToast(tr(`"${replaceTarget}" substituída por "${card.flavorName || card.name}"!`, `"${replaceTarget}" replaced with "${card.flavorName || card.name}"!`));
+      return true;
+    }
+
     const nextRaw = updateCardQtyInDecklist(curRaw, card.name, targetZone, 1, { set: card.set, collectorNumber: card.collectorNumber });
     commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card] });
     const zoneLabel = targetZone === 'wishlist' ? 'Wishlist' : (targetZone === 'sideboard' ? 'Sideboard' : tr('Deck', 'Deck'));
-    showToast(tr(`+1 "${card.name}" adicionado em ${zoneLabel}!`, `+1 "${card.name}" added to ${zoneLabel}!`));
+    showToast(tr(`+1 "${card.flavorName || card.name}" adicionado em ${zoneLabel}!`, `+1 "${card.flavorName || card.name}" added to ${zoneLabel}!`));
+    return true;
+  }
+
+  const removeNotFoundBtn = e.target.closest('[data-dl-remove-notfound]');
+  if (removeNotFoundBtn) {
+    const dk = removeNotFoundBtn.dataset.deckKey || state.selectedDeck || '';
+    const rawName = removeNotFoundBtn.dataset.dlRemoveNotfound || '';
+    if (!dk || !rawName) return true;
+    const nextRaw = removeCardEntryFromDecklist(getSavedDecklistText(dk), rawName);
+    if (state.decklistReplaceTarget === rawName && state.decklistReplaceDeck === dk) {
+      state.decklistReplaceTarget = '';
+      state.decklistReplaceDeck = '';
+    }
+    commitDecklistEdit(dk, nextRaw, render);
+    showToast(tr(`Linha "${rawName}" removida da decklist.`, `Line "${rawName}" removed from decklist.`));
+    return true;
+  }
+
+  const replaceNotFoundBtn = e.target.closest('[data-dl-replace-notfound]');
+  if (replaceNotFoundBtn) {
+    const dk = replaceNotFoundBtn.dataset.deckKey || state.selectedDeck || '';
+    const rawName = replaceNotFoundBtn.dataset.dlReplaceNotfound || '';
+    if (!dk || !rawName) return true;
+    state.deckBuilderOpen = true;
+    state.decklistReplaceTarget = rawName;
+    state.decklistReplaceDeck = dk;
+    runDeckBuilderSearch(dk, rawName, render);
+    const panel = document.getElementById('dl-deck-builder-panel');
+    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return true;
+  }
+
+  const cancelReplaceBtn = e.target.closest('[data-dl-cancel-replace]');
+  if (cancelReplaceBtn) {
+    state.decklistReplaceTarget = '';
+    state.decklistReplaceDeck = '';
+    render();
+    return true;
+  }
+
+  const keepVariantBtn = e.target.closest('[data-dl-keep-variant]');
+  if (keepVariantBtn) {
+    const dk = keepVariantBtn.dataset.deckKey || state.selectedDeck || '';
+    const keepName = keepVariantBtn.dataset.dlKeepVariant || '';
+    const zone = keepVariantBtn.dataset.variantZone || 'main';
+    const vSet = keepVariantBtn.dataset.variantSet || '';
+    const vNum = keepVariantBtn.dataset.variantNum || '';
+    let removeList = [];
+    try {
+      const parsed = JSON.parse(keepVariantBtn.dataset.removeVariants || '[]');
+      if (Array.isArray(parsed)) removeList = parsed;
+    } catch (_) {}
+    if (!dk || !keepName || !removeList.length) return true;
+    const nextRaw = keepPreferredVariantInDecklist(getSavedDecklistText(dk), keepName, removeList, { set: vSet, collectorNumber: vNum, zone });
+    commitDecklistEdit(dk, nextRaw, render);
+    showToast(tr(`Versão "${keepName}" mantida e duplicata removida!`, `Kept "${keepName}" and removed duplicate!`));
     return true;
   }
 
@@ -1639,6 +1722,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
   if (cardQtyBtn) {
     const dk = cardQtyBtn.dataset.deckKey || state.selectedDeck || '';
     const cname = cardQtyBtn.dataset.dlCardQty || '';
+    const inputName = cardQtyBtn.dataset.inputName || cname;
     const delta = Number(cardQtyBtn.dataset.qtyDelta) || 0;
     const zone = cardQtyBtn.dataset.cardZone || 'main';
     if (!dk || !cname || !delta) return true;
@@ -1654,7 +1738,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
         return true;
       }
     }
-    const nextRaw = updateCardQtyInDecklist(getSavedDecklistText(dk), cname, zone, delta);
+    const nextRaw = updateCardQtyInDecklist(getSavedDecklistText(dk), inputName, zone, delta, { aliases: [cname, targetCard && targetCard.flavorName].filter(Boolean) });
     commitDecklistEdit(dk, nextRaw, render);
     return true;
   }
@@ -1665,6 +1749,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     const fromZone = moveZoneBtn.dataset.dlMoveZone || 'main';
     const toZone = moveZoneBtn.dataset.toZone || 'wishlist';
     const cname = moveZoneBtn.dataset.cardName || '';
+    const inputName = moveZoneBtn.dataset.inputName || cname;
     if (!dk || !cname) return true;
 
     if (toZone === 'sideboard' && state.deckBuilderStrictRules !== false) {
@@ -1677,12 +1762,12 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
         return true;
       }
     }
-    const nextRaw = moveCardZoneInDecklist(getSavedDecklistText(dk), cname, fromZone, toZone);
+    const nextRaw = moveCardZoneInDecklist(getSavedDecklistText(dk), inputName, fromZone, toZone);
     state.decklistMenuCard = '';
     commitDecklistEdit(dk, nextRaw, render);
     showToast(toZone === 'wishlist'
-      ? tr(`"${cname}" movida para a Wishlist!`, `"${cname}" moved to Wishlist!`)
-      : tr(`"${cname}" movida para o Sideboard!`, `"${cname}" moved to Sideboard!`));
+      ? tr(`"${inputName}" movida para a Wishlist!`, `"${inputName}" moved to Wishlist!`)
+      : tr(`"${inputName}" movida para o Sideboard!`, `"${inputName}" moved to Sideboard!`));
     return true;
   }
 
@@ -1690,11 +1775,12 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
   if (removeMainBtn) {
     const dk = removeMainBtn.dataset.deckKey || state.selectedDeck || '';
     const cname = removeMainBtn.dataset.dlRemoveMain || '';
+    const inputName = removeMainBtn.dataset.inputName || cname;
     if (!dk || !cname) return true;
-    const nextRaw = updateCardQtyInDecklist(getSavedDecklistText(dk), cname, 'main', 0, { setExact: true });
+    const nextRaw = updateCardQtyInDecklist(getSavedDecklistText(dk), inputName, 'main', 0, { setExact: true, aliases: [cname] });
     state.decklistMenuCard = '';
     commitDecklistEdit(dk, nextRaw, render);
-    showToast(tr(`"${cname}" removida do deck.`, `"${cname}" removed from deck.`));
+    showToast(tr(`"${inputName}" removida do deck.`, `"${inputName}" removed from deck.`));
     return true;
   }
 

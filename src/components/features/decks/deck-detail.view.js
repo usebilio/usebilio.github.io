@@ -17,7 +17,7 @@ import {
   deckAccent
 } from '../../../lib/decks/deck-style.service.js';
 import { getSavedDeckAnalysis } from '../../../lib/deck-analysis/deck-analysis-meta.js';
-import { getSavedDecklistText } from '../../../services/decklist-storage.service.js';
+import { getSavedDecklistText, getDeckCardsCacheEntry } from '../../../services/decklist-storage.service.js';
 import { getDeckPublicInfo } from '../../../services/cloud/public-decks.cloud.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
 import { calcStats, calcTurnStats, groupPlayers } from '../../../lib/stats/stats.utils.js';
@@ -64,7 +64,16 @@ export function renderDeckDetailPage(activeDeckObj) {
   if (subTab === 'analysis' && !isPro) subTab = 'summary';
 
   const savedTxt = getSavedDecklistText(deckKey);
-  const savedCardCount = savedTxt ? parseDecklistText(savedTxt).reduce((a, b) => a + b.qty, 0) : 0;
+  const deckCache = savedTxt ? getDeckCardsCacheEntry(deckKey) : null;
+  const parsedEntries = savedTxt ? parseDecklistText(savedTxt) : [];
+  const parsedMainCount = parsedEntries
+    .filter(e => !e.isWishlist && !e.isSideboard)
+    .reduce((a, b) => a + b.qty, 0);
+  const cacheNotFoundCount = (deckCache && !deckCache.loading && Array.isArray(deckCache.notFound)) ? deckCache.notFound.length : 0;
+  const resolvedMainCount = (deckCache && !deckCache.loading && Array.isArray(deckCache.cards) && deckCache.cards.length)
+    ? deckCache.cards.filter(c => !c.isWishlist && !c.isSideboard).reduce((a, b) => a + (Number(b.qty) || 1), 0)
+    : parsedMainCount;
+  const savedCardCount = resolvedMainCount;
   const savedAnalysis = isPro ? getSavedDeckAnalysis(deckKey) : null;
 
   return `
@@ -193,6 +202,7 @@ export function renderDeckDetailPage(activeDeckObj) {
               ${ddIcon('layers', 14)}
               <span>${esc(tr('Decklist & Cartas', 'Decklist & Cards'))}</span>
               ${savedCardCount ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-neutral tabular-nums">${savedCardCount}</span>` : ''}
+              ${cacheNotFoundCount > 0 ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-loss tabular-nums" data-tip="${esc(tr(`${cacheNotFoundCount} carta(s) da lista não encontrada(s) no Scryfall`, `${cacheNotFoundCount} card(s) from decklist not found on Scryfall`))}">! ${cacheNotFoundCount}</span>` : ''}
             </button>
             ${isPro ? `
               <button type="button" role="tab" aria-selected="${subTab === 'analysis' ? 'true' : 'false'}"

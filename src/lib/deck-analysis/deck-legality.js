@@ -669,27 +669,67 @@ export function evaluateDeckLegality(cards, { deckKey = '', formatKey = 'command
     const prev = combinedByCard.get(k);
     if (prev) {
       prev.qty += Number(c.qty) || 1;
+      prev.entries.push(c);
     } else {
-      combinedByCard.set(k, { card: c, qty: Number(c.qty) || 1 });
+      combinedByCard.set(k, { card: c, qty: Number(c.qty) || 1, entries: [c] });
     }
   }
   const dupCards = [];
-  for (const { card: c, qty } of combinedByCard.values()) {
+  const duplicateVariantGroups = [];
+  for (const { card: c, qty, entries: cardEntries } of combinedByCard.values()) {
     const scryLeg = (scryFmt && c.legalities && typeof c.legalities === 'object') ? c.legalities[scryFmt] : '';
     const isRestricted = scryLeg === 'restricted';
     const maxAllowed = isRestricted ? 1 : getAllowedCopiesForCard(c, isSingleton);
     if (qty > maxAllowed) {
-      dupCards.push(`${c.name} (×${qty})`);
+      const distinctInputNames = new Set(cardEntries.map(v => String(v.inputName || v.name || '').trim().toLowerCase()).filter(Boolean));
+      const labelNames = Array.from(new Set(cardEntries.map(v => String(v.inputName || v.name || '').trim()).filter(Boolean)));
+      const dupLabel = labelNames.length > 1
+        ? `${c.name} (${labelNames.join(' + ')} · ×${qty})`
+        : `${c.name} (×${qty})`;
+      dupCards.push(dupLabel);
       tagCard(
         c.name,
         'duplicate',
         isRestricted ? tr('Restrita', 'Restricted') : tr('Duplicada', 'Duplicate'),
         isRestricted
           ? tr(`Carta restrita em ${fmtDef.pt}: máximo de 1 cópia (você tem ×${qty}).`, `Restricted in ${fmtDef.en}: max 1 copy (you have ×${qty}).`)
-          : (isSingleton
-            ? tr(`Carta duplicada (×${qty}) em formato Singleton (apenas terrenos básicos podem repetir).`, `Duplicate card (×${qty}) in a Singleton format (only basic lands may repeat).`)
-            : tr(`Excede o limite de ${maxAllowed} cópias somando Deck + Sideboard (×${qty}).`, `Exceeds the ${maxAllowed}-copy limit across Main + Sideboard (×${qty}).`))
+          : (labelNames.length > 1 && isSingleton
+            ? tr(`Mesma carta cadastrada com nomes diferentes (${labelNames.join(' e ')}) em formato Singleton.`, `Same card listed under different names (${labelNames.join(' and ')}) in a Singleton format.`)
+            : (isSingleton
+              ? tr(`Carta duplicada (×${qty}) em formato Singleton (apenas terrenos básicos podem repetir).`, `Duplicate card (×${qty}) in a Singleton format (only basic lands may repeat).`)
+              : tr(`Excede o limite de ${maxAllowed} cópias somando Deck + Sideboard (×${qty}).`, `Exceeds the ${maxAllowed}-copy limit across Main + Sideboard (×${qty}).`)))
       );
+
+      // Capture same-zone alternate-name duplicate groups so the player can explicitly pick which version to keep
+      if (distinctInputNames.size > 1) {
+        const byZone = new Map();
+        for (const v of cardEntries) {
+          const z = v.isSideboard ? 'sideboard' : 'main';
+          if (!byZone.has(z)) byZone.set(z, []);
+          byZone.get(z).push(v);
+        }
+        for (const [z, zList] of byZone.entries()) {
+          const zDistinct = new Set(zList.map(v => String(v.inputName || v.name || '').trim().toLowerCase()).filter(Boolean));
+          if (zDistinct.size > 1) {
+            duplicateVariantGroups.push({
+              canonicalName: c.name,
+              zone: z,
+              maxAllowed,
+              totalQty: zList.reduce((acc, v) => acc + (Number(v.qty) || 1), 0),
+              variants: zList.map(v => ({
+                inputName: String(v.inputName || v.name || '').trim(),
+                name: v.name || '',
+                flavorName: v.flavorName || '',
+                set: v.set || '',
+                setName: v.setName || '',
+                collectorNumber: v.collectorNumber || '',
+                imageSmall: v.imageSmall || v.imageNormal || '',
+                qty: Number(v.qty) || 1
+              }))
+            });
+          }
+        }
+      }
     }
   }
   if (dupCards.length) {
@@ -761,6 +801,7 @@ export function evaluateDeckLegality(cards, { deckKey = '', formatKey = 'command
     wishlistCount,
     allowedColors,
     issues,
+    duplicateVariantGroups,
     cardIssuesMap,
     illegalCardCount: cardIssuesMap.size
   };

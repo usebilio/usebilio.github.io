@@ -35,6 +35,113 @@ function companionSvg(size = 12) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`;
 }
 
+function renderNotFoundCardsBanner(deckKey, notFound) {
+  const missing = Array.isArray(notFound) ? notFound.filter(Boolean) : [];
+  if (!missing.length) return '';
+  const warnSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  const searchSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+  return `
+    <section id="dl-not-found-banner" class="nb-card-sm p-3.5 space-y-2.5 border-[#D7653A]">
+      <div class="flex items-start justify-between gap-2 flex-wrap">
+        <div class="space-y-0.5 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-md badge-loss inline-flex items-center gap-1.5 text-xs font-black">
+              ${warnSvg}
+              <span>${esc(tr(`${missing.length} carta${missing.length > 1 ? 's' : ''} não encontrada${missing.length > 1 ? 's' : ''} no Scryfall`, `${missing.length} card${missing.length > 1 ? 's' : ''} not found on Scryfall`))}</span>
+            </span>
+          </div>
+          <p class="text-[11px] font-semibold text-muted">
+            ${esc(tr('Estas linhas continuam na sua decklist, mas não foram reconhecidas e não contam na legalidade. O Bilio nunca remove cartas sozinho — escolha substituir ou remover cada uma:', 'These lines remain in your decklist text, but were not recognized and do not count toward legality. Bilio never deletes cards on its own — choose to replace or remove each one:'))}
+          </p>
+        </div>
+      </div>
+      <div class="space-y-1.5">
+        ${missing.map(name => `
+          <div class="p-2 rounded-lg bg-[#F6DFD7]/55 border border-[#4E3626]/60 flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs font-black font-mono break-all">${esc(name)}</span>
+            <div class="inline-flex items-center gap-1.5 shrink-0 flex-wrap">
+              <button type="button" data-dl-replace-notfound="${esc(name)}" data-deck-key="${esc(deckKey)}"
+                class="nb-btn nb-btn-yellow px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+                ${searchSvg}
+                <span>${esc(tr('Buscar / Substituir', 'Search / Replace'))}</span>
+              </button>
+              <button type="button" data-dl-remove-notfound="${esc(name)}" data-deck-key="${esc(deckKey)}"
+                class="nb-btn px-2.5 py-1 text-[11px] text-[#D7653A]">
+                ${esc(tr('Remover linha', 'Remove line'))}
+              </button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+}
+
+function renderDuplicateVariantsBanner(deckKey, legalityReport) {
+  const groups = (legalityReport && Array.isArray(legalityReport.duplicateVariantGroups))
+    ? legalityReport.duplicateVariantGroups
+    : [];
+  if (!groups.length) return '';
+  const layersSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>';
+  return `
+    <section id="dl-duplicate-variants-banner" class="nb-card-sm p-3.5 space-y-3 border-[#E2A64B]">
+      <div class="space-y-0.5">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded-md badge-pop-yellow inline-flex items-center gap-1.5 text-xs font-black">
+            ${layersSvg}
+            <span>${esc(tr(`Mesma carta cadastrada com nomes diferentes (${groups.length})`, `Same card listed under different names (${groups.length})`))}</span>
+          </span>
+        </div>
+        <p class="text-[11px] font-semibold text-muted">
+          ${esc(tr('O Bilio nunca decide qual edição manter por você. Escolha abaixo a versão que prefere manter no deck (a cópia duplicada será removida):', 'Bilio never picks a printing on your behalf. Choose which version you want to keep below (the duplicate copy will be removed):'))}
+        </p>
+      </div>
+      <div class="space-y-2.5">
+        ${groups.map(grp => {
+          const allInputNames = grp.variants.map(v => v.inputName);
+          return `
+            <div class="p-2.5 rounded-xl bg-[#F3ECE0] border border-[#4E3626]/60 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="text-xs font-black">${esc(grp.canonicalName)} <span class="font-bold text-muted">(${esc(tr(`${grp.totalQty} cópias · limite ${grp.maxAllowed}`, `${grp.totalQty} copies · limit ${grp.maxAllowed}`))})</span></div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${grp.variants.map(v => {
+                  const others = allInputNames.filter(n => n.toLowerCase() !== v.inputName.toLowerCase());
+                  const hasFlavor = v.flavorName && v.flavorName.toLowerCase() !== v.name.toLowerCase();
+                  const titleText = hasFlavor ? v.flavorName : v.inputName;
+                  const setLabel = v.set ? `${v.set.toUpperCase()}${v.collectorNumber ? ` #${v.collectorNumber}` : ''}${v.setName ? ` · ${v.setName}` : ''}` : (v.setName || '');
+                  return `
+                    <div class="p-2 rounded-lg bg-[#FCF8F0] border border-[#4E3626] flex items-center gap-2.5">
+                      ${v.imageSmall
+                        ? `<img src="${esc(v.imageSmall)}" alt="${esc(titleText)}" loading="lazy" class="w-11 rounded-md border border-[#4E3626] shrink-0 aspect-[488/680] object-cover bg-[#F3ECE0]" />`
+                        : `<div class="w-11 rounded-md border border-[#4E3626] shrink-0 aspect-[488/680] bg-[#F3ECE0]"></div>`}
+                      <div class="min-w-0 flex-1 space-y-1">
+                        <div class="text-xs font-black leading-tight truncate" title="${esc(titleText)}">${esc(titleText)}</div>
+                        ${hasFlavor ? `<div class="text-[10px] font-bold text-muted truncate">${esc(v.name)}</div>` : ''}
+                        ${setLabel ? `<div class="text-[10px] font-semibold text-muted truncate">${esc(setLabel)}</div>` : ''}
+                        <button type="button"
+                          data-dl-keep-variant="${esc(v.inputName)}"
+                          data-remove-variants="${esc(JSON.stringify(others))}"
+                          data-variant-set="${esc(v.set || '')}"
+                          data-variant-num="${esc(v.collectorNumber || '')}"
+                          data-variant-zone="${esc(grp.zone || 'main')}"
+                          data-deck-key="${esc(deckKey)}"
+                          class="nb-btn nb-btn-yellow px-2.5 py-1 text-[11px] mt-0.5">
+                          ${esc(tr('Manter esta versão', 'Keep this version'))}
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `;
+}
+
 function getCardIssueBadgeHtml(card, legalityReport) {
   const map = legalityReport && legalityReport.cardIssuesMap ? legalityReport.cardIssuesMap : null;
   if (!map) return '';
@@ -140,12 +247,12 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
             ${zoneKey === 'main' ? `
               <div class="pt-1 mt-1 border-t border-[#DCCBAE] space-y-1">
                 ${!showCmd && !showComp ? `
-                  <button type="button" data-dl-move-zone="main" data-to-zone="${isCmdFormat ? 'wishlist' : 'sideboard'}" data-card-name="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+                  <button type="button" data-dl-move-zone="main" data-to-zone="${isCmdFormat ? 'wishlist' : 'sideboard'}" data-card-name="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-deck-key="${esc(deckKey)}"
                     class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
                     <span>→ ${esc(isCmdFormat ? tr('Mover para Wishlist', 'Move to Wishlist') : tr('Mover para Sideboard', 'Move to Sideboard'))}</span>
                   </button>
                 ` : ''}
-                <button type="button" data-dl-remove-main="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+                <button type="button" data-dl-remove-main="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-deck-key="${esc(deckKey)}"
                   class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold text-[#D7653A] inline-flex items-center gap-1.5 hover:bg-[#F6DFD7] cursor-pointer">
                   <span>× ${esc(tr('Remover do deck', 'Remove from deck'))}</span>
                 </button>
@@ -155,14 +262,17 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
         ` : ''}
       </div>
       <div class="flex items-center justify-between gap-1 px-0.5">
-        <span class="text-[11px] font-extrabold truncate" title="${esc(c.name)}${c.set ? ` (${c.set.toUpperCase()} #${c.collectorNumber})` : ''}">${esc(c.name)}</span>
+        <div class="min-w-0 flex-1">
+          <div class="text-[11px] font-extrabold truncate" title="${esc(c.flavorName || c.name)}${c.flavorName && c.flavorName.toLowerCase() !== c.name.toLowerCase() ? ` (${c.name})` : ''}${c.set ? ` (${c.set.toUpperCase()} #${c.collectorNumber})` : ''}">${esc(c.flavorName || c.name)}</div>
+          ${c.flavorName && c.flavorName.toLowerCase() !== c.name.toLowerCase() ? `<div class="text-[9px] font-bold text-muted truncate leading-tight">${esc(c.name)}</div>` : ''}
+        </div>
         <div class="inline-flex items-center gap-1 shrink-0">
           ${canAdjustQty ? `
-            <button type="button" data-dl-card-qty="${esc(c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+            <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
               aria-label="${esc(tr('Diminuir quantidade', 'Decrease quantity'))}"
               class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/60 bg-[#FCF8F0] hover:bg-[#F6DFD7] inline-flex items-center justify-center cursor-pointer">−</button>
             <span class="text-[10px] font-black tabular-nums">${c.qty}</span>
-            <button type="button" data-dl-card-qty="${esc(c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+            <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
               aria-label="${esc(tr('Aumentar quantidade', 'Increase quantity'))}"
               class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/60 bg-[#FCF8F0] hover:bg-[#C8CF7A] inline-flex items-center justify-center cursor-pointer">+</button>
           ` : ''}
@@ -197,15 +307,15 @@ function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = nu
           <span class="font-black text-muted tabular-nums w-4 shrink-0">${c.qty}</span>
           ${showCmd ? `<span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-yellow font-black shrink-0">★ CMD</span>` : ''}
           ${showComp ? `<span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-purple font-black shrink-0">★ 101ª</span>` : ''}
-          <span class="font-extrabold truncate group-hover:underline">${esc(c.name)}</span>
+          <span class="font-extrabold truncate group-hover:underline">${esc(c.flavorName || c.name)}${c.flavorName && c.flavorName.toLowerCase() !== c.name.toLowerCase() ? ` <span class="text-[10px] font-semibold text-muted">(${esc(c.name)})</span>` : ''}</span>
         </button>
         <div class="flex items-center gap-1 shrink-0">
           ${issueBadge}
           ${c.manaCost ? `<span class="text-[10px] font-mono font-bold text-muted">${esc(c.manaCost.replace(/[{}]/g, ''))}</span>` : ''}
           ${canAdjustQty ? `
-            <button type="button" data-dl-card-qty="${esc(c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+            <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
               class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] hover:bg-[#F6DFD7] inline-flex items-center justify-center cursor-pointer">−</button>
-            <button type="button" data-dl-card-qty="${esc(c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+            <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
               class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] hover:bg-[#C8CF7A] inline-flex items-center justify-center cursor-pointer">+</button>
           ` : ''}
           ${cmdAction ? (cmdAction.kind === 'remove' ? `
@@ -240,7 +350,7 @@ function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = nu
             ${ddIcon('dots', 11)}
           </button>
           ${zoneKey === 'main' ? `
-            <button type="button" data-dl-remove-main="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+            <button type="button" data-dl-remove-main="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-deck-key="${esc(deckKey)}"
               data-tip="${esc(tr('Remover carta do deck', 'Remove card from deck'))}"
               class="px-1 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] text-[#D7653A] hover:bg-[#F6DFD7] cursor-pointer">×</button>
           ` : ''}
@@ -615,6 +725,10 @@ export function ddRenderDecklistTab(deckKey) {
 
       ${!isLoading && !(cache && cache.error) ? ddRenderDeckLegalityBanner(legalityReport) : ''}
 
+      ${!isLoading && !(cache && cache.error) ? renderDuplicateVariantsBanner(deckKey, legalityReport) : ''}
+
+      ${!isLoading && !(cache && cache.error) ? renderNotFoundCardsBanner(deckKey, cache && cache.notFound) : ''}
+
       ${!isLoading && !(cache && cache.error) && templateBp ? ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { commanders, formatKey }) : ''}
 
       ${isLoading ? `
@@ -639,7 +753,7 @@ export function ddRenderDecklistTab(deckKey) {
             hasCommandZone
               ? `Showing ${shownCount} of ${totalLoaded} cards (${commanderCount} commander${commanderCount !== 1 ? 's' : ''}${companionCount > 0 ? ` + ${companionCount} companion` : ''} + ${mainCount} in deck)`
               : `Showing ${shownCount} of ${totalLoaded} cards across ${groups.length} group(s)`
-          ))}</span>
+          ))}${(cache && Array.isArray(cache.notFound) && cache.notFound.length) ? ` · <strong class="text-[#D7653A]">${esc(tr(`${cache.notFound.length} não encontrada${cache.notFound.length > 1 ? 's' : ''}`, `${cache.notFound.length} not found`))}</strong>` : ''}</span>
           <span>${esc(tr('Use ⋯ em qualquer carta para definir comandante, mover ou editar', 'Use ⋯ on any card to set commander, move, or edit'))}</span>
         </div>
 

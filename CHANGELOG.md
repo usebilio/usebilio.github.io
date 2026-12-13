@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.21.0` (`usebilio/usebilio.github.io` · `98` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.22.0` (`usebilio/usebilio.github.io` · `98` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -14,8 +14,18 @@
 
 ## Registro de Sessões
 
+### 2026-12-13 — `v3.22.0`: Reconhecimento de `flavor_name` (Universes Beyond), Separação de Artes & Controle Total do Jogador
+- **Motivação:** bug reportado via Feedback Inbox em decks do Moxfield contendo cartas com nome alternativo (`flavor_name`, ex.: Marvel *Awesome Android* / *Loki's Double* e reprints de *Senhor dos Anéis* como *The Party Tree*), que falhavam silenciosamente no `POST /cards/collection` do Scryfall e causavam divergência `100 → 98` (e `102 → 100` após cadastro manual).
+- **Entregas:**
+  - **Resolução em cascata para `flavor_name`, apóstrofos curvos e nomes localizados (`decklist-parser.js`, `scryfall-collection.service.js`):** normalização tipográfica (`’` → `'`, tags `*F*`/`*E*` do Moxfield) + fallback automático `is:flavorname` (preservando a edição/arte alternativa), seguido de `/cards/named?fuzzy=` e `lang:any` exato.
+  - **Separação fiel entre arte `flavor_name` e edição oficial de Magic (`daResolveCanonicalNonFlavorPrint`):** linhas com nome alternativo (ex.: `1 Awesome Android`) mantêm a arte alternativa (`MSC #284`), enquanto linhas com o nome oficial sem código de set (ex.: `1 Containment Construct`) buscam a edição oficial não-flavor (`-is:flavorname`) em vez de duplicar o reskin mais recente.
+  - **Banner interativo de escolha de versão em duplicatas de nomes diferentes (`deck-legality.js`, `deck-detail-cards.view.js`, `decks.handlers.js`):** o Bilio nunca decide nem apaga cartas sozinho — quando um deck singleton (Commander) possui a mesma carta cadastrada sob dois nomes diferentes, exibe ambas as versões/artes lado a lado com o botão **`Manter esta versão`** em 1 clique. Em formatos de 60 cartas (4 cópias), somam normalmente contra o limite de 4.
+  - **Banner visível de Cartas Não Encontradas + modo Substituir no mesmo lugar (`deck-detail-cards.view.js`, `deck-detail-builder.view.js`, `decks.handlers.js`):** qualquer linha que não exista no Scryfall passa a ser listada explicitamente no topo com **`Buscar / Substituir`** (troca a linha in-place sem inflar a contagem) e **`Remover linha`**.
+  - **Contador alinhado na aba `Decklist & Cartas` (`deck-detail.view.js`):** conta apenas o deck principal (excluindo Wishlist/Sideboard) e exibe selo explícito **`! N`** quando houver cartas não reconhecidas.
+  - **Versão do Feedback Modal atualizada** para `3.22.0` (`feedback-modal.view.js`).
+
 ### 2026-12-12 — Fechamento do Dia (`v3.21.0`)
-- **Publicação atômica no GitHub Pages:** `v3.21.0` publicada ao vivo em `usebilio/usebilio.github.io` (`117` arquivos limpos, `98` módulos JS, `0` erros em `scripts/validate-arch.py`).
+- **Publicação atômica no GitHub Pages:** `v3.21.0` publicada ao vivo em `usebilio/usebilio.github.io` (Commit **`7cfd1daef9`** · `117` arquivos limpos, `98` módulos JS, `0` erros em `scripts/validate-arch.py`).
 - **Entregas do dia:**
   - **Pastas reais navegáveis na aba `Decks`:** ao mover um deck para dentro de uma pasta, ele sai da raiz de `Decks` e passa a viver dentro do Card de Pasta (com contagem de decks, Winrate agregado, histórico `V–D` e prévia dos decks). Clicar na pasta abre a tela interna com `← Voltar para Decks` (integrado ao `history-nav.js` e swipe-back no celular), enquanto busca/filtros de Bracket/Favoritos continuam encontrando decks dentro de pastas e a pílula `Ver todos` oferece visão plana opcional.
   - **Auto-detecção de cartas existentes nos Pacotes de Tema (`8×8`):** `resolveThemePackageAssignments` em `theme-packages.data.js` escaneia instantaneamente o texto oracle, tipos, keywords e sintaxe Scryfall (`o:`, `t:`, `otag:`, `mv<=`, `or`, `-` + sinônimos PT→EN) das cartas já carregadas do deck tanto para os 26 pacotes do catálogo quanto para `+ Novo Pacote` customizados — atualizando live os contadores da Bancada, do Navegador de Cartas e do `Preencher` automático sem duplicar o total `X/24`.

@@ -147,6 +147,8 @@ export const state = {
   deckBuilderResults: [],
   deckBuilderError: '',
   deckBuilderThreshold: null,
+  decklistReplaceTarget: '',
+  decklistReplaceDeck: '',
   // Bancada 2.0 (v3.17 preview): Theme Packages, Paginated Card Browser, Autofill & Undo
   deckBrowserOpen: false,
   deckBrowserDeckKey: '',
