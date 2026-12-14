@@ -1,5 +1,6 @@
 import { STORAGE_KEYS, readJson, writeJson } from '../../services/storage/storage.service.js';
 import { isEn, tr } from '../../services/i18n.service.js';
+import { deckTombstoneKey, pruneTombstoneMap } from '../data/cloud-merge.js';
 import { ICONS, PALETTE_OPTIONS, LEGACY_PALETTE_MAP } from '../constants/icons.js';
 import {
   MANA_ORDER,
@@ -188,9 +189,27 @@ const loadedRegistered = readJson(STORAGE_KEYS.REGISTERED_DECKS, INITIAL_REG_DEC
 export const registeredDecks = Array.isArray(loadedRegistered)
   ? loadedRegistered.filter(x => x && typeof x.deck === 'string' && x.deck.trim()).map(x => ({
       deck: x.deck.trim(),
-      format: String(x.format || 'commander')
+      format: String(x.format || 'commander'),
+      ...(typeof x.addedAt === 'string' && x.addedAt ? { addedAt: x.addedAt } : {})
     }))
   : [];
+
+const loadedDeletedDecks = readJson(STORAGE_KEYS.DELETED_DECKS, {});
+const deletedDecks = pruneTombstoneMap(loadedDeletedDecks, 150);
+
+function saveDeletedDecks({ silent = false } = {}) {
+  writeJson(STORAGE_KEYS.DELETED_DECKS, deletedDecks, { silent });
+}
+
+export function getDeletedDecks() {
+  return { ...deletedDecks };
+}
+
+export function replaceDeletedDecks(mapObj, { silent = true } = {}) {
+  Object.keys(deletedDecks).forEach(k => delete deletedDecks[k]);
+  Object.assign(deletedDecks, pruneTombstoneMap(mapObj, 150));
+  saveDeletedDecks({ silent });
+}
 
 export function saveRegisteredDecks() {
   writeJson(STORAGE_KEYS.REGISTERED_DECKS, registeredDecks);
@@ -209,21 +228,33 @@ export function isRegisteredDeck(deckKey, fmtKey = 'commander') {
 export function registerDeck(deckKey, fmtKey = 'commander') {
   const clean = String(deckKey || '').trim();
   if (!clean) return false;
+  const fmt = String(fmtKey || 'commander');
   const exists = registeredDecks.some(
-    x => x.deck.toLowerCase() === clean.toLowerCase() && (x.format || 'commander') === fmtKey
+    x => x.deck.toLowerCase() === clean.toLowerCase() && (x.format || 'commander') === fmt
   );
   if (exists) return false;
-  registeredDecks.push({ deck: clean, format: String(fmtKey || 'commander') });
+  const tKey = deckTombstoneKey(clean, fmt);
+  if (tKey && deletedDecks[tKey]) {
+    delete deletedDecks[tKey];
+    saveDeletedDecks({ silent: true });
+  }
+  registeredDecks.push({ deck: clean, format: fmt, addedAt: new Date().toISOString() });
   saveRegisteredDecks();
   return true;
 }
 
 export function unregisterDeck(deckKey, fmtKey = 'commander') {
+  const fmt = String(fmtKey || 'commander');
   const idx = registeredDecks.findIndex(
-    x => x.deck === deckKey && (x.format || 'commander') === fmtKey
+    x => x.deck === deckKey && (x.format || 'commander') === fmt
   );
   if (idx < 0) return false;
   registeredDecks.splice(idx, 1);
+  const tKey = deckTombstoneKey(deckKey, fmt);
+  if (tKey) {
+    deletedDecks[tKey] = new Date().toISOString();
+    saveDeletedDecks({ silent: true });
+  }
   saveRegisteredDecks();
   return true;
 }
@@ -233,7 +264,11 @@ export function replaceRegisteredDecks(arr) {
   if (Array.isArray(arr)) {
     arr.forEach(x => {
       if (x && typeof x.deck === 'string' && x.deck.trim()) {
-        registeredDecks.push({ deck: x.deck.trim(), format: String(x.format || 'commander') });
+        registeredDecks.push({
+          deck: x.deck.trim(),
+          format: String(x.format || 'commander'),
+          ...(typeof x.addedAt === 'string' && x.addedAt ? { addedAt: x.addedAt } : {})
+        });
       }
     });
   }
@@ -251,6 +286,7 @@ export function clearAllDeckData() {
   saveDeckFolders();
   registeredDecks.length = 0;
   saveRegisteredDecks();
+  replaceDeletedDecks({}, { silent: true });
 }
 
 export function getDeckCommanderInfo(deckName) {

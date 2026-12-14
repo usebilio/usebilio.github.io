@@ -4,6 +4,7 @@ import { getFormatDef } from '../config/formats.config.js';
 import { MONTHS } from '../../services/i18n.service.js';
 import { state, activeFormatKey, setActiveFormat, resetProfileFilters, getSelectedOpponents } from '../state/store.js';
 import { favoriteDecks } from '../decks/deck-style.service.js';
+import { matchTombstoneKey, pruneTombstoneMap } from './cloud-merge.js';
 
 /**
  * Default initial matches for a brand-new browser session.
@@ -84,6 +85,21 @@ function loadHubMatches() {
 
 let hubMatches = loadHubMatches();
 let activeMatchesCache = [];
+const deletedMatches = pruneTombstoneMap(readJson(STORAGE_KEYS.DELETED_MATCHES, {}), 250);
+
+function saveDeletedMatches({ silent = true } = {}) {
+  writeJson(STORAGE_KEYS.DELETED_MATCHES, deletedMatches, { silent });
+}
+
+export function getDeletedMatches() {
+  return { ...deletedMatches };
+}
+
+export function replaceDeletedMatches(mapObj, { silent = true } = {}) {
+  Object.keys(deletedMatches).forEach(k => delete deletedMatches[k]);
+  Object.assign(deletedMatches, pruneTombstoneMap(mapObj, 250));
+  saveDeletedMatches({ silent });
+}
 
 function persistHubMatches({ silent = false } = {}) {
   writeJson(STORAGE_KEYS.HUB_MATCHES, hubMatches, { silent });
@@ -137,6 +153,11 @@ export function clearDemoMatches() {
 
 export function addPendingMatch(match) {
   const rec = normalizeMatchRecord({ ...match, isDemo: false, pending: true }, hubMatches.length);
+  const tKey = matchTombstoneKey(rec.id, rec.format);
+  if (tKey && deletedMatches[tKey]) {
+    delete deletedMatches[tKey];
+    saveDeletedMatches({ silent: true });
+  }
   hubMatches.push(rec);
   persistHubMatches();
   rebuildMatches();
@@ -151,6 +172,13 @@ export function deleteMatchById(id, fmtKey = activeFormatKey) {
   const idx = hubMatches.findIndex(x => x.id === id && (x.format || 'commander') === fmtKey);
   if (idx < 0) return null;
   const removed = hubMatches.splice(idx, 1)[0];
+  if (removed && !removed.isDemo) {
+    const tKey = matchTombstoneKey(removed.id, removed.format || fmtKey);
+    if (tKey) {
+      deletedMatches[tKey] = new Date().toISOString();
+      saveDeletedMatches({ silent: true });
+    }
+  }
   persistHubMatches();
   rebuildMatches();
   return removed;

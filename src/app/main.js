@@ -1,8 +1,8 @@
 import { state } from '../lib/state/store.js';
 import { applyTheme, initSystemThemeListener } from '../lib/config/themes.config.js';
 import { tr } from '../services/i18n.service.js';
-import { initAutoFileSync } from '../services/storage/backup.service.js';
-import { initCloudSync, cloudState } from '../services/cloud/firebase.service.js';
+import { initAutoFileSync, exportBackupJson } from '../services/storage/backup.service.js';
+import { initCloudSync, reconcileHubWithCloud, cloudState } from '../services/cloud/firebase.service.js';
 import { initFriendsCloud, friendsState } from '../services/cloud/friends.cloud.js';
 import { initMetricsCloud, metricsState } from '../services/cloud/metrics.cloud.js';
 import { daUiState } from '../lib/deck-analysis/deck-analysis-meta.js';
@@ -112,7 +112,14 @@ function render(preserveFocusId = null) {
         <div class="nb-card-sm bg-[#F1D27A] px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="px-2 py-0.5 rounded-md badge-pop-purple">DEMO</span>
-            <span class="font-extrabold">${tr('Modo Demonstração (10 partidas fictícias) — explore todos os gráficos, Raio-X e Performance à vontade!', 'Demo Mode (10 sample matches) — explore all charts, X-Ray, and Performance freely!')}</span>
+            <span class="font-extrabold">${tr(
+              cloudState.user
+                ? 'Modo Demonstração ativo — a sincronização com o Google fica pausada até você limpar o exemplo.'
+                : 'Modo Demonstração (10 partidas fictícias) — explore todos os gráficos, Raio-X e Performance à vontade!',
+              cloudState.user
+                ? 'Demo Mode active — Google Cloud Sync stays paused until you clear the demo data.'
+                : 'Demo Mode (10 sample matches) — explore all charts, X-Ray, and Performance freely!'
+            )}</span>
           </div>
           <button type="button" id="btn-clear-demo-matches" class="nb-btn px-3 py-1 text-xs shrink-0">
             ${tr('Limpar exemplo e começar do zero ×', 'Clear demo & start fresh ×')}
@@ -122,6 +129,49 @@ function render(preserveFocusId = null) {
     } else {
       demoBanner.classList.add('hidden');
       demoBanner.innerHTML = '';
+    }
+  }
+
+  const syncAlertBanner = document.getElementById('cloud-sync-alert-banner');
+  if (syncAlertBanner) {
+    const showSyncAlert = Boolean(
+      cloudState.user
+      && !isDemoMode()
+      && (cloudState.status === 'error' || (cloudState.status === 'offline' && cloudState.hasPendingSync))
+    );
+    if (showSyncAlert) {
+      const isSizeLimit = cloudState.lastError === 'doc_size_limit';
+      const isOffline = cloudState.status === 'offline';
+      const warnSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+      syncAlertBanner.classList.remove('hidden');
+      syncAlertBanner.innerHTML = `
+        <div class="nb-card-sm bg-[#F6DFD7] border-[#D7653A] px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs">
+          <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span class="px-2 py-0.5 rounded-md badge-loss inline-flex items-center gap-1 font-black shrink-0">${warnSvg}<span>${isOffline ? tr('OFFLINE', 'OFFLINE') : tr('SYNC', 'SYNC')}</span></span>
+            <span class="font-extrabold text-[#4E3626]">${
+              isSizeLimit
+                ? tr('Sua conta atingiu o limite de tamanho da nuvem (1 MB). Seus dados estão seguros neste aparelho — exporte um backup JSON e remova decklists muito antigas.', 'Your cloud account reached the 1 MB document limit. Your data is safe on this device — export a JSON backup and trim unused decklists.')
+                : (isOffline
+                  ? tr('Sem internet: suas alterações estão salvas neste aparelho e serão mescladas na sua conta Google assim que reconectar.', 'Offline: your changes are safely saved on this device and will merge with your Google account once reconnected.')
+                  : tr('Não foi possível sincronizar agora — suas alterações continuam salvas localmente e não serão perdidas.', 'Could not sync right now — your changes remain safely saved locally and will not be lost.'))
+            }</span>
+          </div>
+          <div class="inline-flex items-center gap-1.5 shrink-0 flex-wrap">
+            ${isSizeLimit ? `
+              <button type="button" id="btn-sync-export-backup" class="nb-btn px-3 py-1 text-xs">
+                ${tr('Exportar Backup JSON', 'Export JSON Backup')}
+              </button>
+            ` : `
+              <button type="button" id="btn-retry-cloud-sync" class="nb-btn nb-btn-yellow px-3 py-1 text-xs">
+                ${tr('Sincronizar agora', 'Sync now')}
+              </button>
+            `}
+          </div>
+        </div>
+      `;
+    } else {
+      syncAlertBanner.classList.add('hidden');
+      syncAlertBanner.innerHTML = '';
     }
   }
 
@@ -277,6 +327,19 @@ document.addEventListener('click', e => {
     setTimeout(() => keyBtn.classList.remove('bilio-key-press'), 210);
   }
   try {
+    if (e.target.closest('#btn-retry-cloud-sync')) {
+      reconcileHubWithCloud().then(ok => {
+        showToast(ok
+          ? tr('Conta Google sincronizada e mesclada com sucesso!', 'Google account synced and merged!')
+          : tr('Ainda sem conexão com a nuvem — seus dados seguem salvos localmente.', 'Still unable to reach cloud — your data remains saved locally.'), ok ? 'success' : 'error');
+      });
+      return;
+    }
+    if (e.target.closest('#btn-sync-export-backup')) {
+      exportBackupJson();
+      showToast(tr('Backup JSON exportado com sucesso!', 'JSON backup exported!'));
+      return;
+    }
     if (handleDecklistShareClick(e, ctx)) return;
     if (handleMatchShareClick(e)) return;
     if (handleRecapClick(e)) return;

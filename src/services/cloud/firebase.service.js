@@ -1,8 +1,15 @@
 import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase.config.js';
-import { onStorageMutated } from '../storage/storage.service.js';
+import {
+  STORAGE_KEYS,
+  onStorageMutated,
+  isCloudSyncDirty,
+  markCloudSyncDirty,
+  clearCloudSyncDirty
+} from '../storage/storage.service.js';
 import { buildBackupPayload, importBackupJsonText } from '../storage/backup.service.js';
 import { state, savePlayerName } from '../../lib/state/store.js';
-import { getAllMatches, hasPersonalSeed, isDemoMode, replaceAllMatches } from '../../lib/data/matches.repository.js';
+import { isDemoMode } from '../../lib/data/matches.repository.js';
+import { mergeHubPayloads } from '../../lib/data/cloud-merge.js';
 
 const FIREBASE_SDK_VERSION = '10.14.1';
 const FIREBASE_CDN_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
@@ -32,7 +39,9 @@ export const cloudState = {
   feedbackError: '',
   status: isFirebaseConfigured() ? 'idle' : 'unconfigured', // 'unconfigured' | 'idle' | 'signing_in' | 'syncing' | 'synced' | 'offline' | 'error'
   lastSyncedAt: '',
-  lastError: ''
+  lastError: '',
+  hasPendingSync: isCloudSyncDirty(),
+  payloadBytes: 0
 };
 
 function notifyUi() {
@@ -119,31 +128,43 @@ function getUserHubDocRef(fsMod, uid) {
   return fsMod.doc(fbDb, 'users', uid, 'hub', 'state');
 }
 
-function mergeLocalAndCloudMatches(cloudMatches, localMatches) {
-  const result = Array.isArray(cloudMatches) ? cloudMatches.slice() : [];
-  const seen = new Set(result.map(m => `${m.format || 'commander'}::${m.id}`));
-  let addedFromLocal = 0;
-  for (const m of localMatches) {
-    if (m.isDemo) continue;
-    const k = `${m.format || 'commander'}::${m.id}`;
-    if (!seen.has(k)) {
-      seen.add(k);
-      result.push(m);
-      addedFromLocal++;
-    }
+const CRITICAL_SYNC_KEYS = new Set([
+  STORAGE_KEYS.REGISTERED_DECKS,
+  STORAGE_KEYS.HUB_MATCHES,
+  STORAGE_KEYS.DECKLISTS,
+  STORAGE_KEYS.DELETED_DECKS,
+  STORAGE_KEYS.DELETED_MATCHES,
+  STORAGE_KEYS.DECK_META,
+  STORAGE_KEYS.DECK_FOLDERS
+]);
+
+const FIRESTORE_SAFE_DOC_BYTES = 980000; // Firestore hard doc limit is 1,048,576 bytes
+
+function estimatePayloadBytes(obj) {
+  try {
+    const str = JSON.stringify(obj);
+    return typeof Blob !== 'undefined' ? new Blob([str]).size : str.length;
+  } catch (_) {
+    return 0;
   }
-  return { merged: result, addedFromLocal };
 }
 
-export async function pushHubToCloud({ immediate = false } = {}) {
+export async function pushHubToCloud({ immediate = false, fast = false } = {}) {
   if (!cloudState.user || !fbDb || isApplyingRemote) return false;
   if (isDemoMode()) return false; // Never overwrite real cloud data with temporary 10-match Demo Mode
 
   if (!immediate) {
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => { pushHubToCloud({ immediate: true }); }, 650);
+    const delay = fast ? 220 : 650;
+    pushTimer = setTimeout(() => {
+      pushTimer = null;
+      pushHubToCloud({ immediate: true });
+    }, delay);
     return true;
   }
+
+  clearTimeout(pushTimer);
+  pushTimer = null;
 
   try {
     const { fsMod } = await loadFirebaseSdk();
@@ -152,6 +173,17 @@ export async function pushHubToCloud({ immediate = false } = {}) {
     notifyUi();
 
     const payload = sanitizeForFirestore(buildBackupPayload());
+    const approxBytes = estimatePayloadBytes(payload);
+    cloudState.payloadBytes = approxBytes;
+    if (approxBytes > FIRESTORE_SAFE_DOC_BYTES) {
+      cloudState.status = 'error';
+      cloudState.lastError = 'doc_size_limit';
+      cloudState.hasPendingSync = true;
+      markCloudSyncDirty('doc_size_limit');
+      notifyUi();
+      return false;
+    }
+
     const docRef = getUserHubDocRef(fsMod, cloudState.user.uid);
     await fsMod.setDoc(docRef, {
       ...payload,
@@ -159,12 +191,17 @@ export async function pushHubToCloud({ immediate = false } = {}) {
       updatedAt: fsMod.serverTimestamp()
     });
 
+    clearCloudSyncDirty();
+    cloudState.hasPendingSync = false;
     cloudState.status = 'synced';
     cloudState.lastSyncedAt = payload.exportedAt;
+    cloudState.lastError = '';
     notifyUi();
     return true;
   } catch (err) {
     console.error('[MTG Cloud Sync] push failed:', err);
+    markCloudSyncDirty('push_failed');
+    cloudState.hasPendingSync = true;
     cloudState.status = navigator.onLine === false ? 'offline' : 'error';
     cloudState.lastError = err && err.code ? String(err.code) : 'sync_failed';
     notifyUi();
@@ -186,6 +223,56 @@ function applyRemoteSnapshot(remoteData) {
   }
 }
 
+/**
+ * Safe bi-directional reconciliation: fetches latest cloud snapshot FIRST,
+ * non-destructively merges registeredDecks, deckMeta, deckStyles, decklists,
+ * folders, favorites, matches & tombstones, applies locally, and pushes ONLY
+ * when local changes need to be persisted to Firestore.
+ */
+export async function reconcileHubWithCloud({ user = cloudState.user } = {}) {
+  if (!user || !user.uid || !fbDb) return false;
+  if (isDemoMode()) return false;
+  try {
+    const { fsMod } = await loadFirebaseSdk();
+    const docRef = getUserHubDocRef(fsMod, user.uid);
+    cloudState.status = 'syncing';
+    cloudState.lastError = '';
+    notifyUi();
+
+    const snap = await fsMod.getDoc(docRef);
+    const localDirty = isCloudSyncDirty();
+    const localPayload = buildBackupPayload();
+
+    if (snap.exists()) {
+      const remoteData = snap.data();
+      const { mergedPayload, needsCloudPush } = mergeHubPayloads(remoteData, localPayload, {
+        preferRemoteScalar: !localDirty
+      });
+      applyRemoteSnapshot(mergedPayload);
+      if (needsCloudPush || localDirty) {
+        return await pushHubToCloud({ immediate: true });
+      }
+      clearCloudSyncDirty();
+      cloudState.hasPendingSync = false;
+      cloudState.status = 'synced';
+      notifyUi();
+      return true;
+    }
+
+    // Brand-new cloud account: seed cloud with current local state (or clean blank hub)
+    if (!state.playerName && user.displayName) {
+      savePlayerName(user.displayName.split(' ')[0]);
+    }
+    return await pushHubToCloud({ immediate: true });
+  } catch (err) {
+    console.error('[MTG Cloud Sync] reconcile failed:', err);
+    cloudState.status = navigator.onLine === false ? 'offline' : 'error';
+    cloudState.lastError = err && err.code ? String(err.code) : 'hydrate_failed';
+    notifyUi();
+    return false;
+  }
+}
+
 async function hydrateAndSubscribeUser(user) {
   const { fsMod } = await loadFirebaseSdk();
   const docRef = getUserHubDocRef(fsMod, user.uid);
@@ -195,38 +282,10 @@ async function hydrateAndSubscribeUser(user) {
     unsubSnapshot = null;
   }
 
-  cloudState.status = 'syncing';
-  cloudState.lastError = '';
-  notifyUi();
+  await reconcileHubWithCloud({ user });
 
   try {
-    const snap = await fsMod.getDoc(docRef);
-    const localReal = isDemoMode() ? [] : getAllMatches().filter(m => !m.isDemo);
-
-    if (snap.exists()) {
-      const remoteData = snap.data();
-      const cloudMatches = Array.isArray(remoteData.matches) ? remoteData.matches : [];
-
-      if (cloudMatches.length === 0 && localReal.length > 0) {
-        // First time syncing from a device that already had local matches
-        await pushHubToCloud({ immediate: true });
-      } else {
-        const { merged, addedFromLocal } = mergeLocalAndCloudMatches(cloudMatches, localReal);
-        applyRemoteSnapshot({ ...remoteData, matches: merged });
-        if (addedFromLocal > 0) {
-          replaceAllMatches(merged, { silent: true });
-          await pushHubToCloud({ immediate: true });
-        }
-      }
-    } else {
-      // Brand-new cloud account: seed cloud with current local state (or clean blank hub)
-      if (!state.playerName && user.displayName) {
-        savePlayerName(user.displayName.split(' ')[0]);
-      }
-      await pushHubToCloud({ immediate: true });
-    }
-
-    // Real-time multi-device sync listener
+    // Real-time multi-device sync listener (non-destructive if local unsynced changes exist!)
     unsubSnapshot = fsMod.onSnapshot(
       docRef,
       nextSnap => {
@@ -234,7 +293,15 @@ async function hydrateAndSubscribeUser(user) {
         if (nextSnap.metadata && nextSnap.metadata.hasPendingWrites) return;
         const data = nextSnap.data();
         if (data && data.updatedByClient === CLIENT_SESSION_ID) return;
-        applyRemoteSnapshot(data);
+        if (isCloudSyncDirty() && !isDemoMode()) {
+          const { mergedPayload, needsCloudPush } = mergeHubPayloads(data, buildBackupPayload(), {
+            preferRemoteScalar: false
+          });
+          applyRemoteSnapshot(mergedPayload);
+          if (needsCloudPush) pushHubToCloud({ immediate: true });
+        } else {
+          applyRemoteSnapshot(data);
+        }
       },
       err => {
         cloudState.status = navigator.onLine === false ? 'offline' : 'error';
@@ -244,7 +311,7 @@ async function hydrateAndSubscribeUser(user) {
     );
   } catch (err) {
     cloudState.status = navigator.onLine === false ? 'offline' : 'error';
-    cloudState.lastError = err && err.code ? String(err.code) : 'hydrate_failed';
+    cloudState.lastError = err && err.code ? String(err.code) : 'listener_error';
     notifyUi();
   }
 }
@@ -380,14 +447,18 @@ export async function initCloudSync({ render, onDataChange } = {}) {
     return;
   }
 
-  // Push any local Hub mutations automatically to Firestore when signed in
-  onStorageMutated(() => {
-    if (!cloudState.user || isApplyingRemote) return;
-    pushHubToCloud({ immediate: false });
+  // Track and push any local Hub mutations automatically to Firestore (even during early boot!)
+  onStorageMutated(key => {
+    if (isApplyingRemote || isDemoMode()) return;
+    markCloudSyncDirty(key);
+    cloudState.hasPendingSync = true;
+    if (!cloudState.user) return;
+    pushHubToCloud({ immediate: false, fast: CRITICAL_SYNC_KEYS.has(key) });
   });
 
+  // Safe reconnect: ALWAYS fetch & merge before pushing so an old tab never overwrites newer cloud data!
   window.addEventListener('online', () => {
-    if (cloudState.user) pushHubToCloud({ immediate: true });
+    if (cloudState.user) reconcileHubWithCloud();
   });
   window.addEventListener('offline', () => {
     if (cloudState.user) {
@@ -395,6 +466,18 @@ export async function initCloudSync({ render, onDataChange } = {}) {
       notifyUi();
     }
   });
+
+  // Flush pending cloud writes immediately when the user switches apps or closes the tab
+  const flushPendingSync = () => {
+    if (!cloudState.user || isApplyingRemote || isDemoMode()) return;
+    if (pushTimer || isCloudSyncDirty()) {
+      pushHubToCloud({ immediate: true });
+    }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingSync();
+  });
+  window.addEventListener('pagehide', flushPendingSync);
 
   try {
     const { appMod, authMod, fsMod } = await loadFirebaseSdk();
@@ -484,6 +567,10 @@ export async function signInWithGoogle() {
 export async function signOutFromCloud() {
   if (!fbAuth) return { ok: false };
   try {
+    // Flush any pending unsynced changes before signing out so nothing is lost
+    if (cloudState.user && !isDemoMode() && (pushTimer || isCloudSyncDirty())) {
+      await pushHubToCloud({ immediate: true });
+    }
     const { authMod } = await loadFirebaseSdk();
     if (unsubSnapshot) {
       try { unsubSnapshot(); } catch (_) {}

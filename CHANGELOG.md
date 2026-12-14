@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.22.0` (`usebilio/usebilio.github.io` · `98` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.23.0` (`usebilio/usebilio.github.io` · `99` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,15 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-14 — `v3.23.0`: Blindagem Completa do Cloud Sync (Merge Não-Destrutivo, Tombstones & Reconexão Segura)
+- **Motivação:** bug reportado via Feedback Inbox de desaparecimento de deck recém-cadastrado na conta Google após dias sem acesso — auditoria revelou que o login/hidratação mesclava apenas `matches` (sobrescrevendo `registeredDecks`/`deckMeta`), o evento `online` fazia `setDoc` cego em abas antigas, e faltava flag persistente `dirty` + flush em `pagehide`/`visibilitychange`.
+- **Entregas:**
+  - **Engine pura de Merge Não-Destrutivo (`src/lib/data/cloud-merge.js`):** união CRDT-like (LWW Set + Maps) de `registeredDecks`, `deckMeta` (preservando `cardPrints`, `cardCategories`, `cardPackages`), `deckStyles`, `decklists`, `favorites`, `deckFolders` e `matches`, respeitando exclusões explícitas via tombstones com timestamp (`deletedDecks` / `deletedMatches`, limpos após 90 dias).
+  - **Reconexão segura (`reconcileHubWithCloud` em `firebase.service.js`):** `window.addEventListener('online')` agora primeiro baixa e mescla a nuvem antes de subir, eliminando sobrescritas por abas/dispositivos antigos; `onSnapshot` também mescla quando há alterações locais pendentes.
+  - **Flag persistente `dirty` + envio rápido + flush ao sair (`storage.service.js`, `firebase.service.js`):** registra `cmt_cloud_sync_dirty_v1` mesmo durante o boot antes do login concluir, acelera envio de mutações críticas para `220ms`, e força flush em `visibilitychange (hidden)`, `pagehide` e antes de `signOutFromCloud()`.
+  - **Banner visível de alerta de Sync + guarda de 1 MB + aviso no Modo Demo (`index.html`, `main.js`):** exibe alerta no topo com **`Sincronizar agora`** (ou **`Exportar Backup JSON`** se atingir o limite de 1 MB do Firestore) e avisa usuários logados quando o Modo Demo está pausando o sync.
+  - **Versão do Feedback Modal atualizada** para `3.23.0` (`feedback-modal.view.js`).
 
 ### 2026-12-13 — `v3.22.0`: Reconhecimento de `flavor_name` (Universes Beyond), Separação de Artes & Controle Total do Jogador
 - **Motivação:** bug reportado via Feedback Inbox em decks do Moxfield contendo cartas com nome alternativo (`flavor_name`, ex.: Marvel *Awesome Android* / *Loki's Double* e reprints de *Senhor dos Anéis* como *The Party Tree*), que falhavam silenciosamente no `POST /cards/collection` do Scryfall e causavam divergência `100 → 98` (e `102 → 100` após cadastro manual).

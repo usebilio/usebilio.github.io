@@ -2,7 +2,7 @@ import { STORAGE_KEYS, readJson, writeJson, onStorageMutated } from './storage.s
 import { state, setActiveFormat, setActiveTheme, saveLang, savePlayerName, resetProfileFilters } from '../../lib/state/store.js';
 import { MTG_FORMATS } from '../../lib/config/formats.config.js';
 import { MTG_THEMES, hasExplicitThemeChoice } from '../../lib/config/themes.config.js';
-import { getAllMatches, replaceAllMatches, clearAllHubMatches, rebuildMatches } from '../../lib/data/matches.repository.js';
+import { getAllMatches, replaceAllMatches, clearAllHubMatches, rebuildMatches, getDeletedMatches, replaceDeletedMatches } from '../../lib/data/matches.repository.js';
 import {
   favoriteDecks,
   saveFavoriteDecks,
@@ -14,6 +14,8 @@ import {
   replaceDeckFolders,
   registeredDecks,
   replaceRegisteredDecks,
+  getDeletedDecks,
+  replaceDeletedDecks,
   clearAllDeckData
 } from '../../lib/decks/deck-style.service.js';
 import {
@@ -77,7 +79,9 @@ export function buildBackupPayload() {
     deckStyles: { ...deckStyles },
     deckMeta: { ...deckMeta },
     deckFolders: deckFolders.slice(),
-    decklists: getAllSavedDecklists()
+    decklists: getAllSavedDecklists(),
+    deletedDecks: getDeletedDecks(),
+    deletedMatches: getDeletedMatches()
   };
 }
 
@@ -189,6 +193,12 @@ export function importBackupJsonText(rawText) {
 
   if (data.decklists && typeof data.decklists === 'object') {
     replaceAllSavedDecklists(data.decklists, { merge: true });
+  }
+  if (data.deletedDecks && typeof data.deletedDecks === 'object') {
+    replaceDeletedDecks(data.deletedDecks, { silent: true });
+  }
+  if (data.deletedMatches && typeof data.deletedMatches === 'object') {
+    replaceDeletedMatches(data.deletedMatches, { silent: true });
   }
   resetInMemoryDeckAnalysisCaches();
 
