@@ -1,7 +1,9 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
+import { getDeckCommanderInfo } from '../../../lib/decks/deck-style.service.js';
 import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories } from '../../../services/decklist-storage.service.js';
+import { getCommanderPreviewCards, isCommanderPreviewLoading } from '../../../services/scryfall-collection.service.js';
 import {
   isDeckCommanderCard,
   partitionDeckCardsForDisplay,
@@ -585,10 +587,13 @@ export function ddRenderDecklistTab(deckKey) {
     const activeFmt = getActiveFormat();
     const isCmdFormat = Boolean(activeFmt && activeFmt.cmdFormat);
     const formatKey = state.format || 'commander';
+    const cmdInfo = isCmdFormat ? getDeckCommanderInfo(deckKey) : null;
+    const previewCmds = isCmdFormat ? getCommanderPreviewCards(deckKey) : [];
+    const previewLoading = isCmdFormat ? isCommanderPreviewLoading(deckKey) : false;
     return `
       <div class="space-y-4">
-        ${isCmdFormat && state.deckBuilderOpen ? ddRenderTemplateBlueprintBar(deckKey, [], null, { commanders: [], formatKey }) : ''}
-        ${ddRenderDeckBuilderPanel(deckKey, [], null, { isCmdFormat, formatKey, commanders: [] })}
+        ${isCmdFormat ? ddRenderTemplateBlueprintBar(deckKey, previewCmds, null, { commanders: previewCmds, formatKey, isEmptyDeck: true, cmdInfo, previewLoading }) : ''}
+        ${ddRenderDeckBuilderPanel(deckKey, previewCmds, null, { isCmdFormat, formatKey, commanders: previewCmds })}
         ${editorBox}
       </div>
     `;

@@ -532,7 +532,8 @@ export async function searchScryfallCardsForBuilder(rawQuery, { allowedColors = 
   const q = String(rawQuery || '').trim();
   if (!q) return [];
 
-  const parts = [q];
+  const wrappedQ = /\bor\b/i.test(q) ? `(${q})` : q;
+  const parts = [wrappedQ];
   if (strictRules) {
     const scryFmt = SCRYFALL_BUILDER_FORMAT_MAP[formatKey] || '';
     if (scryFmt && !/\b(?:f|format|legal):/i.test(q)) {
@@ -583,7 +584,8 @@ export async function searchScryfallCardsPaginated(rawQuery, {
     return { cards: [], totalCards: 0, page: 1, totalPages: 1, startIdx: 0, endIdx: 0, hasPrev: false, hasNext: false, fullQuery: '', scryfallWebUrl: '' };
   }
 
-  const parts = [q];
+  const wrappedQ = /\bor\b/i.test(q) ? `(${q})` : q;
+  const parts = [wrappedQ];
   if (extraFilter && String(extraFilter).trim()) parts.push(String(extraFilter).trim());
   if (strictRules) {
     const scryFmt = SCRYFALL_BUILDER_FORMAT_MAP[formatKey] || '';
@@ -677,6 +679,60 @@ export async function searchScryfallCardsPaginated(rawQuery, {
     fullQuery: fullQ,
     scryfallWebUrl: `https://scryfall.com/search?q=${encodeURIComponent(fullQ)}&order=${encodeURIComponent(safeOrder)}`
   };
+}
+
+// ============================================================================
+// Commander Preview Fetcher (for existing Commander decks without a decklist)
+// Loads commander Scryfall data (typeLine, oracleText, keywords, cmc, art) so
+// Bancada 2.0 immediately suggests dynamic commander-specific themes!
+// ============================================================================
+const daCommanderPreviewCache = new Map(); // deckKey -> { sig, cards, loading }
+
+export function getCommanderPreviewCards(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const entry = clean ? daCommanderPreviewCache.get(clean) : null;
+  return (entry && Array.isArray(entry.cards)) ? entry.cards : [];
+}
+
+export function isCommanderPreviewLoading(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const entry = clean ? daCommanderPreviewCache.get(clean) : null;
+  return Boolean(entry && entry.loading);
+}
+
+export async function loadCommanderPreviewCards(deckKey, cmdNames = []) {
+  const clean = String(deckKey || '').trim();
+  const names = (Array.isArray(cmdNames) ? cmdNames : [])
+    .map(n => normalizeCardLookupName(n))
+    .filter(n => n.length >= 2);
+  if (!clean || !names.length) return [];
+
+  const sig = names.map(n => n.toLowerCase()).join('::');
+  const existing = daCommanderPreviewCache.get(clean);
+  if (existing && existing.sig === sig && (existing.loading || existing.cards.length)) {
+    return existing.cards;
+  }
+
+  daCommanderPreviewCache.set(clean, { sig, cards: existing ? existing.cards : [], loading: true });
+  try {
+    const entries = names.map(name => ({
+      qty: 1,
+      name,
+      set: '',
+      collectorNumber: '',
+      isCommander: true,
+      isCompanion: false,
+      isSideboard: false,
+      isWishlist: false
+    }));
+    const { cards } = await fetchDeckCardsFromScryfall(entries, { deckKey: clean });
+    const resolved = (Array.isArray(cards) ? cards : []).map(c => ({ ...c, isCommander: true, qty: 1 }));
+    daCommanderPreviewCache.set(clean, { sig, cards: resolved, loading: false });
+    return resolved;
+  } catch (_) {
+    daCommanderPreviewCache.set(clean, { sig, cards: [], loading: false });
+    return [];
+  }
 }
 
 

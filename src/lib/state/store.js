@@ -170,6 +170,7 @@ export const state = {
   deckBrowserResults: [],
   deckBrowserError: '',
   deckShowNewPkgForm: false,
+  deckShowAllThemeCatalog: false,
   deckNewPkgName: '',
   deckNewPkgTarget: '8',
   deckNewPkgQuery: '',

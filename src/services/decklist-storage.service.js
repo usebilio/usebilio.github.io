@@ -245,6 +245,11 @@ export function setDeckCompanionName(deckKey, cardName) {
 // Bancada 2.0: Custom Theme Packages (8×8) & Card-to-Package Assignments
 // ============================================================================
 
+const LEGACY_THEME_QUERY_MIGRATIONS = {
+  'otag:lifegain-payoff': 'otag:lifegain-matters or o:"whenever you gain life" or o:"you gain" o:"life"',
+  'otag:token-generator': 'otag:repeatable-token-generator or o:"create a" o:"token" or o:"tokens you control"'
+};
+
 export function getDeckThemePackages(deckKey) {
   const clean = String(deckKey || '').trim();
   const list = clean && deckMeta[clean] && Array.isArray(deckMeta[clean].themePackages)
@@ -252,13 +257,17 @@ export function getDeckThemePackages(deckKey) {
     : [];
   return list
     .filter(p => p && typeof p.id === 'string' && p.id.trim() && typeof p.name === 'string' && p.name.trim())
-    .map(p => ({
-      id: p.id.trim(),
-      name: p.name.trim().slice(0, 40),
-      target: Math.max(1, Math.min(40, Math.round(Number(p.target) || 8))),
-      query: String(p.query || '').trim().slice(0, 220),
-      isCustom: Boolean(p.isCustom)
-    }));
+    .map(p => {
+      const rawQ = String(p.query || '').trim().slice(0, 220);
+      const migratedQ = LEGACY_THEME_QUERY_MIGRATIONS[rawQ.toLowerCase()] || rawQ;
+      return {
+        id: p.id.trim(),
+        name: p.name.trim().slice(0, 40),
+        target: Math.max(1, Math.min(40, Math.round(Number(p.target) || 8))),
+        query: migratedQ,
+        isCustom: Boolean(p.isCustom)
+      };
+    });
 }
 
 export function addDeckThemePackage(deckKey, { id = '', name = '', target = 8, query = '', isCustom = false } = {}) {

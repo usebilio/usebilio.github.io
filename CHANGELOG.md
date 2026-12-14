@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.23.0` (`usebilio/usebilio.github.io` · `99` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.24.0` (`usebilio/usebilio.github.io` · `99` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,16 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-13 / 2026-12-14 — Fechamento do Dia (`v3.22.0` → `v3.24.0`)
+- **Entregas da sessão (`v3.24.0` — Temas Dinâmicos por Comandante, Bancada em Decks Vazios & Auditoria das 53 Queries Scryfall):**
+  - **Motor Dinâmico de Temas por Comandante (`theme-packages.data.js`, `deck-detail-builder.view.js`):** extração automática de qualquer tribo/subtipo da `typeLine` do(s) comandante(s) (250+ tribos do Magic com busca `t:<tribo> or o:"<tribo>"` e auto-detecção local de cartas já presentes na decklist) + análise semântica expandida para ~40 mecânicas reais de Commander; exibe apenas sugestões relevantes ao comandante (com link recolhido **`+ Ver catálogo completo`**).
+  - **Bancada de Construção 2.0 sempre liberada em decks existentes sem decklist (`deck-detail-cards.view.js`, `deck-detail-builder.view.js`, `scryfall-collection.service.js`, `decks.handlers.js`):** pré-carregamento automático do(s) comandante(s) no Scryfall (`loadCommanderPreviewCards`), botão **`+ Iniciar com Comandante`** e semeadura automática do comandante na Zona de Comando ao adicionar a primeira carta via Navegador/Busca/Preencher.
+  - **Auditoria ao vivo 53/53 queries Scryfall + precedência `or` + migração automática (`theme-packages.data.js`, `scryfall-collection.service.js`, `decklist-storage.service.js`):** corrigidas `Ganho de Vida` (`otag:lifegain-payoff` → `otag:lifegain-matters or ...`), `Tokens` (`otag:token-generator` → `otag:repeatable-token-generator or ...`) e `Terrenos · Untapped` (`is:untapped` → `-o:"enters tapped" ...`), envolvidas queries com `or` em `(...)` antes de `f:commander id<=...` e adicionada migração automática para pacotes já salvos.
+- **Também publicado nesta sessão:**
+  - **`v3.23.0` (Commit `a0e6d5ea14`):** blindagem completa do Cloud Sync (merge não-destrutivo CRDT-like em `src/lib/data/cloud-merge.js`, tombstones `deletedDecks`/`deletedMatches`, reconexão segura via `reconcileHubWithCloud()`, flag persistente `dirty`, flush em `pagehide`/`visibilitychange`/`signOut` e banner de alerta de Sync com guarda de 1 MB).
+  - **`v3.22.0` (Commit `e835a140fe`):** reconhecimento em cascata de `flavor_name` (Universes Beyond — Marvel, LOTR, Godzilla, Secret Lair), separação fiel de artes (`daResolveCanonicalNonFlavorPrint`), banner interativo de escolha de versão em duplicatas (zero decisões automáticas pelo jogador), banner visível de Cartas Não Encontradas com `Buscar / Substituir` in-place e contador alinhado na aba `Decklist & Cartas`.
+- **Pendências / lembretes para a próxima sessão:** acompanhar retorno dos usuários (Rafael e usuário do Brago), decidir próximos recursos de produto (Mão Inicial & London Mulligan interativo, preço estimado USD/R\$ do deck, Service Worker PWA offline) e revogar o token temporário do GitHub quando encerrar os deploys assistidos.
 
 ### 2026-12-14 — `v3.23.0`: Blindagem Completa do Cloud Sync (Merge Não-Destrutivo, Tombstones & Reconexão Segura)
 - **Motivação:** bug reportado via Feedback Inbox de desaparecimento de deck recém-cadastrado na conta Google após dias sem acesso — auditoria revelou que o login/hidratação mesclava apenas `matches` (sobrescrevendo `registeredDecks`/`deckMeta`), o evento `online` fazia `setDoc` cego em abas antigas, e faltava flag persistente `dirty` + flush em `pagehide`/`visibilitychange`.

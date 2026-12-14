@@ -4,6 +4,7 @@ import { getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
 import { getDeckThemePackages, getDeckCardPackageMap } from '../../../services/decklist-storage.service.js';
 import { getCommanderTemplateBlueprint } from '../../../lib/deck-analysis/deck-grouping.js';
 import {
+  THEME_PACKAGE_CATALOG,
   getCommanderThemeSuggestions,
   resolveThemePackageAssignments,
   LANDBASE_SHORTCUTS,
@@ -37,7 +38,7 @@ function undoSvg(size = 13) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
 }
 
-export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { commanders = [], formatKey = 'commander' } = {}) {
+export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { commanders = [], formatKey = 'commander', isEmptyDeck = false, cmdInfo = null, previewLoading = false } = {}) {
   const safeCards = Array.isArray(cards) ? cards : [];
   const bp = getCommanderTemplateBlueprint(safeCards, {
     thresholdOverride: state.deckBuilderThreshold,
@@ -45,14 +46,23 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
     deckKey,
     formatKey
   });
-  const deckCount = legalityReport && Number.isFinite(legalityReport.deckCount) ? legalityReport.deckCount : bp.totalMain;
+  const deckCount = isEmptyDeck
+    ? 0
+    : (legalityReport && Number.isFinite(legalityReport.deckCount) ? legalityReport.deckCount : bp.totalMain);
   const excess = Math.max(0, deckCount - 100);
 
   const themePkgs = getDeckThemePackages(deckKey);
   const pkgMap = getDeckCardPackageMap(deckKey);
   const activePkgIds = new Set(themePkgs.map(p => p.id.toLowerCase()));
-  const suggestions = getCommanderThemeSuggestions(commanders, 12, safeCards);
+  const suggestions = getCommanderThemeSuggestions(commanders, 8, isEmptyDeck ? [] : safeCards);
+  const suggestedIds = new Set(suggestions.map(s => s.id.toLowerCase()));
+  const extraCatalog = state.deckShowAllThemeCatalog
+    ? THEME_PACKAGE_CATALOG.filter(item => !suggestedIds.has(item.id.toLowerCase()))
+    : [];
   const commanderNameSet = new Set((Array.isArray(commanders) ? commanders : []).map(c => String(c.name || '').toLowerCase()));
+  const cmdDisplayLabel = commanders.length
+    ? commanders.map(c => c.flavorName || c.name).join(' // ')
+    : (cmdInfo && cmdInfo.cmd1 ? (cmdInfo.partner && cmdInfo.cmd2 ? `${cmdInfo.cmd1} // ${cmdInfo.cmd2}` : cmdInfo.cmd1) : '');
 
   // Resolve both manually assigned AND auto-detected existing deck cards for every Theme Package
   const { cardsByPkgId, uniqueThemeCardCount } = resolveThemePackageAssignments(safeCards, themePkgs, pkgMap, {
@@ -108,6 +118,28 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
           </div>
         </div>
 
+        ${isEmptyDeck && cmdDisplayLabel ? `
+          <div class="p-3 rounded-xl bg-[#F3ECE0] border-[1.5px] border-[#4E3626] flex items-center justify-between gap-3 flex-wrap">
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${commanders[0] && commanders[0].imageSmall
+                ? `<img src="${esc(commanders[0].imageSmall)}" alt="${esc(cmdDisplayLabel)}" class="w-10 rounded-md border border-[#4E3626] shrink-0 aspect-[488/680] object-cover bg-[#FCF8F0]" />`
+                : ''}
+              <div class="min-w-0">
+                <div class="text-xs font-black truncate">${esc(tr(`Construindo para: ${cmdDisplayLabel}`, `Building for: ${cmdDisplayLabel}`))}</div>
+                <div class="text-[11px] font-semibold text-muted">
+                  ${esc(previewLoading
+                    ? tr('Lendo tipo e texto do comandante no Scryfall para sugerir temas...', 'Reading commander type & oracle text on Scryfall to suggest themes...')
+                    : tr('Escolha os temas sugeridos abaixo, navegue pelas cartas ou adicione o comandante à Zona de Comando para começar.', 'Pick suggested themes below, browse cards, or seed your commander into the Command Zone to start.'))}
+                </div>
+              </div>
+            </div>
+            <button type="button" data-dl-seed-commander="${esc(deckKey)}"
+              class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs shrink-0">
+              ${esc(tr('+ Iniciar com Comandante', '+ Start with Commander'))}
+            </button>
+          </div>
+        ` : ''}
+
         <!-- SECTION 1: THEME PACKAGES (8×8) -->
         <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -122,10 +154,20 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
             </button>
           </div>
 
-          <!-- Smart Theme Suggestions for Commander -->
-          <div class="p-2.5 rounded-xl bg-[#F3ECE0] border border-[#DCCBAE] space-y-1.5">
-            <div class="text-[10px] font-black uppercase tracking-wider text-muted">
-              ${esc(tr('Sugestões de pacotes (clique para adicionar / remover)', 'Theme suggestions (click to toggle package)'))}
+          <!-- Dynamic Commander-Driven Theme Suggestions -->
+          <div class="p-2.5 rounded-xl bg-[#F3ECE0] border border-[#DCCBAE] space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+                ${esc(cmdDisplayLabel
+                  ? tr(`Sugestões para ${cmdDisplayLabel} (clique para ativar)`, `Theme suggestions for ${cmdDisplayLabel} (click to toggle)`)
+                  : tr('Sugestões de temas (clique para adicionar / remover)', 'Theme suggestions (click to toggle package)'))}
+              </div>
+              <button type="button" data-dl-toggle-all-themes="1"
+                class="text-[10px] font-black underline text-muted hover:text-[#4E3626] cursor-pointer">
+                ${esc(state.deckShowAllThemeCatalog
+                  ? tr('Ocultar catálogo completo', 'Hide full catalog')
+                  : tr('+ Ver catálogo completo', '+ View full catalog'))}
+              </button>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
               ${suggestions.map(s => {
@@ -133,7 +175,11 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
                 const lbl = isEn() ? s.labelEn : s.labelPt;
                 const matchHint = !isActive && s.deckMatches > 0 ? ` (${s.deckMatches})` : '';
                 return `
-                  <button type="button" data-dl-toggle-theme-pkg="${esc(s.id)}" data-deck-key="${esc(deckKey)}"
+                  <button type="button"
+                    data-dl-toggle-theme-pkg="${esc(s.id)}"
+                    data-pkg-name="${esc(lbl)}"
+                    data-pkg-query="${esc(s.query)}"
+                    data-deck-key="${esc(deckKey)}"
                     class="nb-pill px-2.5 py-0.5 text-[11px] inline-flex items-center gap-1 transition-all ${isActive ? 'nb-pill-active !bg-[#C8CF7A] !text-[#263117]' : ''}">
                     <span>${isActive ? '✓' : '+'}</span>
                     <span>${esc(lbl)}${esc(matchHint)}</span>
@@ -141,6 +187,30 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
                 `;
               }).join('')}
             </div>
+            ${extraCatalog.length ? `
+              <div class="pt-2 border-t border-[#DCCBAE] space-y-1.5">
+                <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+                  ${esc(tr('Outros temas do catálogo', 'More catalog themes'))}
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${extraCatalog.map(item => {
+                    const isActive = activePkgIds.has(item.id.toLowerCase());
+                    const lbl = isEn() ? item.labelEn : item.labelPt;
+                    return `
+                      <button type="button"
+                        data-dl-toggle-theme-pkg="${esc(item.id)}"
+                        data-pkg-name="${esc(lbl)}"
+                        data-pkg-query="${esc(item.query)}"
+                        data-deck-key="${esc(deckKey)}"
+                        class="nb-pill px-2 py-0.5 text-[10px] inline-flex items-center gap-1 transition-all ${isActive ? 'nb-pill-active !bg-[#C8CF7A] !text-[#263117]' : 'opacity-85'}">
+                        <span>${isActive ? '✓' : '+'}</span>
+                        <span>${esc(lbl)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
           </div>
 
           <!-- Custom Package Creator Form -->
