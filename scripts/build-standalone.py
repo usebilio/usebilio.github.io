@@ -131,7 +131,8 @@ def build_bundle(out_path, seed_path=None):
 
     html = re.sub(r'\s*<link rel="manifest"[^>]*>\n?', '\n', html)
     html = re.sub(r'\s*<link rel="apple-touch-icon"[^>]*>\n?', '\n', html)
-    html = html.replace('href="./logo.svg"', f'href="{logo_uri}"')
+    html = re.sub(r'\s*<link rel="icon" type="image/png"[^>]*>\n?', '\n', html)
+    html = re.sub(r'href="\./logo\.svg(?:\?[^"]*)?"', lambda _: f'href="{logo_uri}"', html)
     html = re.sub(
         r'\s*<link rel="stylesheet" href="\./src/styles/tokens\.css(?:\?[^"]*)?"\s*/>\s*\n\s*<link rel="stylesheet" href="\./src/styles/components\.css(?:\?[^"]*)?"\s*/>',
         f'\n  <style id="cmt-base-style">\n{bundled_css}\n  </style>',

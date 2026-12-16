@@ -153,6 +153,52 @@ function dsDrawManaDots(ctx, x, y, colors, r = 10) {
   return list.slice(0, 5).length * (r * 2 + 7);
 }
 
+function dsDrawBilioMark(ctx, x, y, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 56, size / 56);
+  ctx.lineCap = 'square';
+  ctx.lineJoin = 'miter';
+
+  ctx.fillStyle = '#F1D27A';
+  ctx.fillRect(0, 0, 56, 56);
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = '#4E3626';
+  ctx.strokeRect(1.3, 1.3, 53.4, 53.4);
+
+  ctx.fillStyle = '#FCF8F0';
+  ctx.beginPath();
+  ctx.moveTo(14.5, 12.2);
+  ctx.lineTo(29.5, 12.2);
+  ctx.bezierCurveTo(35.2, 12.2, 39.0, 15.2, 39.0, 20.0);
+  ctx.bezierCurveTo(39.0, 23.4, 36.8, 26.0, 33.5, 27.0);
+  ctx.bezierCurveTo(37.8, 28.0, 41.0, 31.0, 41.0, 35.5);
+  ctx.bezierCurveTo(41.0, 40.6, 36.8, 43.8, 30.6, 43.8);
+  ctx.lineTo(14.5, 43.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#4E3626';
+  ctx.stroke();
+
+  ctx.fillStyle = '#D7653A';
+  ctx.beginPath();
+  ctx.moveTo(26.8, 15.6); ctx.lineTo(28.1, 18.8); ctx.lineTo(31.3, 20.1); ctx.lineTo(28.1, 21.4);
+  ctx.lineTo(26.8, 24.6); ctx.lineTo(25.5, 21.4); ctx.lineTo(22.3, 20.1); ctx.lineTo(25.5, 18.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = '#4E3626';
+  ctx.stroke();
+
+  ctx.fillStyle = '#E2A64B';
+  ctx.fillRect(22.4, 31.5, 11.4, 6.2);
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = '#4E3626';
+  ctx.strokeRect(22.4, 31.5, 11.4, 6.2);
+  ctx.restore();
+}
+
 function dsDrawPill(ctx, x, y, text, { bg, fg, border = '', font = '800 18px system-ui, -apple-system, sans-serif', padX = 16, h = 36 } = {}) {
   ctx.save();
   ctx.font = font;
@@ -246,19 +292,7 @@ export function renderDeckShareCardCanvas(deckModel, {
 
   // 2. Header strip (Brand + Format + Card Count + Bracket)
   let hy = 38;
-  ctx.save();
-  dsRoundRect(ctx, PAD, hy, 48, 48, 13);
-  ctx.fillStyle = pal.accent;
-  ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = isDark ? '#F2F6FB' : '#4E3626';
-  ctx.stroke();
-  ctx.fillStyle = '#4E3626';
-  ctx.font = '900 28px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('B', PAD + 24, hy + 25);
-  ctx.restore();
+  dsDrawBilioMark(ctx, PAD, hy, 48);
 
   ctx.fillStyle = pal.ink;
   ctx.font = '900 28px system-ui, -apple-system, sans-serif';

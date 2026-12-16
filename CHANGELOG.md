@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.25.1` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.26.0` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,11 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-16 — `v3.26.0`: Unificação do Logo Blueprint v2 (Cores Laguna) Dentro e Fora do App
+- **Ícones Externos, Favicon & PWA (`logo.svg`, `icon-maskable.svg`, `icon-512.png`, `icon-192.png`, `manifest.webmanifest`, `index.html`, `scripts/build-standalone.py`):** substituídos todos os antigos ícones arredondados pelo **Logo Blueprint v2 oficial nas cores Sun-Washed Laguna** (`rx="0"`, traços `square`/`miter`, `#F1D27A`, `#FCF8F0`, `#D7653A`, `#E2A64B`, `#4E3626`), com cache-busting `?v=3.26.0` e inlining automático do novo favicon no bundle standalone offline.
+- **Marca Unificada Dentro do App (`components.css`, `match-share-card.canvas.js`, `deck-share-card.canvas.js`, `recap.canvas.js`, `recap.view.js`):** preservadas as cores Laguna do Logo Blueprint v2 inclusive no tema Noturno (Midnight), atualizado o selo nos Cards PNG de Partida e Bilio Recap para cantos vivos `0px`, e substituída a letra simples `B` no Card PNG de Deck pelo Logo Blueprint v2 vetorial completo.
+- **Versão do Feedback Modal atualizada** para `3.26.0`.
 
 ### 2026-12-15 — `v3.25.1`: Card Pop-up de Novidades dos Brackets (Ativo até 21/12/2026)
 - **Modal de Anúncio de Atualização (`src/components/ui/whats-new-modal.view.js`, `storage.service.js`, `index.html`, `main.js`):** card pop-up bilíngue (PT/EN) na estética Blueprint v2 anunciando os novos Brackets (dez/2026), o recálculo automático, a explicação `Por quê?`, as 59 Game Changers em 5 categorias e o Navegador GC na Bancada 2.0, com atalho **`Ver meus Decks →`**.

@@ -389,7 +389,14 @@ export function renderRecapModal() {
   if (data.total === 0) {
     slideHtml = `
       <div class="rc-slide flex-1 flex flex-col items-center justify-center text-center gap-3 p-6 rounded-2xl border-2 border-[#4E3626] bg-[#FCF8F0] text-[#4E3626]">
-        <div class="w-12 h-12 rounded-2xl bg-[#F1D27A] border-2 border-[#4E3626] flex items-center justify-center">${rcIconSvg('spark', 24)}</div>
+        <div class="w-12 h-12 rounded-none bg-[#F1D27A] border-2 border-[#4E3626] overflow-hidden flex items-center justify-center">
+          <svg width="44" height="44" viewBox="0 0 56 56" fill="none" stroke="#4E3626" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+            <rect x="0" y="0" width="56" height="56" rx="0" fill="#F1D27A" stroke="none"/>
+            <path d="M14.5 12.2H29.5C35.2 12.2 39.0 15.2 39.0 20.0C39.0 23.4 36.8 26.0 33.5 27.0C37.8 28.0 41.0 31.0 41.0 35.5C41.0 40.6 36.8 43.8 30.6 43.8H14.5V12.2Z" fill="#FCF8F0" stroke-width="2.5"/>
+            <path d="M26.8 15.6L28.1 18.8L31.3 20.1L28.1 21.4L26.8 24.6L25.5 21.4L22.3 20.1L25.5 18.8Z" fill="#D7653A" stroke-width="1.7"/>
+            <rect x="22.4" y="31.5" width="11.4" height="6.2" rx="0" fill="#E2A64B" stroke-width="2.0"/>
+          </svg>
+        </div>
         <h3 class="text-lg font-black">${esc(tr('Sem partidas neste período', 'No matches in this period'))}</h3>
         <p class="text-xs font-semibold text-muted">${esc(tr('Registre algumas mesas no Bilio para desbloquear sua retrospectiva!', 'Log a few games in Bilio to unlock your Recap!'))}</p>
       </div>

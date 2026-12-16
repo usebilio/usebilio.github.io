@@ -447,21 +447,25 @@ body[data-theme="midnight"] .bg-\[\#F1D27A\] .nb-pill-active {
   color: #161823 !important;
   border-color: #161823 !important;
 }
-/* Midnight Periwinkle adaptive Bilio logo mark */
+/* Preserve official Bilio Blueprint v2 (Laguna) brand colors across all themes */
+body[data-theme="midnight"] .bilio-brand-logo {
+  background-color: #F1D27A !important;
+  border-color: #4E3626 !important;
+}
 body[data-theme="midnight"] .bilio-brand-logo svg {
-  stroke: #161823;
+  stroke: #4E3626;
 }
 body[data-theme="midnight"] .bilio-brand-logo .logo-bg {
-  fill: #53589A;
+  fill: #F1D27A;
 }
 body[data-theme="midnight"] .bilio-brand-logo .logo-b {
-  fill: #B8CEE2;
+  fill: #FCF8F0;
 }
 body[data-theme="midnight"] .bilio-brand-logo .logo-spark {
-  fill: #161823;
+  fill: #D7653A;
 }
 body[data-theme="midnight"] .bilio-brand-logo .logo-pill {
-  fill: #53589A;
+  fill: #E2A64B;
 }
 
 /* ==========================================================================

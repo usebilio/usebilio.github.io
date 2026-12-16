@@ -45,14 +45,15 @@ function rcDrawBilioMark(ctx, x, y, size) {
   ctx.translate(x, y);
   const scale = size / 56;
   ctx.scale(scale, scale);
+  ctx.lineCap = 'square';
+  ctx.lineJoin = 'miter';
 
-  // Butter Sun square background
+  // Bilio Blueprint v2 — Butter Sun square background (rx=0)
   ctx.fillStyle = '#F1D27A';
-  rcRoundRect(ctx, 0, 0, 56, 56, 12);
-  ctx.fill();
+  ctx.fillRect(0, 0, 56, 56);
   ctx.lineWidth = 2.6;
   ctx.strokeStyle = '#4E3626';
-  ctx.stroke();
+  ctx.strokeRect(1.3, 1.3, 53.4, 53.4);
 
   // Crisp B silhouette
   ctx.fillStyle = '#FCF8F0';
@@ -70,7 +71,7 @@ function rcDrawBilioMark(ctx, x, y, size) {
   ctx.strokeStyle = '#4E3626';
   ctx.stroke();
 
-  // Bilio Coral 4-point Spark
+  // Sharp Terracotta 4-point Spark
   ctx.fillStyle = '#D7653A';
   ctx.beginPath();
   ctx.moveTo(26.8, 15.6);
@@ -83,13 +84,16 @@ function rcDrawBilioMark(ctx, x, y, size) {
   ctx.lineTo(25.5, 18.8);
   ctx.closePath();
   ctx.fill();
-
-  // Lower pill
-  ctx.fillStyle = '#E2A64B';
-  rcRoundRect(ctx, 22.4, 31.5, 11.4, 6.2, 3.1);
-  ctx.fill();
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = '#4E3626';
   ctx.stroke();
+
+  // Sharp lower gold rectangle (Blueprint rx=0)
+  ctx.fillStyle = '#E2A64B';
+  ctx.fillRect(22.4, 31.5, 11.4, 6.2);
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = '#4E3626';
+  ctx.strokeRect(22.4, 31.5, 11.4, 6.2);
   ctx.restore();
 }
 

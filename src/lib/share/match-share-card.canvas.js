@@ -247,18 +247,22 @@ function msDrawPill(ctx, x, y, text, { bg, fg, border, fontSize = 22, px = 18, p
   return w;
 }
 
-function msDrawBilioMark(ctx, x, y, size, isDark) {
+function msDrawBilioMark(ctx, x, y, size) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(size / 56, size / 56);
-  msRoundRect(ctx, 0, 0, 56, 56, 12);
-  ctx.fillStyle = isDark ? '#53589A' : '#F1D27A';
-  ctx.fill();
-  ctx.lineWidth = 2.6;
-  ctx.strokeStyle = isDark ? '#B8CEE2' : '#4E3626';
-  ctx.stroke();
+  ctx.lineCap = 'square';
+  ctx.lineJoin = 'miter';
 
-  ctx.fillStyle = isDark ? '#161823' : '#FCF8F0';
+  // Bilio Blueprint v2 — Sun-Washed Laguna square tile
+  ctx.fillStyle = '#F1D27A';
+  ctx.fillRect(0, 0, 56, 56);
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = '#4E3626';
+  ctx.strokeRect(1.3, 1.3, 53.4, 53.4);
+
+  // Crisp B silhouette
+  ctx.fillStyle = '#FCF8F0';
   ctx.beginPath();
   ctx.moveTo(14.5, 12.2);
   ctx.lineTo(29.5, 12.2);
@@ -270,19 +274,26 @@ function msDrawBilioMark(ctx, x, y, size, isDark) {
   ctx.closePath();
   ctx.fill();
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = isDark ? '#B8CEE2' : '#4E3626';
+  ctx.strokeStyle = '#4E3626';
   ctx.stroke();
 
-  ctx.fillStyle = isDark ? '#B8CEE2' : '#D7653A';
+  // Sharp Terracotta 4-point Spark
+  ctx.fillStyle = '#D7653A';
   ctx.beginPath();
   ctx.moveTo(26.8, 15.6); ctx.lineTo(28.1, 18.8); ctx.lineTo(31.3, 20.1); ctx.lineTo(28.1, 21.4);
   ctx.lineTo(26.8, 24.6); ctx.lineTo(25.5, 21.4); ctx.lineTo(22.3, 20.1); ctx.lineTo(25.5, 18.8);
   ctx.closePath();
   ctx.fill();
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = '#4E3626';
+  ctx.stroke();
 
-  msRoundRect(ctx, 22.4, 31.5, 11.4, 6.2, 3.1);
-  ctx.fillStyle = isDark ? '#53589A' : '#E2A64B';
-  ctx.fill();
+  // Sharp lower gold rectangle (Blueprint rx=0)
+  ctx.fillStyle = '#E2A64B';
+  ctx.fillRect(22.4, 31.5, 11.4, 6.2);
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = '#4E3626';
+  ctx.strokeRect(22.4, 31.5, 11.4, 6.2);
   ctx.restore();
 }
 
