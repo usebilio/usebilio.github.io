@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.25.0` (`usebilio/usebilio.github.io` · `101` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.25.1` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,11 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-15 — `v3.25.1`: Card Pop-up de Novidades dos Brackets (Ativo até 21/12/2026)
+- **Modal de Anúncio de Atualização (`src/components/ui/whats-new-modal.view.js`, `storage.service.js`, `index.html`, `main.js`):** card pop-up bilíngue (PT/EN) na estética Blueprint v2 anunciando os novos Brackets (dez/2026), o recálculo automático, a explicação `Por quê?`, as 59 Game Changers em 5 categorias e o Navegador GC na Bancada 2.0, com atalho **`Ver meus Decks →`**.
+- **Expiração automática e exibição única:** programado para desativar automaticamente após `21/12/2026 23:59:59`, exibido apenas 1 vez por aparelho (`cmt_whats_new_seen_v1`), sem interromper links públicos de decks (`?d=...`) nem convites de amigo.
+- **Versão do Feedback Modal atualizada** para `3.25.1`.
 
 ### 2026-12-15 — `v3.25.0`: Commander Brackets (Dez/2026), 59 Game Changers (5 Categorias), Seção & Navegador GC + Recálculo Automático
 - **Motor Oficial de Brackets (Dez/2026) (`commander-brackets.data.js`, `card-classifier.js`, `deck-scoring.js`, `deck-legality.js`, `deck-analysis-meta.js`):**

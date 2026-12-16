@@ -26,7 +26,8 @@ export const STORAGE_KEYS = Object.freeze({
   LIFE_COUNTER: 'cmt_life_counter_v1',
   FRIENDS_PREFS: 'cmt_friends_prefs_v1',
   SOUND_ENABLED: 'cmt_sound_enabled_v1',
-  DECKLISTS: 'cmt_decklists_v1'
+  DECKLISTS: 'cmt_decklists_v1',
+  WHATS_NEW_SEEN: 'cmt_whats_new_seen_v1'
 });
 
 const mutationListeners = new Set();
@@ -45,6 +46,7 @@ function notifyMutation(key) {
     || key === STORAGE_KEYS.SOUND_ENABLED
     || key === STORAGE_KEYS.THEME_EXPLICIT
     || key === STORAGE_KEYS.CLOUD_SYNC_DIRTY
+    || key === STORAGE_KEYS.WHATS_NEW_SEEN
   ) return;
   mutationListeners.forEach(fn => {
     try { fn(key); } catch (_) {}

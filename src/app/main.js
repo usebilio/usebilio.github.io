@@ -30,6 +30,14 @@ import {
   handleFeedbackChange
 } from '../components/ui/feedback-modal.view.js';
 import {
+  initWhatsNewAnnouncement,
+  isWhatsNewModalOpen,
+  closeWhatsNewModal,
+  renderWhatsNewModal,
+  handleWhatsNewClick,
+  handleWhatsNewKeydown
+} from '../components/ui/whats-new-modal.view.js';
+import {
   isMatchShareModalOpen,
   closeMatchShareModal,
   handleMatchShareClick
@@ -200,6 +208,7 @@ function render(preserveFocusId = null) {
   }
   renderDataHubModal();
   renderFeedbackModal();
+  renderWhatsNewModal();
   renderRecapModal();
   renderFriendsModal();
   renderDeckCardBrowserModal();
@@ -349,6 +358,7 @@ document.addEventListener('click', e => {
       showToast(tr('Backup JSON exportado com sucesso!', 'JSON backup exported!'));
       return;
     }
+    if (handleWhatsNewClick(e, ctx)) return;
     if (handleDecklistShareClick(e, ctx)) return;
     if (handleMatchShareClick(e)) return;
     if (handleRecapClick(e)) return;
@@ -394,6 +404,7 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('keydown', e => {
+  if (handleWhatsNewKeydown(e)) return;
   if (handleRecapKeydown(e)) return;
   if (handleFriendsKeydown(e)) return;
   if (handleLifeCounterKeydown(e, ctx)) return;
@@ -416,13 +427,17 @@ window.addEventListener('scroll', () => {
 
 rebuildMatches();
 initFilterSelects();
+initWhatsNewAnnouncement();
 render();
 scheduleAllDecksAnalysisUpgrade({ onEachDone: () => render() });
 initSharedDeckLinkListener(ctx);
 initHistoryNavigation({
   render,
-  isMatchShareOpen: () => isMatchShareModalOpen() || isDecklistShareModalOpen() || Boolean(state.deckBrowserOpen),
+  isMatchShareOpen: () => isWhatsNewModalOpen() || isMatchShareModalOpen() || isDecklistShareModalOpen() || Boolean(state.deckBrowserOpen),
   closeMatchShare: () => {
+    if (isWhatsNewModalOpen()) {
+      return closeWhatsNewModal({ markSeen: true });
+    }
     if (state.deckBrowserOpen) {
       state.deckBrowserOpen = false;
       render();
