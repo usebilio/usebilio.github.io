@@ -139,6 +139,7 @@ export const state = {
   decklistSearch: '',
   decklistFiltersOpen: false,
   decklistLegalityOpen: false,
+  decklistGcCollapsed: false,
   decklistFilters: createEmptyDecklistFilters(),
   deckBuilderOpen: false,
   deckBuilderQuery: '',
@@ -159,6 +160,8 @@ export const state = {
   deckBrowserOrder: 'edhrec', // 'edhrec' | 'cmc' | 'usd' | 'name'
   deckBrowserMvFilter: '', // '' | '0-2' | '3-4' | '5+'
   deckBrowserTypeFilter: '', // '' | 'creature' | 'instant' | 'sorcery' | 'artifact' | 'enchantment' | 'land'
+  deckBrowserGcCategory: 'all', // 'all' | 'disruption' | 'tutors' | 'resource' | 'fast_mana' | 'combo'
+  deckBrowserGcCounts: null,
   deckBrowserPage: 1,
   deckBrowserTotalCards: 0,
   deckBrowserTotalPages: 1,

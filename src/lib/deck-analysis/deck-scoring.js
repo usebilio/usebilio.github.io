@@ -3,12 +3,15 @@ import { MANA_ORDER, MANA_DEFS } from '../constants/mana-identity.data.js';
 import { ARCHETYPE_DEFS } from '../constants/archetypes.data.js';
 import { hypergeomAtLeast, hypergeomAtMost } from './hypergeom.js';
 import {
-  DA_GAME_CHANGERS,
   DA_HIGH_THREAT_COMMANDERS,
   DA_KNOWN_COMBO_PAIRS,
   classifyCardRoles,
   daCountManaPips
 } from './card-classifier.js';
+import {
+  getBracketTierName,
+  formatBracketBadgeLabel
+} from './commander-brackets.data.js';
 import {
   daComputeKarstenMana,
   daComputeBeatdownRole,
@@ -66,15 +69,15 @@ function daRecommendedCurveForThreshold(threshold, nonLandTotal) {
   return base.map(p => Math.round(p * Math.max(40, nonLandTotal)));
 }
 
-function daComputeBracketSubTier(bracketNum, overallPower, gameChangersCount, combosCount) {
-  if (bracketNum === 5) return 'cEDH';
+function daComputeBracketSubTier(bracketNum, overallPower, gameChangersCount, combosCount, fastManaCount = 0) {
+  if (bracketNum === 5) return overallPower >= 8.8 ? 'cEDH' : 'Unlimited';
   if (bracketNum === 4) {
-    if (overallPower >= 8.4 || (gameChangersCount >= 6 && combosCount >= 1)) return 'High';
-    if (overallPower >= 7.5 || gameChangersCount >= 5) return 'Mid';
+    if (overallPower >= 8.3 || (gameChangersCount >= 5 && (combosCount >= 1 || fastManaCount >= 2))) return 'High';
+    if (overallPower >= 7.3 || gameChangersCount >= 4 || fastManaCount >= 2) return 'Mid';
     return 'Low';
   }
   if (bracketNum === 3) {
-    if (overallPower >= 7.2 || (gameChangersCount >= 3 && combosCount >= 1)) return 'High';
+    if (overallPower >= 7.0 || gameChangersCount >= 3) return 'High';
     if (overallPower >= 6.1 || gameChangersCount >= 2) return 'Mid';
     return 'Low';
   }
@@ -114,6 +117,10 @@ export function analyzeResolvedDeck(cards, { thresholdOverride = null, deckMatch
   const sources = { W: 0, U: 0, B: 0, R: 0, G: 0 };
   const deckColorsSet = new Set();
   const gameChangers = [];
+  const gameChangersByCategory = { disruption: [], tutors: [], resource: [], fast_mana: [], combo: [] };
+  const permanentFastMana = [];
+  const mldCards = [];
+  const extraTurnCards = [];
   const finisherCards = [];
   const lowMvRampCards = [];
   const rampCards = [];
@@ -134,7 +141,15 @@ export function analyzeResolvedDeck(cards, { thresholdOverride = null, deckMatch
     (c.colorIdentity || []).forEach(col => {
       if (MANA_ORDER.includes(col)) deckColorsSet.add(col);
     });
-    if (c.meta.isGameChanger) pushUnique(gameChangers, c.name);
+    if (c.meta.isGameChanger) {
+      pushUnique(gameChangers, c.name);
+      if (c.meta.gcCategory && gameChangersByCategory[c.meta.gcCategory]) {
+        pushUnique(gameChangersByCategory[c.meta.gcCategory], c.name);
+      }
+      if (c.meta.isPermanentFastMana) pushUnique(permanentFastMana, c.name);
+    }
+    if (c.meta.isMassLandDenial) pushUnique(mldCards, c.name);
+    if (c.meta.isExtraTurn) pushUnique(extraTurnCards, c.name);
 
     const q = c.qty;
     if (c.meta.isLand) {
@@ -291,24 +306,101 @@ export function analyzeResolvedDeck(cards, { thresholdOverride = null, deckMatch
 
   const paceKey = avgMv <= 2.45 ? 'explosive' : (avgMv <= 2.95 ? 'fast' : (avgMv <= 3.45 ? 'balanced' : 'measured'));
 
-  // Recommended Commander Bracket (1–5) + Sub-Tier (Low / Mid / High)
+  // Recommended Commander Bracket (1–5) — Official WotC / CFP Dec 14, 2026 Rules
+  // B1 Exhibition | B2 Battlecruiser | B3 Clash (<=3 GC, 0 Fast Mana, 0 2-card combos, 0 MLD)
+  // B4 High-Power (<=6 GC, <=3 Fast Mana, combos ok, 0 MLD) | B5 Unlimited (unrestricted / cEDH)
   let bracketNum = 2;
-  let bracketTierName = tr('Core', 'Core');
-  if (combos.length >= 2 && gameChangers.length >= 5 && avgMv <= 2.35 && tutors >= 4) {
-    bracketNum = 5;
-    bracketTierName = 'cEDH';
-  } else if (gameChangers.length >= 4 || (combos.length >= 1 && tutors >= 3 && overallPower >= 7.2)) {
-    bracketNum = 4;
-    bracketTierName = tr('Otimizado', 'Optimized');
-  } else if (gameChangers.length >= 1 || combos.length >= 1 || overallPower >= 6.0) {
-    bracketNum = 3;
-    bracketTierName = tr('Aprimorado', 'Upgraded');
-  } else if (overallPower < 3.8 && ramp <= 6 && interaction <= 6) {
-    bracketNum = 1;
-    bracketTierName = tr('Exibição', 'Exhibition');
+  const bracketReasons = [];
+  const raiseBracket = (minB, reason) => {
+    if (minB > bracketNum) bracketNum = minB;
+    if (reason && !bracketReasons.includes(reason)) bracketReasons.push(reason);
+  };
+
+  if (mldCards.length > 0) {
+    raiseBracket(5, tr(
+      `Negação de terrenos em massa (MLD: ${mldCards.slice(0, 3).join(', ')}) → B5 Unlimited`,
+      `Mass Land Denial (MLD: ${mldCards.slice(0, 3).join(', ')}) → B5 Unlimited`
+    ));
   }
-  const subTier = daComputeBracketSubTier(bracketNum, overallPower, gameChangers.length, combos.length);
-  const bracketLabel = bracketNum === 5 ? 'B5 — cEDH' : `B${bracketNum} — ${subTier}`;
+  if (gameChangers.length >= 7) {
+    raiseBracket(5, tr(
+      `${gameChangers.length} Game Changers (limite B4 é 6) → B5 Unlimited`,
+      `${gameChangers.length} Game Changers (B4 cap is 6) → B5 Unlimited`
+    ));
+  } else if (gameChangers.length >= 4) {
+    raiseBracket(4, tr(
+      `${gameChangers.length} Game Changers (limite B3 é 3; B4 aceita até 6) → B4 High-Power`,
+      `${gameChangers.length} Game Changers (B3 cap is 3; B4 allows up to 6) → B4 High-Power`
+    ));
+  } else if (gameChangers.length >= 1) {
+    raiseBracket(3, tr(
+      `${gameChangers.length}/3 Game Changer${gameChangers.length > 1 ? 's' : ''} → B3 Clash`,
+      `${gameChangers.length}/3 Game Changer${gameChangers.length > 1 ? 's' : ''} → B3 Clash`
+    ));
+  }
+
+  if (permanentFastMana.length >= 4) {
+    raiseBracket(5, tr(
+      `${permanentFastMana.length} Fast Mana Permanente (limite B4 é 3) → B5 Unlimited`,
+      `${permanentFastMana.length} Permanent Fast Mana (B4 cap is 3) → B5 Unlimited`
+    ));
+  } else if (permanentFastMana.length >= 1) {
+    raiseBracket(4, tr(
+      `${permanentFastMana.length}/3 Fast Mana Permanente (${permanentFastMana.slice(0, 3).join(', ')}) — proibido no B3 → mínimo B4 High-Power`,
+      `${permanentFastMana.length}/3 Permanent Fast Mana (${permanentFastMana.slice(0, 3).join(', ')}) — disallowed in B3 → B4 High-Power min`
+    ));
+  }
+
+  if (combos.length >= 2 && gameChangers.length >= 5 && avgMv <= 2.4 && tutors >= 4) {
+    raiseBracket(5, tr(
+      `Perfil competitivo (${combos.length} combos, MV ${avgMv.toFixed(2)}, ${tutors} tutores) → B5 Unlimited`,
+      `Competitive profile (${combos.length} combos, avg MV ${avgMv.toFixed(2)}, ${tutors} tutors) → B5 Unlimited`
+    ));
+  } else if (combos.length >= 1) {
+    raiseBracket(4, tr(
+      `${combos.length} combo${combos.length > 1 ? 's' : ''} de 2 cartas (${combos[0]}) — proibido no B3 → mínimo B4 High-Power`,
+      `${combos.length} two-card combo${combos.length > 1 ? 's' : ''} (${combos[0]}) — disallowed in B3 → B4 High-Power min`
+    ));
+  }
+
+  if (extraTurnCards.length >= 3) {
+    raiseBracket(4, tr(
+      `${extraTurnCards.length} cartas de turno extra (encadeamento) → mínimo B4 High-Power`,
+      `${extraTurnCards.length} extra-turn spells (chaining) → B4 High-Power min`
+    ));
+  } else if (extraTurnCards.length === 2 && bracketNum < 3) {
+    raiseBracket(3, tr(
+      `2 cartas de turno extra (${extraTurnCards.join(', ')}) → atenção ao limite de turnos extras em B1–B3`,
+      `2 extra-turn spells (${extraTurnCards.join(', ')}) — watch extra-turn intent in B1–B3`
+    ));
+  }
+
+  if (bracketNum < 4 && tutors >= 4 && overallPower >= 7.5) {
+    raiseBracket(4, tr(
+      `Alta densidade de tutores (${tutors}) e poder ${overallPower.toFixed(1)}/10 → B4 High-Power`,
+      `High tutor density (${tutors}) and ${overallPower.toFixed(1)}/10 power → B4 High-Power`
+    ));
+  } else if (bracketNum < 3 && overallPower >= 6.0) {
+    raiseBracket(3, tr(
+      `Poder geral ${overallPower.toFixed(1)}/10 acima do padrão Battlecruiser → B3 Clash`,
+      `Overall power ${overallPower.toFixed(1)}/10 above Battlecruiser baseline → B3 Clash`
+    ));
+  } else if (bracketNum === 2 && !bracketReasons.length && overallPower < 3.8 && ramp <= 6 && interaction <= 6) {
+    bracketNum = 1;
+    bracketReasons.push(tr(
+      'Lista temática leve sem Game Changers, combos ou aceleração pesada → B1 Exibição',
+      'Light theme-first list with 0 Game Changers, combos, or heavy ramp → B1 Exhibition'
+    ));
+  } else if (bracketNum === 2 && !bracketReasons.length) {
+    bracketReasons.push(tr(
+      '0 Game Changers, 0 Fast Mana Permanente, sem combos de 2 cartas ou MLD → B2 Battlecruiser',
+      '0 Game Changers, 0 Permanent Fast Mana, no 2-card combos or MLD → B2 Battlecruiser'
+    ));
+  }
+
+  const bracketTierName = getBracketTierName(bracketNum);
+  const subTier = daComputeBracketSubTier(bracketNum, overallPower, gameChangers.length, combos.length, permanentFastMana.length);
+  const bracketLabel = formatBracketBadgeLabel(bracketNum);
 
   const detectedArchetype = daInferDeckArchetypeFromCards(classified, {
     ramp, draw, interaction, tutors, avgMv, combos
@@ -448,7 +540,12 @@ export function analyzeResolvedDeck(cards, { thresholdOverride = null, deckMatch
       tierName: bracketTierName,
       label: bracketLabel,
       gameChangers,
-      combos
+      gameChangersByCategory,
+      permanentFastMana,
+      mldCards,
+      extraTurnCards,
+      combos,
+      reasons: bracketReasons
     },
     detectedArchetype: {
       ...detectedArchetype,

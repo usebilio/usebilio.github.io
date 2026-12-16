@@ -2,8 +2,14 @@ import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
 import { getDeckCommanderInfo } from '../../../lib/decks/deck-style.service.js';
-import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories } from '../../../services/decklist-storage.service.js';
+import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories, getDeckTargetBracket } from '../../../services/decklist-storage.service.js';
 import { getCommanderPreviewCards, isCommanderPreviewLoading } from '../../../services/scryfall-collection.service.js';
+import {
+  GC_CATEGORY_DEFS,
+  getGameChangerCategory,
+  getGameChangerCategoryLabel,
+  evaluateDeckGameChangersStatus
+} from '../../../lib/deck-analysis/commander-brackets.data.js';
 import {
   isDeckCommanderCard,
   partitionDeckCardsForDisplay,
@@ -35,6 +41,138 @@ function crownSvg(size = 14) {
 
 function companionSvg(size = 12) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`;
+}
+
+function renderGcCornerBadge(card) {
+  const cat = (card && card.gcCategory) || getGameChangerCategory(card);
+  if (!cat) return '';
+  const def = GC_CATEGORY_DEFS[cat];
+  const fullLabel = getGameChangerCategoryLabel(cat);
+  const shortLabel = getGameChangerCategoryLabel(cat, { short: true });
+  const isFast = cat === 'fast_mana';
+  const tip = tr(
+    `<strong>Game Changer · ${fullLabel}</strong><br/>${isFast ? 'Fast Mana Permanente: proibido em B3 (Clash), máx. 3 em B4 (High-Power).' : 'Carta oficial da lista de 59 Game Changers de Commander.'}`,
+    `<strong>Game Changer · ${fullLabel}</strong><br/>${isFast ? 'Permanent Fast Mana: disallowed in B3 (Clash), max 3 in B4 (High-Power).' : 'Official card on the 59-card Commander Game Changers list.'}`
+  );
+  return `
+    <span class="absolute bottom-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-md text-[10px] font-black tracking-wide border-[1.5px] border-[#4E3626] shadow-sm cursor-help tip-pressable inline-flex items-center gap-1"
+      style="background:${isFast ? '#D7653A' : '#FCF8F0'};color:${isFast ? '#FCF8F0' : '#7C3AED'};"
+      data-tip="${esc(tip)}" data-tip-fast="1">
+      <span>GC</span>${isFast ? `<span class="text-[8px] opacity-90 uppercase">${esc(shortLabel)}</span>` : ''}
+    </span>
+  `;
+}
+
+function renderGameChangersSection(cards, { deckKey, viewMode, catMap, customCats, legalityReport, formatKey, isCmdFormat, commanders, hasExplicitCmd }) {
+  if (!isCmdFormat) return '';
+  const targetBracket = getDeckTargetBracket(deckKey);
+  const status = evaluateDeckGameChangersStatus(cards, { targetBracket });
+  const collapsed = Boolean(state.decklistGcCollapsed);
+  const bDef = status.bracketDef;
+  const plusSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const chevSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+  const boltSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+
+  const counterCls = status.isOverLimit
+    ? 'badge-loss'
+    : (status.gcCount > 0 ? 'badge-pop-purple' : 'badge-neutral');
+
+  return `
+    <section id="dl-game-changers-section" class="nb-folder">
+      <div class="nb-folder-tab" style="background:${status.isOverLimit ? '#D7653A' : '#9B4D96'}"></div>
+      <div class="nb-folder-body p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap ${collapsed ? '' : 'pb-2.5 border-b-2 border-[#DCCBAE]'}">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-lg border-[1.5px] border-[#4E3626] inline-flex items-center justify-center shrink-0"
+              style="background:${status.isOverLimit ? '#D7653A' : '#9B4D96'};color:#FCF8F0;">
+              ${boltSvg}
+            </span>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <h3 class="text-sm font-black uppercase tracking-wide">Game Changers</h3>
+                <span class="px-2 py-0.2 rounded-md text-[11px] font-black tabular-nums ${counterCls}">${esc(status.counterText)}</span>
+                <span class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/60 bg-[#F3ECE0] text-[#4E3626]">
+                  B${status.effectiveBracket} · ${esc(tr(bDef.namePt, bDef.nameEn))}
+                </span>
+                ${(status.fastManaCount > 0 || status.effectiveBracket === 4) ? `
+                  <span class="px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums ${status.fastManaExceeded ? 'badge-loss' : 'badge-pop-yellow'}"
+                    data-tip="${esc(tr('Fast Mana Permanente: 0 em B1–B3, máx. 3 em B4 (High-Power), sem limite em B5 (Unlimited).', 'Permanent Fast Mana: 0 in B1–B3, max 3 in B4 (High-Power), unlimited in B5 (Unlimited).'))}" data-tip-fast="1">
+                    Fast Mana ${esc(status.fastManaText)}
+                  </span>
+                ` : ''}
+              </div>
+              <p class="text-[11px] font-semibold text-muted">
+                ${esc(tr(
+                  'Lista oficial WotC (59 cartas · dez/2026). Clique em + para selecionar Game Changers por categoria.',
+                  'Official WotC list (59 cards · Dec 2026). Click + to browse & select Game Changers by category.'
+                ))}
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-dl-open-gc-browser="all" data-deck-key="${esc(deckKey)}"
+              data-tip="${esc(tr('Selecionar Game Changers para este deck', 'Browse & add Game Changers to this deck'))}"
+              aria-label="${esc(tr('Adicionar Game Changers', 'Add Game Changers'))}"
+              class="nb-btn nb-btn-yellow w-8 h-8 p-0 inline-flex items-center justify-center">
+              ${plusSvg}
+            </button>
+            <button type="button" data-dl-toggle-gc-section="1"
+              aria-expanded="${collapsed ? 'false' : 'true'}"
+              aria-label="${esc(collapsed ? tr('Expandir Game Changers', 'Expand Game Changers') : tr('Recolher Game Changers', 'Collapse Game Changers'))}"
+              class="nb-btn w-8 h-8 p-0 inline-flex items-center justify-center">
+              <span class="transition-transform inline-flex ${collapsed ? '-rotate-90' : ''}">${chevSvg}</span>
+            </button>
+          </div>
+        </div>
+
+        ${!collapsed ? `
+          ${status.warnings.length ? `
+            <div class="p-2.5 rounded-lg bg-[#F6DFD7] border border-[#D7653A] space-y-1 text-[11px] font-bold text-[#4E3626]">
+              ${status.warnings.map(w => `<div>! ${esc(w)}</div>`).join('')}
+            </div>
+          ` : ''}
+
+          ${status.gcCards.length ? (viewMode === 'visual' ? `
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              ${status.gcCards.map(c => {
+                const catDef = GC_CATEGORY_DEFS[c.gcCategory] || null;
+                const catShort = getGameChangerCategoryLabel(c.gcCategory, { short: true });
+                return `
+                  <div class="space-y-1">
+                    ${renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport, formatKey, isCmdFormat, commanders, hasExplicitCmd })}
+                    ${catDef ? `
+                      <div class="px-0.5">
+                        <span class="inline-block px-1.5 py-0.2 rounded text-[9px] font-black uppercase tracking-wider border border-[#4E3626]/50"
+                          style="background:${catDef.bg};color:${catDef.fg};">${esc(catShort)}</span>
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="divide-y divide-[#DCCBAE] max-w-2xl">
+              ${status.gcCards.map(c => renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport, formatKey, isCmdFormat, commanders, hasExplicitCmd })).join('')}
+            </div>
+          `) : `
+            <div class="p-3 rounded-xl bg-[#F3ECE0] border border-dashed border-[#4E3626]/45 flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-semibold text-muted">
+                ${esc(tr(
+                  `Nenhuma Game Changer cadastrada neste deck (${status.counterText}).`,
+                  `No Game Changers in this deck yet (${status.counterText}).`
+                ))}
+              </span>
+              <button type="button" data-dl-open-gc-browser="all" data-deck-key="${esc(deckKey)}"
+                class="nb-btn nb-btn-yellow px-2.5 py-1 text-[11px]">
+                + ${esc(tr('Explorar 59 Game Changers', 'Browse 59 Game Changers'))}
+              </button>
+            </div>
+          `}
+        ` : ''}
+      </div>
+    </section>
+  `;
 }
 
 function renderNotFoundCardsBanner(deckKey, notFound) {
@@ -203,6 +341,7 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
           ${showComp ? `<span class="px-1.5 py-0.5 rounded-md badge-pop-purple text-[10px] font-black pointer-events-none">★ COMPANION</span>` : ''}
           ${issueBadge}
         </div>
+        ${renderGcCornerBadge(c)}
         <button type="button" data-dl-card-menu="${esc(c.name)}"
           aria-label="${esc(tr(`Opções e arte de ${c.name}`, `Art & options for ${c.name}`))}"
           data-tip="${esc(tr('Editar carta (Comandante / Mover / Arte / Remover)', 'Edit card (Commander / Move / Art / Remove)'))}"
@@ -309,6 +448,7 @@ function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = nu
           <span class="font-black text-muted tabular-nums w-4 shrink-0">${c.qty}</span>
           ${showCmd ? `<span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-yellow font-black shrink-0">★ CMD</span>` : ''}
           ${showComp ? `<span class="px-1.5 py-0.2 rounded text-[10px] badge-pop-purple font-black shrink-0">★ 101ª</span>` : ''}
+          ${getGameChangerCategory(c) ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626] shrink-0" style="background:${getGameChangerCategory(c) === 'fast_mana' ? '#D7653A' : '#FCF8F0'};color:${getGameChangerCategory(c) === 'fast_mana' ? '#FCF8F0' : '#7C3AED'};">GC</span>` : ''}
           <span class="font-extrabold truncate group-hover:underline">${esc(c.flavorName || c.name)}${c.flavorName && c.flavorName.toLowerCase() !== c.name.toLowerCase() ? ` <span class="text-[10px] font-semibold text-muted">(${esc(c.name)})</span>` : ''}</span>
         </button>
         <div class="flex items-center gap-1 shrink-0">
@@ -763,6 +903,8 @@ export function ddRenderDecklistTab(deckKey) {
         </div>
 
         ${renderCommandZone(commanders, commanderCount, companions, companionCount, { viewMode, deckKey, catMap, customCats, legalityReport, formatKey, isCmdFormat, allMainCards: cards, hasExplicitCmd })}
+
+        ${renderGameChangersSection(cards, { deckKey, viewMode, catMap, customCats, legalityReport, formatKey, isCmdFormat, commanders, hasExplicitCmd })}
 
         ${groups.length ? `
           ${hasCommandZone ? `

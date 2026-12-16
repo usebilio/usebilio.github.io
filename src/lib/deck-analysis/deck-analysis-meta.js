@@ -3,6 +3,12 @@ import { MANA_DEFS } from '../constants/mana-identity.data.js';
 import { ARCHETYPE_DEFS } from '../constants/archetypes.data.js';
 import { deckMeta, saveDeckMeta, pruneDeckMetaEntry } from '../decks/deck-style.service.js';
 import { getSavedDecklistText } from '../../services/decklist-storage.service.js';
+import {
+  formatBracketBadgeLabel,
+  getBracketTierName,
+  getGameChangerCategory,
+  isPermanentFastManaGC
+} from './commander-brackets.data.js';
 
 export const daUiState = {
   selectedDeckKey: '',
@@ -50,8 +56,33 @@ export function hydrateSavedAnalysisForView(deckKey) {
     : [];
 
   const archKey = saved.detectedArchetype?.key || 'midrange';
+  const bNum = Number(saved.bracket?.num) || 2;
+  const savedGcs = Array.isArray(saved.bracket?.gameChangers) ? saved.bracket.gameChangers : [];
+  const hydratedFastMana = Array.isArray(saved.bracket?.permanentFastMana)
+    ? saved.bracket.permanentFastMana
+    : savedGcs.filter(name => isPermanentFastManaGC(name));
+  const hydratedByCat = (saved.bracket && saved.bracket.gameChangersByCategory && typeof saved.bracket.gameChangersByCategory === 'object')
+    ? saved.bracket.gameChangersByCategory
+    : savedGcs.reduce((acc, name) => {
+        const cat = getGameChangerCategory(name);
+        if (cat && acc[cat]) acc[cat].push(name);
+        return acc;
+      }, { disruption: [], tutors: [], resource: [], fast_mana: [], combo: [] });
+
   return {
     ...saved,
+    bracket: {
+      ...(saved.bracket || {}),
+      num: bNum,
+      tierName: getBracketTierName(bNum),
+      label: formatBracketBadgeLabel(bNum),
+      gameChangers: savedGcs,
+      gameChangersByCategory: hydratedByCat,
+      permanentFastMana: hydratedFastMana,
+      mldCards: Array.isArray(saved.bracket?.mldCards) ? saved.bracket.mldCards : [],
+      extraTurnCards: Array.isArray(saved.bracket?.extraTurnCards) ? saved.bracket.extraTurnCards : [],
+      reasons: Array.isArray(saved.bracket?.reasons) ? saved.bracket.reasons : []
+    },
     packages,
     landbase: {
       ...(saved.landbase || {}),
@@ -187,7 +218,7 @@ export function summarizeDeckAnalysis(analysis) {
     : null;
 
   return {
-    version: 3,
+    version: 4,
     analyzedAt: analysis.analyzedAt || new Date().toISOString(),
     totalCards: Number(analysis.totalCards) || 0,
     lands: Number(analysis.lands) || 0,
@@ -239,9 +270,21 @@ export function summarizeDeckAnalysis(analysis) {
     bracket: {
       num: Number(analysis.bracket.num) || 2,
       subTier: String(analysis.bracket.subTier || 'Mid'),
-      label: String(analysis.bracket.label || 'B2 — Mid'),
-      gameChangers: clip(analysis.bracket.gameChangers, 14),
-      combos: clip(analysis.bracket.combos, 8)
+      tierName: String(analysis.bracket.tierName || getBracketTierName(analysis.bracket.num)),
+      label: String(analysis.bracket.label || formatBracketBadgeLabel(analysis.bracket.num)),
+      gameChangers: clip(analysis.bracket.gameChangers, 20),
+      gameChangersByCategory: {
+        disruption: clip(analysis.bracket.gameChangersByCategory?.disruption, 12),
+        tutors: clip(analysis.bracket.gameChangersByCategory?.tutors, 12),
+        resource: clip(analysis.bracket.gameChangersByCategory?.resource, 12),
+        fast_mana: clip(analysis.bracket.gameChangersByCategory?.fast_mana, 12),
+        combo: clip(analysis.bracket.gameChangersByCategory?.combo, 6)
+      },
+      permanentFastMana: clip(analysis.bracket.permanentFastMana, 12),
+      mldCards: clip(analysis.bracket.mldCards, 8),
+      extraTurnCards: clip(analysis.bracket.extraTurnCards, 8),
+      combos: clip(analysis.bracket.combos, 8),
+      reasons: clip(analysis.bracket.reasons, 6)
     },
     packages: pkgs,
     landbase: {

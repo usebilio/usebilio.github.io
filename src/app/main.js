@@ -6,6 +6,11 @@ import { initCloudSync, reconcileHubWithCloud, cloudState } from '../services/cl
 import { initFriendsCloud, friendsState } from '../services/cloud/friends.cloud.js';
 import { initMetricsCloud, metricsState } from '../services/cloud/metrics.cloud.js';
 import { daUiState } from '../lib/deck-analysis/deck-analysis-meta.js';
+import {
+  needsDeckAnalysisUpgrade,
+  upgradeSingleDeckAnalysis,
+  scheduleAllDecksAnalysisUpgrade
+} from '../services/deck-analysis-upgrade.service.js';
 import { syncBilioSlowLoader } from '../components/ui/bilio-loader.view.js';
 import { getMatches, getFilteredMatches, isDemoMode, rebuildMatches } from '../lib/data/matches.repository.js';
 import { renderActiveTab } from './tabs.registry.js';
@@ -179,6 +184,9 @@ function render(preserveFocusId = null) {
   syncLifeCounterTimers(state.tab === 'life', render);
 
   const root = document.getElementById('view-root');
+  if (state.tab === 'decks' && state.selectedDeck && needsDeckAnalysisUpgrade(state.selectedDeck)) {
+    upgradeSingleDeckAnalysis(state.selectedDeck, { onDone: () => render() });
+  }
   if (root) {
     renderWithScrollGuard(
       root,
@@ -234,6 +242,7 @@ function render(preserveFocusId = null) {
 function onDataChange() {
   initFilterSelects();
   render();
+  scheduleAllDecksAnalysisUpgrade({ onEachDone: () => render() });
 }
 
 let lastNonLifeTab = 'overview';
@@ -408,6 +417,7 @@ window.addEventListener('scroll', () => {
 rebuildMatches();
 initFilterSelects();
 render();
+scheduleAllDecksAnalysisUpgrade({ onEachDone: () => render() });
 initSharedDeckLinkListener(ctx);
 initHistoryNavigation({
   render,

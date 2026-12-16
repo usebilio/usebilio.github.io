@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.24.0` (`usebilio/usebilio.github.io` · `99` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.25.0` (`usebilio/usebilio.github.io` · `101` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,20 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-15 — `v3.25.0`: Commander Brackets (Dez/2026), 59 Game Changers (5 Categorias), Seção & Navegador GC + Recálculo Automático
+- **Motor Oficial de Brackets (Dez/2026) (`commander-brackets.data.js`, `card-classifier.js`, `deck-scoring.js`, `deck-legality.js`, `deck-analysis-meta.js`):**
+  - Novos nomes e limites oficiais: **B1 Exibição (`0` GC)**, **B2 Battlecruiser (`0` GC)**, **B3 Clash (`≤3` GC, `0` Fast Mana Permanente, `0` combos de 2 cartas)**, **B4 High-Power (`≤6` GC, `≤3` Fast Mana Permanente, combos liberados, `0` MLD)** e **B5 Unlimited (sem limites / cEDH)**.
+  - **Lista oficial de 59 Game Changers** organizada nas 5 categorias (*Disruption `17`, Tutores `15`, Vantagem de Recursos `11`, Fast Mana Permanente `12` e Peças de Combo `4`*), incluindo os desbanimentos **Griselbrand** e **Sylvan Primordial** (liberados no verificador de legalidade) e removendo cartas deslistadas (*Consecrated Sphinx*, *Coalition Victory*, *Panoptic Mirror*, *Biorhythm*).
+  - Detecção automática de **Fast Mana Permanente**, **Combos de 2 cartas**, **Mass Land Denial (MLD)** e **Turnos Extras**, com registro detalhado dos motivos de classificação (`bracket.reasons`).
+- **Seção Recolhível `Game Changers` & Bancada 2.0 (`deck-detail-cards.view.js`, `deck-detail-builder.view.js`, `deck-card-browser-modal.view.js`, `scryfall-collection.service.js`, `decks.handlers.js`):**
+  - Seção recolhível `Game Changers` logo abaixo da Zona de Comando com contador dinâmico (`3/3`, `4/6`, `∞`), selo de Fast Mana, botão `+` e selo `GC` no canto inferior esquerdo de cada Game Changer (visual e texto).
+  - Seletor de **Bracket Alvo** (`Auto · B1–B5`) e bloco **`4. Game Changers (Brackets)`** na Bancada 2.0 com atalhos das 5 categorias oficiais + modo dedicado no **Navegador Visual Paginado** carregando todas as 59 cartas em 1 lote Scryfall (`searchOfficialGameChangersPaginated`) com troca instantânea (`0ms`) entre categorias e avisos informativos sem bloquear a autonomia do jogador.
+  - Sintaxe `is:gamechanger` e `is:fastmana` na busca da Decklist.
+- **Recálculo Automático & Explicação Completa `"Por que este Bracket?"` (`deck-analysis-upgrade.service.js`, `main.js`, `deck-power-card.view.js`, `decks.view.js`):**
+  - Migração automática em segundo plano (e imediata ao abrir qualquer deck) para todos os decks que já possuem decklist salva com análise anterior (`version < 4`).
+  - Painel clicável **`Por quê?`** no Card de Poder exibindo resumo oficial do Bracket, placar das 4 regras, lista de todos os fatores detectados, Game Changers agrupadas pelas 5 categorias, MLD e Turnos Extras.
+  - Versão do Feedback Modal atualizada para `3.25.0`.
 
 ### 2026-12-13 / 2026-12-14 — Fechamento do Dia (`v3.22.0` → `v3.24.0`)
 - **Entregas da sessão (`v3.24.0` — Temas Dinâmicos por Comandante, Bancada em Decks Vazios & Auditoria das 53 Queries Scryfall):**

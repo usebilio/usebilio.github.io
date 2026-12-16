@@ -1,6 +1,10 @@
 import { tr } from './i18n.service.js';
 import { parseDecklistText, normalizeCardLookupName } from '../lib/deck-analysis/decklist-parser.js';
 import {
+  OFFICIAL_GAME_CHANGERS_LIST,
+  getGameChangerCategory
+} from '../lib/deck-analysis/commander-brackets.data.js';
+import {
   daDeckCardsCache,
   getSavedDecklistText,
   getDeckCardPrints,
@@ -67,6 +71,7 @@ function daSimplifyScryfallCard(sc) {
     imageNormal: imgs ? (imgs.normal || imgs.small || '') : '',
     imageSmall: imgs ? (imgs.small || imgs.normal || '') : '',
     priceUsd: sc && sc.prices ? String(sc.prices.usd || sc.prices.usd_foil || '') : '',
+    edhrecRank: Number.isFinite(Number(sc.edhrec_rank)) ? Number(sc.edhrec_rank) : 999999,
     scryfallUri: sc.scryfall_uri || ''
   };
 }
@@ -734,5 +739,160 @@ export async function loadCommanderPreviewCards(deckKey, cmdNames = []) {
     return [];
   }
 }
+
+// ============================================================================
+// Official 59 Game Changers Catalog Fetcher (1 single batch POST /cards/collection)
+// Filters instantly (0ms) by commander color identity, category, MV, type & sort!
+// ============================================================================
+let daOfficialGcCardsCache = null;
+let daOfficialGcFetchPromise = null;
+
+async function ensureOfficialGameChangersCatalog() {
+  if (Array.isArray(daOfficialGcCardsCache) && daOfficialGcCardsCache.length) {
+    return daOfficialGcCardsCache;
+  }
+  if (daOfficialGcFetchPromise) return daOfficialGcFetchPromise;
+
+  daOfficialGcFetchPromise = (async () => {
+    const identifiers = OFFICIAL_GAME_CHANGERS_LIST.map(entry => ({
+      name: entry.name.includes(' // ') ? entry.name.split(' // ')[0].trim() : entry.name
+    }));
+    const rawCards = await daFetchCollectionBatch(identifiers);
+    const byKey = new Map();
+    for (const sc of rawCards) {
+      const simple = daSimplifyScryfallCard(sc);
+      if (!simple.name) continue;
+      daCacheScryfallCard(simple);
+      const cat = getGameChangerCategory(simple.name);
+      const enriched = { ...simple, gcCategory: cat };
+      const fullKey = daNormKey(simple.name);
+      byKey.set(fullKey, enriched);
+      if (fullKey.includes(' // ')) {
+        byKey.set(daNormKey(fullKey.split(' // ')[0]), enriched);
+      }
+    }
+
+    const ordered = [];
+    for (const entry of OFFICIAL_GAME_CHANGERS_LIST) {
+      const fullKey = daNormKey(entry.name);
+      const frontKey = entry.name.includes(' // ') ? daNormKey(entry.name.split(' // ')[0]) : fullKey;
+      let found = byKey.get(fullKey) || byKey.get(frontKey) || null;
+      if (!found) {
+        try {
+          const fb = await daResolveMissingEntryFallback({ name: entry.name });
+          if (fb && fb.name) {
+            found = { ...fb, gcCategory: entry.category };
+          }
+        } catch (_) {}
+      }
+      if (found) {
+        ordered.push({ ...found, gcCategory: entry.category });
+      }
+    }
+
+    if (ordered.length) daOfficialGcCardsCache = ordered;
+    daOfficialGcFetchPromise = null;
+    return ordered;
+  })().catch(err => {
+    daOfficialGcFetchPromise = null;
+    throw err;
+  });
+
+  return daOfficialGcFetchPromise;
+}
+
+export async function searchOfficialGameChangersPaginated({
+  allowedColors = null,
+  strictRules = true,
+  gcCategory = 'all',
+  query = '',
+  mvFilter = '',
+  typeFilter = '',
+  order = 'edhrec',
+  page = 1,
+  pageSize = 15
+} = {}) {
+  const catalog = await ensureOfficialGameChangersCatalog();
+  const safePage = Math.max(1, Math.floor(Number(page) || 1));
+  const safeSize = Math.max(6, Math.min(30, Math.floor(Number(pageSize) || 15)));
+  const colorAllowed = (strictRules && Array.isArray(allowedColors))
+    ? new Set(allowedColors.map(c => String(c || '').toUpperCase()))
+    : null;
+
+  const colorLegal = colorAllowed
+    ? catalog.filter(c => {
+        const ci = Array.isArray(c.colorIdentity) ? c.colorIdentity : [];
+        return ci.every(col => colorAllowed.has(String(col || '').toUpperCase()));
+      })
+    : catalog.slice();
+
+  const categoryCounts = { all: colorLegal.length, disruption: 0, tutors: 0, resource: 0, fast_mana: 0, combo: 0 };
+  for (const c of colorLegal) {
+    if (c.gcCategory && Object.prototype.hasOwnProperty.call(categoryCounts, c.gcCategory)) {
+      categoryCounts[c.gcCategory] += 1;
+    }
+  }
+
+  let filtered = (gcCategory && gcCategory !== 'all')
+    ? colorLegal.filter(c => c.gcCategory === gcCategory)
+    : colorLegal.slice();
+
+  if (mvFilter === '0-2') filtered = filtered.filter(c => (Number(c.cmc) || 0) <= 2);
+  else if (mvFilter === '3-4') filtered = filtered.filter(c => (Number(c.cmc) || 0) >= 3 && (Number(c.cmc) || 0) <= 4);
+  else if (mvFilter === '5+') filtered = filtered.filter(c => (Number(c.cmc) || 0) >= 5);
+
+  if (typeFilter) {
+    const tf = String(typeFilter).toLowerCase();
+    filtered = filtered.filter(c => `${c.typeLine || ''} ${c.backTypeLine || ''}`.toLowerCase().includes(tf));
+  }
+
+  const cleanedQ = String(query || '')
+    .replace(/\bis:(?:gamechanger|gc)\b/gi, '')
+    .trim()
+    .toLowerCase();
+  if (cleanedQ) {
+    const terms = cleanedQ.split(/\s+/).filter(Boolean);
+    filtered = filtered.filter(c => {
+      const hay = `${c.name || ''} ${c.typeLine || ''} ${c.oracleText || ''} ${c.gcCategory || ''}`.toLowerCase();
+      return terms.every(t => hay.includes(t));
+    });
+  }
+
+  const safeOrder = ['edhrec', 'cmc', 'usd', 'name'].includes(order) ? order : 'edhrec';
+  filtered.sort((a, b) => {
+    if (safeOrder === 'cmc') return (Number(a.cmc) - Number(b.cmc)) || a.name.localeCompare(b.name);
+    if (safeOrder === 'usd') {
+      const pa = Number(a.priceUsd) || 999999;
+      const pb = Number(b.priceUsd) || 999999;
+      return (pa - pb) || a.name.localeCompare(b.name);
+    }
+    if (safeOrder === 'name') return a.name.localeCompare(b.name);
+    return (Number(a.edhrecRank || 999999) - Number(b.edhrecRank || 999999)) || a.name.localeCompare(b.name);
+  });
+
+  const totalCards = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalCards / safeSize));
+  const clampedPage = Math.min(safePage, totalPages);
+  const startOffset = (clampedPage - 1) * safeSize;
+  const slice = filtered.slice(startOffset, startOffset + safeSize);
+  const startIdx = totalCards ? (startOffset + 1) : 0;
+  const endIdx = totalCards ? Math.min(totalCards, startOffset + slice.length) : 0;
+  const scryQ = `is:gamechanger f:commander${colorAllowed ? ` id<=${colorAllowed.size ? Array.from(colorAllowed).join('') : 'c'}` : ''}`;
+
+  return {
+    cards: slice,
+    totalCards,
+    page: clampedPage,
+    totalPages,
+    startIdx,
+    endIdx,
+    hasPrev: clampedPage > 1,
+    hasNext: clampedPage < totalPages,
+    categoryCounts,
+    fullQuery: scryQ,
+    scryfallWebUrl: `https://scryfall.com/search?q=${encodeURIComponent(scryQ)}&order=${encodeURIComponent(safeOrder)}`
+  };
+}
+
 
 

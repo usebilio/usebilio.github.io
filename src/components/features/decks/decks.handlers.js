@@ -45,7 +45,9 @@ import {
   removeDeckThemePackage,
   getDeckCardPackageMap,
   assignCardToPackage,
-  replaceDeckCardPackageMap
+  replaceDeckCardPackageMap,
+  getDeckTargetBracket,
+  setDeckTargetBracket
 } from '../../../services/decklist-storage.service.js';
 import {
   parseDecklistText,
@@ -66,10 +68,17 @@ import {
   loadDeckCardsForPage,
   searchScryfallCardsForBuilder,
   searchScryfallCardsPaginated,
+  searchOfficialGameChangersPaginated,
   cacheScryfallSimpleCard,
   getCommanderPreviewCards,
   loadCommanderPreviewCards
 } from '../../../services/scryfall-collection.service.js';
+import {
+  getGameChangerCategory,
+  getGameChangerCategoryLabel,
+  evaluateDeckGameChangersStatus,
+  getBracketDef
+} from '../../../lib/deck-analysis/commander-brackets.data.js';
 import {
   isDeckCommanderCard,
   getCommanderTemplateBlueprint,
@@ -306,6 +315,8 @@ function resetBancada2TransientState() {
   state.deckBrowserOpen = false;
   state.deckBrowserDeckKey = '';
   state.deckBrowserPkgId = '';
+  state.deckBrowserGcCategory = 'all';
+  state.deckBrowserGcCounts = null;
   state.deckBrowserLoading = false;
   state.deckBrowserResults = [];
   state.deckBrowserError = '';
@@ -321,10 +332,11 @@ function resetBancada2TransientState() {
 
 async function fetchDeckCardBrowserPage(page, render) {
   const dk = state.deckBrowserDeckKey || state.selectedDeck || '';
+  const isGcMode = String(state.deckBrowserPkgId || '').toLowerCase() === 'gamechangers';
   const q = String(state.deckBrowserQuery || '').trim();
   const reqId = ++deckBrowserReqSeq;
   state.deckBrowserError = '';
-  if (!q) {
+  if (!isGcMode && !q) {
     state.deckBrowserLoading = false;
     state.deckBrowserResults = [];
     state.deckBrowserTotalCards = 0;
@@ -338,7 +350,7 @@ async function fetchDeckCardBrowserPage(page, render) {
   }
 
   const formatKey = state.format || 'commander';
-  const allowedColors = resolveAllowedColorsForDeck(dk, q);
+  const allowedColors = resolveAllowedColorsForDeck(dk, isGcMode ? '' : q);
   const extraFilter = buildBrowserExtraFilter();
   const targetPage = Math.max(1, Math.floor(Number(page) || 1));
 
@@ -347,15 +359,27 @@ async function fetchDeckCardBrowserPage(page, render) {
   render();
 
   try {
-    const res = await searchScryfallCardsPaginated(q, {
-      allowedColors,
-      formatKey,
-      strictRules: state.deckBuilderStrictRules !== false,
-      page: targetPage,
-      pageSize: 15,
-      order: state.deckBrowserOrder || 'edhrec',
-      extraFilter
-    });
+    const res = isGcMode
+      ? await searchOfficialGameChangersPaginated({
+          allowedColors,
+          strictRules: state.deckBuilderStrictRules !== false,
+          gcCategory: state.deckBrowserGcCategory || 'all',
+          query: q,
+          mvFilter: state.deckBrowserMvFilter || '',
+          typeFilter: state.deckBrowserTypeFilter || '',
+          order: state.deckBrowserOrder || 'edhrec',
+          page: targetPage,
+          pageSize: 15
+        })
+      : await searchScryfallCardsPaginated(q, {
+          allowedColors,
+          formatKey,
+          strictRules: state.deckBuilderStrictRules !== false,
+          page: targetPage,
+          pageSize: 15,
+          order: state.deckBrowserOrder || 'edhrec',
+          extraFilter
+        });
     if (reqId !== deckBrowserReqSeq) return;
     state.deckBrowserLoading = false;
     state.deckBrowserResults = res.cards;
@@ -365,6 +389,7 @@ async function fetchDeckCardBrowserPage(page, render) {
     state.deckBrowserStartIdx = res.startIdx;
     state.deckBrowserEndIdx = res.endIdx;
     state.deckBrowserScryfallUrl = res.scryfallWebUrl || '';
+    state.deckBrowserGcCounts = isGcMode ? (res.categoryCounts || null) : null;
     render();
   } catch (_) {
     if (reqId !== deckBrowserReqSeq) return;
@@ -378,7 +403,7 @@ async function fetchDeckCardBrowserPage(page, render) {
   }
 }
 
-function openDeckCardBrowser({ deckKey, pkgId = '', title = '', query = '', target = 0 }, render) {
+function openDeckCardBrowser({ deckKey, pkgId = '', title = '', query = '', target = 0, gcCategory = 'all' }, render) {
   const cleanKey = String(deckKey || state.selectedDeck || '').trim();
   if (!cleanKey) return;
   state.deckBrowserOpen = true;
@@ -387,6 +412,8 @@ function openDeckCardBrowser({ deckKey, pkgId = '', title = '', query = '', targ
   state.deckBrowserTitle = String(title || tr('Explorar Cartas no Scryfall', 'Explore Scryfall Cards')).trim();
   state.deckBrowserQuery = String(query || '').trim();
   state.deckBrowserTarget = Math.max(0, Number(target) || 0);
+  state.deckBrowserGcCategory = String(gcCategory || 'all').trim() || 'all';
+  state.deckBrowserGcCounts = null;
   state.deckBrowserMvFilter = '';
   state.deckBrowserTypeFilter = '';
   state.deckBrowserError = '';
@@ -718,6 +745,13 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     return true;
   }
 
+  const dcbGcCatBtn = e.target.closest('[data-dcb-gc-cat]');
+  if (dcbGcCatBtn) {
+    state.deckBrowserGcCategory = dcbGcCatBtn.dataset.dcbGcCat || 'all';
+    fetchDeckCardBrowserPage(1, render);
+    return true;
+  }
+
   const dcbMvBtn = e.target.closest('[data-dcb-mv]');
   if (dcbMvBtn) {
     state.deckBrowserMvFilter = dcbMvBtn.dataset.dcbMv || '';
@@ -769,12 +803,28 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     const { baseRaw, extraCmdCards } = ensureCommanderSeedInRaw(dk, curRaw);
     const nextRaw = updateCardQtyInDecklist(baseRaw, card.name, 'main', 1, { set: card.set, collectorNumber: card.collectorNumber });
     const activePkgId = String(state.deckBrowserPkgId || '').trim();
-    if (activePkgId && !['ramp', 'draw', 'interaction', 'lands'].includes(activePkgId)) {
+    if (activePkgId && !['ramp', 'draw', 'interaction', 'lands', 'gamechangers'].includes(activePkgId)) {
       assignCardToPackage(dk, card.name, activePkgId);
     }
     flashRecentlyAddedCards([card.name], render);
     commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [...extraCmdCards, card] });
-    showToast(tr(`+1 "${card.name}" adicionada ao deck!`, `+1 "${card.name}" added to deck!`));
+
+    const addedGcCat = getGameChangerCategory(card);
+    if (addedGcCat) {
+      const updatedCache = getDeckCardsCacheEntry(dk);
+      const nextCards = (updatedCache && Array.isArray(updatedCache.cards)) ? updatedCache.cards : [...existingCards, card];
+      const gcSt = evaluateDeckGameChangersStatus(nextCards, { targetBracket: getDeckTargetBracket(dk) });
+      if (gcSt.isOverLimit && gcSt.warnings.length) {
+        showToast(tr(`+1 "${card.name}" (GC) adicionada! Atenção: ${gcSt.warnings[0]}`, `+1 "${card.name}" (GC) added! Note: ${gcSt.warnings[0]}`));
+      } else {
+        showToast(tr(
+          `+1 "${card.name}" adicionada (GC ${gcSt.counterText} · ${getGameChangerCategoryLabel(addedGcCat, { short: true })})!`,
+          `+1 "${card.name}" added (GC ${gcSt.counterText} · ${getGameChangerCategoryLabel(addedGcCat, { short: true })})!`
+        ));
+      }
+    } else {
+      showToast(tr(`+1 "${card.name}" adicionada ao deck!`, `+1 "${card.name}" added to deck!`));
+    }
     return true;
   }
 
@@ -825,6 +875,50 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [...extraCmdCards, card] });
     const zoneLabel = targetZone === 'wishlist' ? 'Wishlist' : 'Sideboard';
     showToast(tr(`+1 "${card.name}" adicionada em ${zoneLabel}!`, `+1 "${card.name}" added to ${zoneLabel}!`));
+    return true;
+  }
+
+  // --- Game Changers Section & Browser (Official Dec 2026 Brackets) ---
+  if (e.target.closest('[data-dl-toggle-gc-section]')) {
+    state.decklistGcCollapsed = !state.decklistGcCollapsed;
+    render();
+    return true;
+  }
+
+  const openGcBtn = e.target.closest('[data-dl-open-gc-browser]');
+  if (openGcBtn) {
+    const dk = openGcBtn.dataset.deckKey || state.selectedDeck || '';
+    const cat = openGcBtn.dataset.dlOpenGcBrowser || 'all';
+    const catLbl = cat !== 'all' ? ` · ${getGameChangerCategoryLabel(cat)}` : '';
+    openDeckCardBrowser({
+      deckKey: dk,
+      pkgId: 'gamechangers',
+      title: `Game Changers${catLbl}`,
+      query: '',
+      target: 3,
+      gcCategory: cat
+    }, render);
+    return true;
+  }
+
+  const targetBracketBtn = e.target.closest('[data-dl-target-bracket]');
+  if (targetBracketBtn) {
+    const dk = targetBracketBtn.dataset.deckKey || state.selectedDeck || '';
+    const rawVal = targetBracketBtn.dataset.dlTargetBracket || '';
+    const num = rawVal ? Number(rawVal) : null;
+    if (dk) {
+      setDeckTargetBracket(dk, num);
+      if (num) {
+        const bd = getBracketDef(num);
+        showToast(tr(
+          `Bracket alvo definido para B${num} (${bd.namePt})`,
+          `Target Bracket set to B${num} (${bd.nameEn})`
+        ));
+      } else {
+        showToast(tr('Bracket alvo em modo Automático.', 'Target Bracket set to Auto.'));
+      }
+      render();
+    }
     return true;
   }
 

@@ -341,6 +341,28 @@ export function assignCardToPackage(deckKey, cardName, pkgId) {
   return true;
 }
 
+export function getDeckTargetBracket(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const raw = clean && deckMeta[clean] ? deckMeta[clean].targetBracket : null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 1 && n <= 5 ? Math.round(n) : null;
+}
+
+export function setDeckTargetBracket(deckKey, bracketNum) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  const n = Number(bracketNum);
+  if (Number.isFinite(n) && n >= 1 && n <= 5) {
+    deckMeta[clean].targetBracket = Math.round(n);
+  } else {
+    delete deckMeta[clean].targetBracket;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
 export function replaceDeckCardPackageMap(deckKey, nextMap) {
   const clean = String(deckKey || '').trim();
   if (!clean) return false;

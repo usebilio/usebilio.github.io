@@ -511,6 +511,13 @@ function evalScryfallToken(card, rawToken) {
       matched = want.length ? want.every(ch => prod.includes(ch)) : true;
     } else if (key === 's' || key === 'e' || key === 'set') {
       matched = String(card.set || '').toLowerCase() === val;
+    } else if (key === 'is') {
+      const m = card.meta || classifyCardRoles(card);
+      if (val === 'gamechanger' || val === 'gc') matched = Boolean(m.isGameChanger);
+      else if (val === 'fastmana' || val === 'fast-mana') matched = Boolean(m.isPermanentFastMana);
+      else if (val === 'mld') matched = Boolean(m.isMassLandDenial);
+      else if (val === 'extraturn' || val === 'extra-turn') matched = Boolean(m.isExtraTurn);
+      else matched = false;
     } else {
       const full = stripQ(tok);
       matched = String(card.name || '').toLowerCase().includes(full)

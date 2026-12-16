@@ -1,21 +1,10 @@
 import { MANA_ORDER } from '../constants/mana-identity.data.js';
-
-// Official WotC Commander Brackets Game Changers baseline (lowercase names)
-export const DA_GAME_CHANGERS = new Set([
-  'rhystic study', 'cyclonic rift', 'smothering tithe', 'demonic tutor', 'vampiric tutor',
-  'imperial seal', 'fierce guardianship', 'deflecting swat', 'jeska\'s will', 'mana vault',
-  'chrome mox', 'mox diamond', 'grim monolith', 'the one ring', 'ancient tomb', 'gaea\'s cradle',
-  'serra\'s sanctum', 'force of will', 'bolas\'s citadel', 'trouble in pairs', 'teferi\'s protection',
-  'drannith magistrate', 'underworld breach', 'thassa\'s oracle', 'expropriate', 'tergrid, god of fright',
-  'armageddon', 'vorinclex, voice of hunger', 'jin-gitaxias, core augur', 'grand arbiter augustin iv',
-  'glacial chasm', 'the tabernacle at pendrell vale', 'survival of the fittest', 'worldly tutor',
-  'enlightened tutor', 'mystical tutor', 'ad nauseam', 'lion\'s eye diamond', 'intuition',
-  'kinnan, bonder prodigy', 'urza, lord high artificer', 'winota, joiner of forces', 'yuriko, the tiger\'s shadow',
-  'seedborn muse', 'smokestack', 'winter orb', 'stasis', 'humility', 'notion thief', 'opposition agent',
-  'orcish bowmasters', 'esper sentinel', 'deadly rollick', 'flawless maneuver',
-  'pact of negation', 'force of negation', 'food chain', 'necropotence', 'consecrated sphinx',
-  'panoptic mirror', 'coalition victory', 'sway of the stars', 'braids, cabal minion', 'gifts ungiven'
-]);
+import {
+  getGameChangerCategory,
+  isPermanentFastManaGC,
+  isMassLandDenialCard,
+  isExtraTurnCard
+} from './commander-brackets.data.js';
 
 // High-impact commanders that naturally raise table lethality / threat profile
 export const DA_HIGH_THREAT_COMMANDERS = new Set([
@@ -85,6 +74,11 @@ export function classifyCardRoles(card) {
   const isLand = /\bland\b/.test(tl);
   const isMdfcLand = !isLand && /\bland\b/.test(btl);
   const roles = [];
+  const gcCategory = getGameChangerCategory(card);
+  const isGameChanger = Boolean(gcCategory);
+  const isPermanentFastMana = isPermanentFastManaGC(card);
+  const isMassLandDenial = isMassLandDenialCard(card);
+  const isExtraTurn = isExtraTurnCard(card);
 
   if (isLand) {
     roles.push('land');
@@ -93,7 +87,11 @@ export function classifyCardRoles(card) {
       isLand: true,
       isMdfcLand: false,
       isLowMvRamp: false,
-      isGameChanger: DA_GAME_CHANGERS.has(lowName),
+      isGameChanger,
+      gcCategory,
+      isPermanentFastMana,
+      isMassLandDenial,
+      isExtraTurn: false,
       isFreeInteraction: false,
       isBoardWipe: false,
       isStax: /enter tapped|can't untap|doesn't untap|costs? \{?\d+\}? more/.test(txt),
@@ -136,7 +134,11 @@ export function classifyCardRoles(card) {
     isLand: false,
     isMdfcLand,
     isLowMvRamp: isRamp && cmc <= 2,
-    isGameChanger: DA_GAME_CHANGERS.has(lowName),
+    isGameChanger,
+    gcCategory,
+    isPermanentFastMana,
+    isMassLandDenial,
+    isExtraTurn,
     isFreeInteraction,
     isBoardWipe,
     isStax,

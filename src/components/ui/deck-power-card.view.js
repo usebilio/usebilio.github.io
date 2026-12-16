@@ -3,6 +3,15 @@ import { tr } from '../../services/i18n.service.js';
 import { canAccessProFeatures } from '../../services/cloud/firebase.service.js';
 import { esc } from '../../lib/utils/formatters.js';
 import { getSavedDeckAnalysis } from '../../lib/deck-analysis/deck-analysis-meta.js';
+import { isDeckAnalysisUpgrading } from '../../services/deck-analysis-upgrade.service.js';
+import {
+  getBracketDef,
+  formatBracketBadgeLabel,
+  GC_CATEGORY_ORDER,
+  GC_CATEGORY_DEFS,
+  getGameChangerCategory,
+  getGameChangerCategoryLabel
+} from '../../lib/deck-analysis/commander-brackets.data.js';
 
 function dpIcon(name, size = 13) {
   const paths = {
@@ -78,7 +87,23 @@ function dpRenderPillarBreakdown(pillarKey, analysis) {
         </div>
         <div>
           <div class="font-black text-[#4E3626]">Game Changers (${gcs.length})</div>
-          ${dpRenderCardChips(gcs, tr('Nenhum Game Changer na lista.', 'No Game Changers in list.'))}
+          ${gcs.length ? `
+            <div class="flex items-center gap-1 flex-wrap mt-1">
+              ${gcs.slice(0, 18).map(name => {
+                const cat = getGameChangerCategory(name);
+                const def = cat ? GC_CATEGORY_DEFS[cat] : null;
+                const shortCat = cat ? getGameChangerCategoryLabel(cat, { short: true }) : '';
+                return `
+                  <span class="px-1.5 py-0.2 rounded bg-[#FCF8F0] border border-[#DCCBAE] text-[10px] font-bold inline-flex items-center gap-1">
+                    ${def ? `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${def.bg};"></span>` : ''}
+                    <span>${esc(name)}</span>
+                    ${shortCat ? `<span class="text-[9px] font-black opacity-70">(${esc(shortCat)})</span>` : ''}
+                  </span>
+                `;
+              }).join('')}
+              ${gcs.length > 18 ? `<span class="text-[10px] font-bold text-muted">+${gcs.length - 18}</span>` : ''}
+            </div>
+          ` : `<span class="text-[11px] font-semibold text-muted">${esc(tr('Nenhum Game Changer na lista.', 'No Game Changers in list.'))}</span>`}
         </div>
       </div>
     `;
@@ -185,6 +210,107 @@ function dpRenderPillarBreakdown(pillarKey, analysis) {
   return '';
 }
 
+function dpRenderBracketExplanation(analysis, bDef, bLabel) {
+  const b = analysis.bracket || {};
+  const gcs = Array.isArray(b.gameChangers) ? b.gameChangers : [];
+  const fastMana = Array.isArray(b.permanentFastMana)
+    ? b.permanentFastMana
+    : gcs.filter(n => getGameChangerCategory(n) === 'fast_mana');
+  const combos = Array.isArray(b.combos) ? b.combos : [];
+  const mld = Array.isArray(b.mldCards) ? b.mldCards : [];
+  const extraTurns = Array.isArray(b.extraTurnCards) ? b.extraTurnCards : [];
+  const reasons = Array.isArray(b.reasons) ? b.reasons.filter(Boolean) : [];
+
+  const gcByCat = { disruption: [], tutors: [], resource: [], fast_mana: [], combo: [] };
+  for (const name of gcs) {
+    const cat = getGameChangerCategory(name);
+    if (cat && gcByCat[cat]) gcByCat[cat].push(name);
+  }
+  const activeCats = GC_CATEGORY_ORDER.filter(k => gcByCat[k].length > 0);
+  const gcCap = Number.isFinite(bDef.maxGc) ? `${gcs.length}/${bDef.maxGc}` : `${gcs.length} · ∞`;
+  const fmCap = Number.isFinite(bDef.maxFastMana) ? `${fastMana.length}/${bDef.maxFastMana}` : `${fastMana.length}`;
+
+  return `
+    <div id="dp-bracket-explanation" class="p-3 rounded-lg bg-[#F3ECE0] border-[1.5px] border-[#4E3626] space-y-2.5 text-[11px]">
+      <div class="space-y-0.5">
+        <div class="font-black text-[#4E3626]">${esc(tr(`Por que ${bLabel}?`, `Why ${bLabel}?`))}</div>
+        <p class="text-[10px] font-semibold text-muted leading-snug">
+          ${esc(tr(bDef.summaryPt, bDef.summaryEn))}
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
+        <div class="px-1.5 py-1 rounded bg-[#FCF8F0] border border-[#DCCBAE]">
+          <div class="text-[9px] font-bold uppercase text-muted">Game Changers</div>
+          <div class="font-black tabular-nums">${esc(gcCap)}</div>
+        </div>
+        <div class="px-1.5 py-1 rounded bg-[#FCF8F0] border border-[#DCCBAE]">
+          <div class="text-[9px] font-bold uppercase text-muted">Fast Mana</div>
+          <div class="font-black tabular-nums ${fastMana.length > 0 ? 'text-[#D7653A]' : ''}">${esc(fmCap)}</div>
+        </div>
+        <div class="px-1.5 py-1 rounded bg-[#FCF8F0] border border-[#DCCBAE]">
+          <div class="text-[9px] font-bold uppercase text-muted">${esc(tr('Combos 2c', '2c Combos'))}</div>
+          <div class="font-black tabular-nums ${combos.length > 0 ? 'text-[#D7653A]' : ''}">${combos.length}</div>
+        </div>
+        <div class="px-1.5 py-1 rounded bg-[#FCF8F0] border border-[#DCCBAE]">
+          <div class="text-[9px] font-bold uppercase text-muted">MLD / ${esc(tr('Turnos+', 'X-Turns'))}</div>
+          <div class="font-black tabular-nums ${mld.length > 0 ? 'text-[#D7653A]' : ''}">${mld.length} / ${extraTurns.length}</div>
+        </div>
+      </div>
+
+      ${reasons.length ? `
+        <div class="space-y-1">
+          <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Fatores detectados na sua lista', 'Detected factors in your list'))}</div>
+          <ul class="space-y-1">
+            ${reasons.map(r => `
+              <li class="px-2 py-1 rounded bg-[#FCF8F0] border border-[#DCCBAE] font-bold text-[#4E3626] leading-snug">• ${esc(r)}</li>
+            `).join('')}
+          </ul>
+        </div>
+      ` : ''}
+
+      ${activeCats.length ? `
+        <div class="space-y-1.5">
+          <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Game Changers por categoria oficial', 'Game Changers by official category'))}</div>
+          ${activeCats.map(catKey => {
+            const def = GC_CATEGORY_DEFS[catKey];
+            const catLabel = getGameChangerCategoryLabel(catKey);
+            return `
+              <div class="flex items-center gap-1 flex-wrap">
+                <span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase shrink-0" style="background:${def.bg};color:${def.fg};">${esc(catLabel)} (${gcByCat[catKey].length})</span>
+                ${gcByCat[catKey].map(name => `
+                  <span class="px-1.5 py-0.2 rounded bg-[#FCF8F0] border border-[#DCCBAE] text-[10px] font-bold">${esc(name)}</span>
+                `).join('')}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : ''}
+
+      ${mld.length ? `
+        <div class="space-y-1">
+          <div class="text-[10px] font-black uppercase text-[#D7653A]">${esc(tr('Negação de Terrenos em Massa (MLD)', 'Mass Land Denial (MLD)'))}</div>
+          ${dpRenderCardChips(mld, '—')}
+        </div>
+      ` : ''}
+
+      ${extraTurns.length ? `
+        <div class="space-y-1">
+          <div class="text-[10px] font-black uppercase text-muted">${esc(tr(`Turnos Extras (${extraTurns.length})`, `Extra Turns (${extraTurns.length})`))}</div>
+          ${dpRenderCardChips(extraTurns, '—')}
+        </div>
+      ` : ''}
+
+      <div class="text-[10px] font-semibold text-muted pt-1 border-t border-[#DCCBAE]">
+        ${esc(tr(
+          'Toque em Letalidade, Velocidade, Consistência ou Interação acima para ver todas as cartas que compõem cada função.',
+          'Tap Lethality, Speed, Consistency, or Interaction above to inspect every card counted in each role.'
+        ))}
+      </div>
+    </div>
+  `;
+}
+
 /**
  * Compact Bracket pill for Deck Folder Cards and Table Rows (Pro/Admin only).
  */
@@ -192,15 +318,16 @@ export function renderDeckBracketPill(deckKey) {
   if (!canAccessProFeatures()) return '';
   const a = getSavedDeckAnalysis(deckKey);
   if (!a || !a.bracket || !a.power) return '';
+  const bLabel = formatBracketBadgeLabel(a.bracket.num);
   const tip = tr(
-    `Análise da Decklist (${a.bracket.label} · Poder ${a.power.overall.toFixed(1)}/10)<br/>Letalidade ${a.power.lethality.toFixed(1)} · Velocidade ${a.power.speed.toFixed(1)} · Consistência ${a.power.consistency.toFixed(1)} · Interação ${a.power.interaction.toFixed(1)}`,
-    `Decklist Analysis (${a.bracket.label} · Power ${a.power.overall.toFixed(1)}/10)<br/>Lethality ${a.power.lethality.toFixed(1)} · Speed ${a.power.speed.toFixed(1)} · Consistency ${a.power.consistency.toFixed(1)} · Interaction ${a.power.interaction.toFixed(1)}`
+    `Análise da Decklist (${bLabel} · Poder ${a.power.overall.toFixed(1)}/10)<br/>Letalidade ${a.power.lethality.toFixed(1)} · Velocidade ${a.power.speed.toFixed(1)} · Consistência ${a.power.consistency.toFixed(1)} · Interação ${a.power.interaction.toFixed(1)}`,
+    `Decklist Analysis (${bLabel} · Power ${a.power.overall.toFixed(1)}/10)<br/>Lethality ${a.power.lethality.toFixed(1)} · Speed ${a.power.speed.toFixed(1)} · Consistency ${a.power.consistency.toFixed(1)} · Interaction ${a.power.interaction.toFixed(1)}`
   );
   return `
     <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626] tabular-nums shrink-0"
       style="${dpBracketBadgeStyle(a.bracket.num)}"
       data-tip="${esc(tip)}">
-      <span>${esc(a.bracket.label)}</span>
+      <span>${esc(bLabel)}</span>
       <span class="opacity-75">· ${a.power.overall.toFixed(1)}</span>
     </span>
   `;
@@ -264,19 +391,30 @@ export function renderDeckPowerCard(analysis, {
     }
   ];
 
+  const bDef = getBracketDef(analysis.bracket.num);
+  const bLabel = formatBracketBadgeLabel(analysis.bracket.num);
   const gcCount = Array.isArray(analysis.bracket.gameChangers) ? analysis.bracket.gameChangers.length : 0;
+  const fastManaCount = Array.isArray(analysis.bracket.permanentFastMana)
+    ? analysis.bracket.permanentFastMana.length
+    : (Array.isArray(analysis.bracket.gameChangers)
+      ? analysis.bracket.gameChangers.filter(n => getGameChangerCategory(n) === 'fast_mana').length
+      : 0);
+  const mldCount = Array.isArray(analysis.bracket.mldCards) ? analysis.bracket.mldCards.length : 0;
   const comboCount = Array.isArray(analysis.bracket.combos) ? analysis.bracket.combos.length : 0;
+  const bracketReasons = Array.isArray(analysis.bracket.reasons) ? analysis.bracket.reasons.filter(Boolean) : [];
+  const gcCapText = Number.isFinite(bDef.maxGc) ? `${gcCount}/${bDef.maxGc}` : `${gcCount} · ∞`;
+  const fastManaCapText = Number.isFinite(bDef.maxFastMana) ? `${fastManaCount}/${bDef.maxFastMana}` : `${fastManaCount}`;
   const overallTip = tr(
     '<strong>Poder da Decklist (0–10)</strong><br/>Nota composta pelos 4 pilares (Letalidade, Velocidade, Consistência e Interação) calculada sobre as 99 cartas reais + comandante. Clique em qualquer nota abaixo para ver as cartas que compõem o cálculo.',
     '<strong>Decklist Power (0–10)</strong><br/>Composite score from all 4 pillars (Lethality, Speed, Consistency, Interaction) calculated from your actual 99 cards + commander. Click any pillar below to inspect the exact cards.'
   );
   const bracketTip = tr(
-    `<strong>Bracket Recomendado (B1–B5)</strong><br/>Classificação de mesa de Commander: B1 (Exibição) · B2 (Precon/Core) · B3 (Upgraded) · B4 (Otimizado) · B5 (cEDH).<br/>Este deck: ${analysis.power.overall.toFixed(1)}/10, ${gcCount} Game Changer(s), ${comboCount} combo(s) de 2 cartas e MV médio ${Number(analysis.avgMv || 0).toFixed(2)}.`,
-    `<strong>Recommended Bracket (B1–B5)</strong><br/>Commander power tier: B1 (Exhibition) · B2 (Core/Precon) · B3 (Upgraded) · B4 (Optimized) · B5 (cEDH).<br/>This list: ${analysis.power.overall.toFixed(1)}/10, ${gcCount} Game Changer(s), ${comboCount} 2-card combo(s), and ${Number(analysis.avgMv || 0).toFixed(2)} avg MV.`
+    `<strong>Bracket Recomendado (Regras Oficiais dez/2026)</strong><br/>B1 Exibição (0 GC) · B2 Battlecruiser (0 GC) · B3 Clash (≤3 GC, 0 Fast Mana, 0 combos) · B4 High-Power (≤6 GC, ≤3 Fast Mana) · B5 Unlimited (sem limites / cEDH).<br/>Este deck: ${analysis.power.overall.toFixed(1)}/10, ${gcCount} Game Changer(s), ${fastManaCount} Fast Mana Permanente, ${comboCount} combo(s) de 2 cartas${mldCount ? `, ${mldCount} MLD` : ''} e MV médio ${Number(analysis.avgMv || 0).toFixed(2)}.`,
+    `<strong>Recommended Bracket (Official Dec 2026 Rules)</strong><br/>B1 Exhibition (0 GC) · B2 Battlecruiser (0 GC) · B3 Clash (≤3 GC, 0 Fast Mana, 0 combos) · B4 High-Power (≤6 GC, ≤3 Fast Mana) · B5 Unlimited (unrestricted / cEDH).<br/>This list: ${analysis.power.overall.toFixed(1)}/10, ${gcCount} Game Changer(s), ${fastManaCount} Permanent Fast Mana, ${comboCount} 2-card combo(s)${mldCount ? `, ${mldCount} MLD` : ''}, and ${Number(analysis.avgMv || 0).toFixed(2)} avg MV.`
   );
   const gcTip = tr(
-    `<strong>Game Changers (GC ${gcCount}/3)</strong><br/>Cartas da lista oficial de altíssimo impacto em Commander (ex.: Rhystic Study, Cyclonic Rift, Demonic Tutor). Mesas Bracket 3 costumam limitar até 3 Game Changers; acima disso o deck sobe naturalmente para Bracket 4–5.`,
-    `<strong>Game Changers (GC ${gcCount}/3)</strong><br/>High-impact Commander staples from the official Game Changers list (e.g. Rhystic Study, Cyclonic Rift, Demonic Tutor). Bracket 3 tables typically cap at 3 Game Changers; higher counts naturally push the deck into Bracket 4–5.`
+    `<strong>Game Changers (GC ${gcCapText})</strong><br/>Lista oficial de 59 cartas divididas em 5 categorias (Disruption, Tutores, Vantagem de Recursos, Fast Mana Permanente e Peças de Combo).<br/>B1–B2: 0 · B3 Clash: até 3 (0 Fast Mana) · B4 High-Power: até 6 (máx. 3 Fast Mana) · B5 Unlimited: sem limite.`,
+    `<strong>Game Changers (GC ${gcCapText})</strong><br/>Official 59-card list across 5 categories (Disruption, Tutors, Resource Advantage, Permanent Fast Mana, Combo Pieces).<br/>B1–B2: 0 · B3 Clash: up to 3 (0 Fast Mana) · B4 High-Power: up to 6 (max 3 Fast Mana) · B5 Unlimited: no limit.`
   );
 
   return `
@@ -318,36 +456,68 @@ export function renderDeckPowerCard(analysis, {
       </div>
 
       <!-- Recommended Bracket Footer (Commander Template Style) -->
-      <div class="pt-2.5 border-t-2 border-[#DCCBAE] flex items-center justify-between gap-2 flex-wrap">
-        <div class="space-y-0.5">
-          <div class="text-[10px] font-black uppercase tracking-widest text-muted cursor-help tip-pressable"
-            data-tip="${esc(bracketTip)}" data-tip-fast="1">
-            ${esc(tr('BRACKET RECOMENDADO', 'RECOMMENDED BRACKET'))}
+      <div class="pt-2.5 border-t-2 border-[#DCCBAE] space-y-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="space-y-0.5 min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <div class="text-[10px] font-black uppercase tracking-widest text-muted cursor-help tip-pressable"
+                data-tip="${esc(bracketTip)}" data-tip-fast="1">
+                ${esc(tr('BRACKET RECOMENDADO', 'RECOMMENDED BRACKET'))}
+              </div>
+              ${isDeckAnalysisUpgrading(deckKey) ? `
+                <span class="px-1.5 py-0.2 rounded text-[9px] font-black badge-pop-yellow">${esc(tr('Atualizando regras dez/2026...', 'Updating Dec 2026 rules...'))}</span>
+              ` : ''}
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" data-dp-toggle-pillar="${esc(`${scopeId}:bracket`)}"
+                aria-expanded="${expanded === `${scopeId}:bracket` ? 'true' : 'false'}"
+                style="${dpBracketBadgeStyle(analysis.bracket.num)}"
+                data-tip="${esc(bracketTip)}" data-tip-fast="1"
+                class="px-2 py-0.5 rounded-md text-xs font-black border border-[#4E3626] cursor-pointer inline-flex items-center gap-1 hover:opacity-90 tip-pressable">
+                <span>${esc(bLabel)}</span>
+                <span class="transition-transform ${expanded === `${scopeId}:bracket` ? 'rotate-180' : ''}" style="opacity:0.8;">${dpIcon('chevron', 11)}</span>
+              </button>
+              <span class="text-[10px] font-extrabold text-muted tabular-nums cursor-help tip-pressable underline decoration-dotted underline-offset-2"
+                data-tip="${esc(gcTip)}" data-tip-fast="1">
+                GC ${esc(gcCapText)}
+              </span>
+              ${(fastManaCount > 0 || analysis.bracket.num === 4) ? `
+                <span class="text-[10px] font-extrabold text-muted tabular-nums cursor-help tip-pressable"
+                  data-tip="${esc(tr('Fast Mana Permanente: 0 em B1–B3, máx. 3 em B4 (High-Power), sem limite em B5 (Unlimited).', 'Permanent Fast Mana: 0 in B1–B3, max 3 in B4 (High-Power), unlimited in B5 (Unlimited).'))}" data-tip-fast="1">
+                  · FM ${esc(fastManaCapText)}
+                </span>
+              ` : ''}
+              <button type="button" data-dp-toggle-pillar="${esc(`${scopeId}:bracket`)}"
+                class="text-[10px] font-black underline text-muted hover:text-[#4E3626] cursor-pointer">
+                ${esc(expanded === `${scopeId}:bracket`
+                  ? tr('Ocultar motivos', 'Hide why')
+                  : tr('Por quê?', 'Why?'))}
+              </button>
+            </div>
           </div>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="px-2 py-0.5 rounded-md text-xs font-black border border-[#4E3626] cursor-help tip-pressable"
-              style="${dpBracketBadgeStyle(analysis.bracket.num)}"
-              data-tip="${esc(bracketTip)}" data-tip-fast="1">
-              ${esc(analysis.bracket.label)}
-            </span>
-            <span class="inline-flex items-center justify-center text-muted cursor-help tip-pressable"
-              data-tip="${esc(bracketTip)}" data-tip-fast="1">
-              ${dpIcon('help', 14)}
-            </span>
-            <span class="text-[10px] font-extrabold text-muted tabular-nums cursor-help tip-pressable underline decoration-dotted underline-offset-2"
-              data-tip="${esc(gcTip)}" data-tip-fast="1">
-              GC ${gcCount}/3
-            </span>
-          </div>
+          ${showReanalyze ? `
+            <button type="button" ${reanalyzeAttr}="${esc(deckKey)}"
+              data-tip="${esc(tr('Reanalisar ou atualizar a decklist deste deck', 'Reanalyze or update this deck\'s decklist'))}"
+              class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
+              ${dpIcon('refresh', 12)}
+              <span>${esc(tr('Atualizar', 'Refresh'))}</span>
+            </button>
+          ` : ''}
         </div>
-        ${showReanalyze ? `
-          <button type="button" ${reanalyzeAttr}="${esc(deckKey)}"
-            data-tip="${esc(tr('Reanalisar ou atualizar a decklist deste deck', 'Reanalyze or update this deck\'s decklist'))}"
-            class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
-            ${dpIcon('refresh', 12)}
-            <span>${esc(tr('Atualizar', 'Refresh'))}</span>
-          </button>
-        ` : ''}
+
+        ${expanded === `${scopeId}:bracket`
+          ? dpRenderBracketExplanation(analysis, bDef, bLabel)
+          : (bracketReasons.length ? `
+              <div class="space-y-0.5 text-[10px] font-semibold text-muted leading-snug">
+                ${bracketReasons.slice(0, 2).map(r => `<div>• ${esc(r)}</div>`).join('')}
+                ${bracketReasons.length > 2 ? `
+                  <button type="button" data-dp-toggle-pillar="${esc(`${scopeId}:bracket`)}"
+                    class="text-[10px] font-black underline text-[#4E3626] cursor-pointer">
+                    +${bracketReasons.length - 2} ${esc(tr('motivo(s) — ver detalhe completo', 'more factor(s) — view full breakdown'))}
+                  </button>
+                ` : ''}
+              </div>
+            ` : '')}
       </div>
 
       ${showCompactLandbase && analysis.landbase ? `

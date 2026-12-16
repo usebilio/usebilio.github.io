@@ -11,6 +11,7 @@ import {
   getDeckFolder
 } from '../../../lib/decks/deck-style.service.js';
 import { canPairAsCommanders } from '../../../lib/deck-analysis/deck-legality.js';
+import { getBracketDef } from '../../../lib/deck-analysis/commander-brackets.data.js';
 import { esc, fmtPct, wrClass, wrBarColor } from '../../../lib/utils/formatters.js';
 import { renderDeckBracketPill } from '../../ui/deck-power-card.view.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
@@ -461,11 +462,13 @@ function renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, h
             const cnt = bracketCounts[num] || 0;
             const isActive = activeBracket === String(num);
             if (!cnt && !isActive) return '';
+            const bd = getBracketDef(num);
             return `
               <button type="button" data-deck-bracket-filter="${num}"
+                data-tip="${esc(`B${num} — ${isEn() ? bd.nameEn : bd.namePt}: ${isEn() ? bd.summaryEn : bd.summaryPt}`)}" data-tip-fast="1"
                 class="nb-pill px-2.5 py-1 text-xs tabular-nums ${isActive ? 'nb-pill-active' : ''}"
                 style="${bracketFilterStyle(num, isActive)}">
-                B${num} (${cnt})
+                B${num} · ${esc(isEn() ? bd.nameEn : bd.namePt)} (${cnt})
               </button>
             `;
           }).join('')}

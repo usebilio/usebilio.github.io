@@ -1,9 +1,16 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
-import { getDeckCardsCacheEntry, getDeckCardPackageMap, getDeckThemePackages } from '../../../services/decklist-storage.service.js';
+import { getDeckCardsCacheEntry, getDeckCardPackageMap, getDeckThemePackages, getDeckTargetBracket } from '../../../services/decklist-storage.service.js';
 import { isDeckCommanderCard, getCommanderTemplateBlueprint } from '../../../lib/deck-analysis/deck-grouping.js';
 import { resolveThemePackageAssignments } from '../../../lib/deck-analysis/theme-packages.data.js';
+import {
+  GC_CATEGORY_ORDER,
+  GC_CATEGORY_DEFS,
+  getGameChangerCategory,
+  getGameChangerCategoryLabel,
+  evaluateDeckGameChangersStatus
+} from '../../../lib/deck-analysis/commander-brackets.data.js';
 import { canPairAsCommanders, validateCardAddition } from '../../../lib/deck-analysis/deck-legality.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
@@ -52,10 +59,20 @@ function countCardsInActiveBrowserPkg(deckKey, cards, pkgId, commanders = [], fo
 let dcbLastRenderSig = '';
 let dcbLastPageSig = '';
 
-function patchBrowserCardsInPlace(host, { deckKey, cards, results, inDeckMap, pkgCount, pkgTarget, formatKey, strict }) {
+function patchBrowserCardsInPlace(host, { deckKey, cards, results, inDeckMap, pkgCount, pkgTarget, formatKey, strict, gcStatus = null }) {
   const counterEl = host.querySelector('#dcb-pkg-counter');
-  if (counterEl && pkgTarget > 0) {
-    counterEl.textContent = `${pkgCount} / ${pkgTarget}`;
+  if (counterEl) {
+    if (gcStatus) {
+      counterEl.textContent = `GC ${gcStatus.counterText}`;
+      counterEl.className = `px-2 py-0.5 rounded text-xs font-black tabular-nums border border-[#4E3626] shrink-0 ${gcStatus.isOverLimit ? 'badge-loss' : 'bg-[#FCF8F0]'}`;
+    } else if (pkgTarget > 0) {
+      counterEl.textContent = `${pkgCount} / ${pkgTarget}`;
+    }
+  }
+  const fastManaEl = host.querySelector('#dcb-gc-fastmana');
+  if (fastManaEl && gcStatus) {
+    fastManaEl.textContent = `Fast Mana ${gcStatus.fastManaText}`;
+    fastManaEl.className = `px-2 py-0.5 rounded text-[11px] font-black tabular-nums border border-[#4E3626] shrink-0 ${gcStatus.fastManaExceeded ? 'badge-loss' : 'bg-[#FCF8F0]'}`;
   }
 
   for (let idx = 0; idx < results.length; idx++) {
@@ -133,16 +150,27 @@ export function renderDeckCardBrowserModal() {
     ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5'
     : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3';
 
-  const pkgCount = countCardsInActiveBrowserPkg(deckKey, cards, state.deckBrowserPkgId, commanders, formatKey);
-  const pkgTarget = Number(state.deckBrowserTarget) || 0;
+  const isGcMode = String(state.deckBrowserPkgId || '').toLowerCase() === 'gamechangers';
+  const gcStatus = isGcMode
+    ? evaluateDeckGameChangersStatus(cards, { targetBracket: getDeckTargetBracket(deckKey) })
+    : null;
+  const gcCounts = (isGcMode && state.deckBrowserGcCounts && typeof state.deckBrowserGcCounts === 'object')
+    ? state.deckBrowserGcCounts
+    : null;
+  const pkgCount = isGcMode
+    ? (gcStatus ? gcStatus.gcCount : 0)
+    : countCardsInActiveBrowserPkg(deckKey, cards, state.deckBrowserPkgId, commanders, formatKey);
+  const pkgTarget = isGcMode
+    ? (gcStatus && Number.isFinite(gcStatus.maxGc) ? gcStatus.maxGc : 0)
+    : (Number(state.deckBrowserTarget) || 0);
 
   const resultsSig = results.map(r => r.name).join('|');
-  const pageSig = `${deckKey}::${state.deckBrowserPkgId}::${page}::${state.deckBrowserOrder}::${state.deckBrowserMvFilter}::${state.deckBrowserTypeFilter}::${state.deckBrowserQuery}`;
+  const pageSig = `${deckKey}::${state.deckBrowserPkgId}::${state.deckBrowserGcCategory || 'all'}::${page}::${state.deckBrowserOrder}::${state.deckBrowserMvFilter}::${state.deckBrowserTypeFilter}::${state.deckBrowserQuery}`;
   const renderSig = `${pageSig}::${state.deckBrowserZoom}::${state.deckBrowserLoading ? 'L' : 'R'}::${state.deckBrowserError || ''}::${totalCards}::${resultsSig}`;
 
   // Fast path: modal already mounted with the exact same cards & layout — patch badges/buttons in place!
   if (!host.classList.contains('hidden') && renderSig === dcbLastRenderSig && host.querySelector('#dcb-scroll-body')) {
-    patchBrowserCardsInPlace(host, { deckKey, cards, results, inDeckMap, pkgCount, pkgTarget, formatKey, strict });
+    patchBrowserCardsInPlace(host, { deckKey, cards, results, inDeckMap, pkgCount, pkgTarget, formatKey, strict, gcStatus });
     return;
   }
 
@@ -176,11 +204,17 @@ export function renderDeckCardBrowserModal() {
         <div class="px-3 sm:px-5 py-2.5 sm:py-3 bg-[#F1D27A] border-b-2 border-[#4E3626] space-y-2">
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0 flex-1">
-              <span class="px-2 py-0.5 rounded text-[10px] badge-pop-purple font-black uppercase shrink-0">${esc(tr('Navegador de Cartas', 'Card Browser'))}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] badge-pop-purple font-black uppercase shrink-0">${esc(isGcMode ? 'Game Changers · dez/2026' : tr('Navegador de Cartas', 'Card Browser'))}</span>
               <h2 class="text-sm sm:text-base font-black truncate max-w-full">${esc(state.deckBrowserTitle || tr('Buscar no Scryfall', 'Search Scryfall'))}</h2>
-              ${pkgTarget > 0 ? `
+              ${isGcMode && gcStatus ? `
+                <span id="dcb-pkg-counter" class="px-2 py-0.5 rounded text-xs font-black tabular-nums border border-[#4E3626] shrink-0 ${gcStatus.isOverLimit ? 'badge-loss' : 'bg-[#FCF8F0]'}">GC ${esc(gcStatus.counterText)}</span>
+                <span id="dcb-gc-fastmana" class="px-2 py-0.5 rounded text-[11px] font-black tabular-nums border border-[#4E3626] shrink-0 ${gcStatus.fastManaExceeded ? 'badge-loss' : 'bg-[#FCF8F0]'}"
+                  data-tip="${esc(tr('Fast Mana Permanente: 0 em B1–B3 (Clash), máx. 3 em B4 (High-Power), sem limite em B5 (Unlimited).', 'Permanent Fast Mana: 0 in B1–B3 (Clash), max 3 in B4 (High-Power), unlimited in B5 (Unlimited).'))}" data-tip-fast="1">
+                  Fast Mana ${esc(gcStatus.fastManaText)}
+                </span>
+              ` : (pkgTarget > 0 ? `
                 <span id="dcb-pkg-counter" class="px-2 py-0.5 rounded text-xs font-black tabular-nums border border-[#4E3626] bg-[#FCF8F0] shrink-0">${pkgCount} / ${pkgTarget}</span>
-              ` : ''}
+              ` : '')}
               ${isCmdFormat && allowedColors.length ? renderManaIdentityHtml(allowedColors, { size: 'sm' }) : ''}
               ${totalCards > 0 ? `
                 <span class="text-[11px] sm:text-xs font-extrabold opacity-80 tabular-nums">
@@ -218,7 +252,7 @@ export function renderDeckCardBrowserModal() {
           <div class="px-3 sm:px-5 py-2.5 bg-[#F3ECE0] border-b-2 border-[#DCCBAE] space-y-2">
             <div class="flex items-center gap-2 flex-wrap">
               <input id="dcb-query-input" type="search" value="${esc(state.deckBrowserQuery || '')}"
-                placeholder="${esc(tr('Sintaxe Scryfall (ex.: t:goblin, otag:ramp)...', 'Scryfall syntax (e.g. t:goblin, otag:ramp)...'))}"
+                placeholder="${esc(isGcMode ? tr('Filtrar nas 59 Game Changers (ex.: mox, tutor, draw)...', 'Filter 59 Game Changers (e.g. mox, tutor, draw)...') : tr('Sintaxe Scryfall (ex.: t:goblin, otag:ramp)...', 'Scryfall syntax (e.g. t:goblin, otag:ramp)...'))}"
                 class="w-full sm:flex-1 min-w-0 px-3 py-1.5 text-xs font-mono font-bold bg-[#FCF8F0]" />
               <select id="dcb-order-select" class="flex-1 sm:flex-initial min-w-0 max-w-full px-2.5 py-1.5 text-xs bg-[#FCF8F0]" aria-label="${esc(tr('Ordenar resultados', 'Sort results'))}">
                 <option value="edhrec" ${state.deckBrowserOrder === 'edhrec' ? 'selected' : ''}>${esc(tr('Popularidade (EDHREC)', 'EDHREC Rank'))}</option>
@@ -240,6 +274,26 @@ export function renderDeckCardBrowserModal() {
                 ` : ''}
               </div>
             </div>
+            ${isGcMode ? `
+              <div class="flex items-center gap-1.5 flex-wrap pb-1 border-b border-[#DCCBAE]">
+                <span class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Categorias GC:', 'GC Categories:'))}</span>
+                <button type="button" data-dcb-gc-cat="all"
+                  class="nb-pill px-2.5 py-0.5 text-[11px] ${(state.deckBrowserGcCategory || 'all') === 'all' ? 'nb-pill-active' : ''}">
+                  ${esc(tr('Todas', 'All'))}${gcCounts ? ` (${gcCounts.all})` : ''}
+                </button>
+                ${GC_CATEGORY_ORDER.map(catKey => {
+                  const active = state.deckBrowserGcCategory === catKey;
+                  const lbl = getGameChangerCategoryLabel(catKey);
+                  const cnt = gcCounts ? gcCounts[catKey] : null;
+                  return `
+                    <button type="button" data-dcb-gc-cat="${esc(catKey)}"
+                      class="nb-pill px-2.5 py-0.5 text-[11px] ${active ? 'nb-pill-active' : ''}">
+                      ${esc(lbl)}${cnt !== null ? ` (${cnt})` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
             <div class="flex items-center gap-1.5 flex-wrap">
               ${mvOptions.map(opt => `
                 <button type="button" data-dcb-mv="${esc(opt.val)}"
@@ -296,6 +350,10 @@ export function renderDeckCardBrowserModal() {
                 }
                 const altZone = isCmdFormat ? 'wishlist' : 'sideboard';
                 const altLbl = isCmdFormat ? '+ Wish' : '+ Side';
+                const gcCat = c.gcCategory || getGameChangerCategory(c);
+                const gcCatDef = gcCat ? GC_CATEGORY_DEFS[gcCat] : null;
+                const gcCatShort = gcCat ? getGameChangerCategoryLabel(gcCat, { short: true }) : '';
+                const isFastGc = gcCat === 'fast_mana';
                 return `
                   <div data-dcb-card-idx="${idx}" class="bilio-browser-card flex flex-col gap-1.5">
                     <div class="relative group">
@@ -309,12 +367,17 @@ export function renderDeckCardBrowserModal() {
                       <span data-dcb-indeck-badge="1" class="${inDeckQty ? '' : 'hidden'} absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md badge-win text-[10px] font-black inline-flex items-center gap-0.5 pointer-events-none">
                         ${cbIcon('check', 10)}<span data-dcb-indeck-lbl="1">${inDeckQty > 1 ? `×${inDeckQty}` : tr('No deck', 'In deck')}</span>
                       </span>
+                      ${gcCat ? `
+                        <span class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-black border-[1.5px] border-[#4E3626] pointer-events-none"
+                          style="background:${isFastGc ? '#D7653A' : '#FCF8F0'};color:${isFastGc ? '#FCF8F0' : '#7C3AED'};">GC</span>
+                      ` : ''}
                       ${c.priceUsd ? `
                         <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-[#161823]/85 text-[#F1D27A] text-[10px] font-black tabular-nums pointer-events-none">$${esc(c.priceUsd)}</span>
                       ` : ''}
                     </div>
                     <div class="flex items-center justify-between gap-1">
                       <span class="text-[11px] font-extrabold truncate" title="${esc(c.name)}">${esc(c.name)}</span>
+                      ${gcCatDef ? `<span class="px-1 py-0.2 rounded text-[9px] font-black uppercase shrink-0" style="background:${gcCatDef.bg};color:${gcCatDef.fg};">${esc(gcCatShort)}</span>` : ''}
                     </div>
                     <div class="flex items-center gap-1 flex-wrap">
                       <button type="button" data-dcb-toggle-card="${idx}" data-dcb-action-btn="1"

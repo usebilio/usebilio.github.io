@@ -3,6 +3,7 @@ import { MANA_ORDER } from '../constants/mana-identity.data.js';
 import { getFormatDef } from '../config/formats.config.js';
 import { getDeckColorIdentity } from '../decks/deck-style.service.js';
 import { getDeckCompanionName } from '../../services/decklist-storage.service.js';
+import { COMMANDER_RECENT_UNBANS } from './commander-brackets.data.js';
 
 const SCRYFALL_LEGALITY_MAP = {
   commander: 'commander',
@@ -222,7 +223,8 @@ export function validateCardAddition(card, existingCards, { targetZone = 'main',
   // 1. Format legality / banlist check
   if (strictRules && scryFmt && card.legalities && typeof card.legalities === 'object') {
     const leg = card.legalities[scryFmt];
-    if (leg === 'banned' || leg === 'not_legal') {
+    const isRecentCmdUnban = scryFmt === 'commander' && COMMANDER_RECENT_UNBANS.has(String(card.name || '').toLowerCase());
+    if (!isRecentCmdUnban && (leg === 'banned' || leg === 'not_legal')) {
       return {
         ok: false,
         error: leg === 'banned'
@@ -748,7 +750,8 @@ export function evaluateDeckLegality(cards, { deckKey = '', formatKey = 'command
     const bannedCards = [];
     for (const { card: c } of combinedByCard.values()) {
       const leg = c.legalities && typeof c.legalities === 'object' ? c.legalities[scryFmt] : '';
-      if (leg === 'banned' || leg === 'not_legal') {
+      const isRecentCmdUnban = scryFmt === 'commander' && COMMANDER_RECENT_UNBANS.has(String(c.name || '').toLowerCase());
+      if (!isRecentCmdUnban && (leg === 'banned' || leg === 'not_legal')) {
         const tag = leg === 'banned' ? tr('Banida', 'Banned') : tr('Ilegal', 'Not legal');
         bannedCards.push(`${c.name} (${tag})`);
         tagCard(

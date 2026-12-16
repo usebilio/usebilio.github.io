@@ -251,6 +251,8 @@ export function ddRenderDecklistFiltersBar(deckKey, cards, legalityReport = null
         <code class="px-1.5 py-0.5 rounded badge-neutral font-mono text-[10px]">r:mythic</code>
         <code class="px-1.5 py-0.5 rounded badge-neutral font-mono text-[10px]">kw:flying</code>
         <code class="px-1.5 py-0.5 rounded badge-neutral font-mono text-[10px]">p:g</code>
+        <code class="px-1.5 py-0.5 rounded badge-neutral font-mono text-[10px]">is:gamechanger</code>
+        <code class="px-1.5 py-0.5 rounded badge-neutral font-mono text-[10px]">is:fastmana</code>
         <code class="px-1.5 py-0.5 rounded badge-neutral font-mono text-[10px]">-t:land</code>
       </div>
     </div>

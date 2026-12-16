@@ -1,8 +1,15 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { isEn, tr } from '../../../services/i18n.service.js';
 import { getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
-import { getDeckThemePackages, getDeckCardPackageMap } from '../../../services/decklist-storage.service.js';
+import { getDeckThemePackages, getDeckCardPackageMap, getDeckTargetBracket } from '../../../services/decklist-storage.service.js';
 import { getCommanderTemplateBlueprint } from '../../../lib/deck-analysis/deck-grouping.js';
+import {
+  BRACKET_DEFS,
+  GC_CATEGORY_ORDER,
+  GC_CATEGORY_DEFS,
+  getGameChangerCategoryLabel,
+  evaluateDeckGameChangersStatus
+} from '../../../lib/deck-analysis/commander-brackets.data.js';
 import {
   THEME_PACKAGE_CATALOG,
   getCommanderThemeSuggestions,
@@ -79,6 +86,13 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
   const landDiff = landSlot.count - landSlot.target;
   const landBarCol = Math.abs(landDiff) <= 1 ? '#4A5530' : (landDiff < -2 ? '#D7653A' : '#E2A64B');
 
+  const targetBracket = getDeckTargetBracket(deckKey);
+  const gcStatus = evaluateDeckGameChangersStatus(isEmptyDeck ? [] : safeCards, { targetBracket });
+  const gcPct = Number.isFinite(gcStatus.maxGc) && gcStatus.maxGc > 0
+    ? Math.min(100, Math.round((gcStatus.gcCount / gcStatus.maxGc) * 100))
+    : (gcStatus.gcCount > 0 ? 100 : 0);
+  const gcBarCol = gcStatus.isOverLimit ? '#D7653A' : (gcStatus.gcCount > 0 ? '#9B4D96' : '#4A5530');
+
   const undoSnap = (state.deckUndoSnapshot && state.deckUndoSnapshot.deckKey === deckKey) ? state.deckUndoSnapshot : null;
 
   return `
@@ -99,8 +113,8 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
               ${esc(tr('Monte seus pacotes de tema (8×8), navegue por todas as páginas do Scryfall e use Preencher para acelerar a construção.', 'Build custom theme packages (8×8), browse all Scryfall pages, and Auto-Fill packages while keeping Bilio rules enforced.'))}
             </p>
           </div>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <div class="inline-flex items-center gap-1 text-[11px]">
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="inline-flex items-center gap-1 text-[11px] flex-wrap">
               <span class="font-extrabold text-muted mr-0.5">MV:</span>
               <button type="button" data-dl-template-threshold=""
                 class="nb-pill px-2 py-0.5 text-[11px] ${bp.isAutoThreshold ? 'nb-pill-active' : ''}">${esc(tr('Auto', 'Auto'))}</button>
@@ -108,6 +122,19 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
                 <button type="button" data-dl-template-threshold="${n}"
                   class="nb-pill px-2 py-0.5 text-[11px] tabular-nums ${!bp.isAutoThreshold && bp.threshold === n ? 'nb-pill-active' : ''}">${n}</button>
               `).join('')}
+            </div>
+            <div class="inline-flex items-center gap-1 text-[11px] flex-wrap">
+              <span class="font-extrabold text-muted mr-0.5" data-tip="${esc(tr('Bracket alvo (regras oficiais dez/2026): ajusta o limite de Game Changers e Fast Mana exibido na Bancada.', 'Target Bracket (official Dec 2026 rules): sets the Game Changers & Fast Mana cap shown in the Blueprint.'))}" data-tip-fast="1">Bracket:</span>
+              <button type="button" data-dl-target-bracket="" data-deck-key="${esc(deckKey)}"
+                class="nb-pill px-2 py-0.5 text-[11px] ${!targetBracket ? 'nb-pill-active' : ''}">${esc(tr('Auto', 'Auto'))}</button>
+              ${[1, 2, 3, 4, 5].map(b => {
+                const bd = BRACKET_DEFS[b];
+                return `
+                  <button type="button" data-dl-target-bracket="${b}" data-deck-key="${esc(deckKey)}"
+                    data-tip="${esc(`B${b} — ${isEn() ? bd.nameEn : bd.namePt}: ${isEn() ? bd.summaryEn : bd.summaryPt}`)}" data-tip-fast="1"
+                    class="nb-pill px-2 py-0.5 text-[11px] tabular-nums ${targetBracket === b ? 'nb-pill-active' : ''}">B${b}</button>
+                `;
+              }).join('')}
             </div>
             ${excess > 0 ? `
               <button type="button" data-dl-cut-to-100="${esc(deckKey)}"
@@ -374,6 +401,67 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
             `).join('')}
           </div>
         </div>
+
+        <!-- SECTION 4: GAME CHANGERS (Official Dec 2026 Brackets — 5 Categories) -->
+        <div class="space-y-2 pt-2 border-t border-[#DCCBAE]">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-black uppercase tracking-wider">${esc(tr('4. Game Changers (Brackets)', '4. Game Changers (Brackets)'))}</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums ${gcStatus.isOverLimit ? 'badge-loss' : (gcStatus.gcCount > 0 ? 'badge-pop-purple' : 'badge-neutral')}">${esc(gcStatus.counterText)}</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] text-[#4E3626]">
+                B${gcStatus.effectiveBracket} · ${esc(isEn() ? gcStatus.bracketDef.nameEn : gcStatus.bracketDef.namePt)}
+              </span>
+              ${(gcStatus.fastManaCount > 0 || gcStatus.effectiveBracket === 3 || gcStatus.effectiveBracket === 4) ? `
+                <span class="px-1.5 py-0.2 rounded text-[10px] font-black tabular-nums ${gcStatus.fastManaExceeded ? 'badge-loss' : 'badge-pop-yellow'}"
+                  data-tip="${esc(tr('Fast Mana Permanente: 0 em B1–B3 (Clash), máx. 3 em B4 (High-Power), sem limite em B5 (Unlimited).', 'Permanent Fast Mana: 0 in B1–B3 (Clash), max 3 in B4 (High-Power), unlimited in B5 (Unlimited).'))}" data-tip-fast="1">
+                  Fast Mana ${esc(gcStatus.fastManaText)}
+                </span>
+              ` : ''}
+            </div>
+            <button type="button" data-dl-open-gc-browser="all" data-deck-key="${esc(deckKey)}"
+              class="nb-btn nb-btn-yellow px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
+              ${plusSvg(10)}<span>${esc(tr('Navegar Game Changers', 'Browse Game Changers'))}</span>
+            </button>
+          </div>
+          <div class="h-1.5 rounded-full bg-[#FCF8F0] border border-[#4E3626]/30 overflow-hidden">
+            <div class="h-full bilio-progress-fill" style="width:${gcPct}%;background:${gcBarCol};"></div>
+          </div>
+          ${gcStatus.warnings.length ? `
+            <div class="p-2 rounded-lg bg-[#F6DFD7] border border-[#D7653A] text-[10px] font-bold text-[#4E3626] space-y-0.5">
+              ${gcStatus.warnings.map(w => `<div>! ${esc(w)}</div>`).join('')}
+            </div>
+          ` : ''}
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[10px] font-black uppercase text-muted">${esc(tr('Categorias oficiais:', 'Official categories:'))}</span>
+            <button type="button" data-dl-open-gc-browser="all" data-deck-key="${esc(deckKey)}"
+              class="nb-pill px-2 py-0.5 text-[11px]">+ ${esc(tr('Todas (59)', 'All (59)'))}</button>
+            ${GC_CATEGORY_ORDER.map(catKey => {
+              const cnt = (gcStatus.byCategory[catKey] || []).length;
+              const lbl = getGameChangerCategoryLabel(catKey, { short: true });
+              return `
+                <button type="button" data-dl-open-gc-browser="${esc(catKey)}" data-deck-key="${esc(deckKey)}"
+                  class="nb-pill px-2 py-0.5 text-[11px] ${cnt > 0 ? 'nb-pill-active' : ''}">
+                  ${cnt > 0 ? `✓ ${esc(lbl)} (${cnt})` : `+ ${esc(lbl)}`}
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${gcStatus.gcCards.length ? `
+            <div class="flex items-center gap-1 flex-wrap pt-1 border-t border-[#DCCBAE]">
+              ${gcStatus.gcCards.map(c => {
+                const cDef = GC_CATEGORY_DEFS[c.gcCategory];
+                return `
+                  <button type="button" data-dl-preview-card="${esc(c.name)}"
+                    data-tip="${esc(`${c.name} · ${getGameChangerCategoryLabel(c.gcCategory)}`)}"
+                    class="px-1.5 py-0.2 rounded bg-[#FCF8F0] hover:bg-[#F1D27A] border border-[#4E3626]/50 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${cDef ? cDef.bg : '#9B4D96'};"></span>
+                    <span class="truncate max-w-[140px]">${esc(c.name)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        </div>
       </div>
     </section>
 
@@ -402,6 +490,7 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
   const quickPresets = isCmdFormat
     ? [
         { label: tr('Comandantes', 'Commanders'), q: 'is:commander' },
+        { label: 'Game Changers', q: 'is:gamechanger', isGc: true },
         { label: 'Ramp', q: 'otag:ramp' },
         { label: 'Card Draw', q: 'otag:draw' },
         { label: tr('Remoção', 'Removal'), q: 'otag:removal' },
@@ -474,7 +563,10 @@ export function ddRenderDeckBuilderPanel(deckKey, cards, legalityReport, { isCmd
 
         <div class="flex items-center gap-1.5 flex-wrap">
           <span class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Atalhos:', 'Presets:'))}</span>
-          ${quickPresets.map(pr => `
+          ${quickPresets.map(pr => pr.isGc ? `
+            <button type="button" data-dl-open-gc-browser="all" data-deck-key="${esc(deckKey)}"
+              class="nb-pill px-2 py-0.5 text-[11px] font-black" style="border-color:#9B4D96;color:#7C3AED;">+ ${esc(pr.label)}</button>
+          ` : `
             <button type="button" data-dl-open-browser-pkg="" data-browser-title="${esc(pr.label)}" data-browser-query="${esc(pr.q)}" data-browser-target="0" data-deck-key="${esc(deckKey)}"
               class="nb-pill px-2 py-0.5 text-[11px]">+ ${esc(pr.label)}</button>
           `).join('')}
