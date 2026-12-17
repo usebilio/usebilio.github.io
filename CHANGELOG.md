@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.26.0` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.27.0` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,12 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-16 — `v3.27.0`: Blindagem contra Decks Fantasmas (Amigos), Mesclar/Mover Jogos & Métricas Admin (Donos + Exportação)
+- **Proteção contra Decks Fantasmas em Convites de Partidas (`friends.cloud.js`, `friends.view.js`, `friends.handlers.js`, `main.js`):** todo convite de partida compartilhada passa a verificar o deck recebido contra os decks reais do destinatário (`resolveInviteDeckMatch`) e exibe o seletor obrigatório **`Vincular ao meu deck:`** (com status `✓ Deck reconhecido`, `Sugestão — confira abaixo` ou `! Escolha seu deck`). Impede a criação silenciosa de decks fantasmas na conta de amigos, permitindo vincular a um deck real, marcar como emprestado (`__borrowed__`) ou criar novo deck apenas mediante escolha explícita (`__new__`), além de preservar o deck já vinculado em convites de atualização (`kind === 'update'`).
+- **Ferramenta `Mesclar / Mover` na Página do Deck (`matches.repository.js`, `store.js`, `deck-detail.view.js`, `decks.handlers.js`):** botão **`Mesclar / Mover`** em qualquer deck com partidas registradas para transferir todos os jogos para o deck correto (ou marcar como emprestado), preservando a decklist caso o destino esteja vazio, e remover o registro duplicado/fantasma da garagem com tombstone na nuvem (`unregisterDeck`).
+- **Métricas Admin com Donos de Cada Deck & Exportação para Divulgação (`metrics.cloud.js`, `data-hub-modal.view.js`, `store.js`):** resolução automática do nome público do dono de cada deck (`publicProfiles/{uid}.displayName` + fallback `preferences.playerName`, sem expor e-mails/notas privadas), card **`Destaques da Plataforma`** (Maior Win Rate mín. 3j, Deck Mais Jogado, Comandante Mais Popular), alternância **`Decks & Donos`** / **`Comandantes`** pesquisável por dono/deck/comandante e 3 exportações em 1 clique (**`Copiar Resumo (Divulgação)`**, **`Exportar CSV (Decks & Donos)`** e **`Exportar JSON`**).
+- **Versão & Cache-Busting atualizados** para `3.27.0` (`index.html`, `feedback-modal.view.js`, `metrics.cloud.js`).
 
 ### 2026-12-16 — `v3.26.0`: Unificação do Logo Blueprint v2 (Cores Laguna) Dentro e Fora do App
 - **Ícones Externos, Favicon & PWA (`logo.svg`, `icon-maskable.svg`, `icon-512.png`, `icon-192.png`, `manifest.webmanifest`, `index.html`, `scripts/build-standalone.py`):** substituídos todos os antigos ícones arredondados pelo **Logo Blueprint v2 oficial nas cores Sun-Washed Laguna** (`rx="0"`, traços `square`/`miter`, `#F1D27A`, `#FCF8F0`, `#D7653A`, `#E2A64B`, `#4E3626`), com cache-busting `?v=3.26.0` e inlining automático do novo favicon no bundle standalone offline.

@@ -43,6 +43,7 @@ export const friendsState = {
   friendships: [], // [{ id, users, requesterUid, otherUid, status, createdAtIso }]
   profilesByUid: {}, // { [uid]: { uid, displayName, photoURL, friendCode, shareDecks, decks } }
   matchInvites: [], // pending incoming invites [{ id, sharedMatchId, kind, fromUid, fromName, fromPhoto, toUid, status, format, match, summary, createdAtIso }]
+  inviteDeckSelections: {}, // { [inviteId]: string } — recipient's chosen deckKey | '__borrowed__' | '__new__'
   busyAction: '', // '' | 'lookup' | 'request' | 'accept' | 'invite'
   lookupResult: null, // { status: 'found'|'not_found'|'self'|'already_friend'|'pending'|'error', code, profile?, error? }
   inviteCardCode: '', // pending ?add=CODE from URL
@@ -257,6 +258,7 @@ function fcResetSignedOutState() {
   friendsState.friendships = [];
   friendsState.profilesByUid = {};
   friendsState.matchInvites = [];
+  friendsState.inviteDeckSelections = {};
   friendsState.lookupResult = null;
   if (friendsState.inviteCardCode) {
     friendsState.inviteCardStatus = 'needs_login';
@@ -891,21 +893,162 @@ export async function sendMatchInvitesForMatch(sourceMatch, { kind = 'new', summ
   return { sent, failed, sharedMatchId };
 }
 
-export async function acceptMatchInvite(inviteId, { onDataChange } = {}) {
+function fcNormDeckMatchStr(raw) {
+  return String(raw || '')
+    .replace(/\s*\((?:emprestado|borrowed)\)/gi, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u2018\u2019\u0060]/g, "'")
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function getRecipientOwnDecksForFormat(fmtKey = 'commander') {
+  const safeFmt = String(fmtKey || 'commander').trim() || 'commander';
+  const seen = new Set();
+  const out = [];
+
+  const pushDeck = rawKey => {
+    const cleanKey = String(rawKey || '').trim();
+    if (!cleanKey || /\((?:emprestado|borrowed)\)/i.test(cleanKey)) return;
+    const low = cleanKey.toLowerCase();
+    if (seen.has(low)) return;
+    seen.add(low);
+    const cmdInfo = getDeckCommanderInfo(cleanKey);
+    const disp = deckDisplayName(cleanKey).replace(/\s*\((?:emprestado|borrowed)\)/i, '').trim() || cleanKey;
+    out.push({
+      deckKey: cleanKey,
+      displayName: disp,
+      cmd1: String((cmdInfo && cmdInfo.cmd1) || '').trim(),
+      cmd2: String((cmdInfo && cmdInfo.partner && cmdInfo.cmd2) ? cmdInfo.cmd2 : '').trim()
+    });
+  };
+
+  for (const reg of registeredDecks) {
+    if (reg && reg.deck && (reg.format || 'commander') === safeFmt) {
+      pushDeck(reg.deck);
+    }
+  }
+  if (!isDemoMode()) {
+    for (const m of getAllMatches()) {
+      if (!m || m.isDemo || m.borrowed || !m.deck) continue;
+      if ((m.format || 'commander') !== safeFmt) continue;
+      pushDeck(m.deck);
+    }
+  }
+
+  return out.sort((a, b) => a.displayName.localeCompare(b.displayName, 'pt-BR'));
+}
+
+export function resolveInviteDeckMatch(invite, ownDecks = null) {
+  const fmt = String((invite && (invite.format || (invite.match && invite.match.format))) || 'commander');
+  const decks = Array.isArray(ownDecks) ? ownDecks : getRecipientOwnDecksForFormat(fmt);
+  const rawSuggested = String((invite && invite.match && invite.match.deck) || '').trim();
+  const cleanSuggested = rawSuggested.replace(/\s*\((?:emprestado|borrowed)\)/gi, '').trim() || tr('Deck da mesa', 'Table deck');
+
+  // If this is an update to an already-accepted shared match, prefer the deck the owner already bound it to!
+  const sharedId = String((invite && invite.sharedMatchId) || '').trim();
+  if (sharedId && !isDemoMode()) {
+    const existing = getAllMatches().find(m => m && !m.isDemo && m.sharedMatchId === sharedId && (m.format || 'commander') === fmt);
+    if (existing && existing.deck) {
+      if (existing.borrowed || /\((?:emprestado|borrowed)\)/i.test(existing.deck)) {
+        return { ownDecks: decks, cleanSuggested, matchedDeckKey: '__borrowed__', confidence: 'existing' };
+      }
+      const exactExisting = decks.find(d => d.deckKey.toLowerCase() === existing.deck.toLowerCase());
+      if (exactExisting) {
+        return { ownDecks: decks, cleanSuggested, matchedDeckKey: exactExisting.deckKey, confidence: 'existing' };
+      }
+    }
+  }
+
+  const target = fcNormDeckMatchStr(cleanSuggested);
+  if (!target || !decks.length) {
+    return { ownDecks: decks, cleanSuggested, matchedDeckKey: '', confidence: 'none' };
+  }
+
+  // 1. Exact match against deckKey, displayName, cmd1, or "cmd1 // cmd2"
+  for (const d of decks) {
+    const candidates = [
+      d.deckKey,
+      d.displayName,
+      d.cmd1,
+      d.cmd1 && d.cmd2 ? `${d.cmd1} // ${d.cmd2}` : '',
+      d.cmd1 && d.cmd2 ? `${d.cmd1} / ${d.cmd2}` : '',
+      d.cmd1 && d.cmd2 ? `${d.cmd1} & ${d.cmd2}` : ''
+    ].map(fcNormDeckMatchStr).filter(Boolean);
+    if (candidates.includes(target)) {
+      return { ownDecks: decks, cleanSuggested, matchedDeckKey: d.deckKey, confidence: 'exact' };
+    }
+  }
+
+  // 2. Unambiguous commander/title prefix match (e.g. friend typed "Brago" -> owner has "Brago, King Eternal")
+  if (target.length >= 4) {
+    const fuzzyHits = decks.filter(d => {
+      const fields = [d.deckKey, d.displayName, d.cmd1].map(fcNormDeckMatchStr).filter(Boolean);
+      return fields.some(f => (
+        f.startsWith(`${target},`)
+        || f.startsWith(`${target} `)
+        || target.startsWith(`${f},`)
+        || target.startsWith(`${f} `)
+      ));
+    });
+    if (fuzzyHits.length === 1) {
+      return { ownDecks: decks, cleanSuggested, matchedDeckKey: fuzzyHits[0].deckKey, confidence: 'fuzzy' };
+    }
+  }
+
+  return { ownDecks: decks, cleanSuggested, matchedDeckKey: '', confidence: 'none' };
+}
+
+export async function acceptMatchInvite(inviteId, { onDataChange, deckSelection = '' } = {}) {
   const invite = friendsState.matchInvites.find(x => x.id === inviteId);
   if (!invite || !cloudState.user) return { ok: false, reason: 'not_found' };
 
   const { db, loadSdk } = getCloudRuntime();
   if (!db) return { ok: false, reason: 'no_db' };
 
+  const matchInfo = resolveInviteDeckMatch(invite);
+  const chosen = String(
+    deckSelection
+    || (friendsState.inviteDeckSelections && friendsState.inviteDeckSelections[inviteId])
+    || matchInfo.matchedDeckKey
+    || ''
+  ).trim();
+
+  // Never silently create a ghost deck when the recipient already has decks in this format!
+  if (!chosen && matchInfo.ownDecks.length > 0) {
+    return { ok: false, reason: 'deck_selection_required' };
+  }
+
+  let finalDeck = matchInfo.cleanSuggested;
+  let finalBorrowed = false;
+  if (chosen === '__borrowed__') {
+    finalDeck = `${matchInfo.cleanSuggested} (emprestado)`;
+    finalBorrowed = true;
+  } else if (chosen === '__new__' || !chosen) {
+    finalDeck = matchInfo.cleanSuggested;
+    finalBorrowed = false;
+  } else {
+    finalDeck = chosen;
+    finalBorrowed = /\((?:emprestado|borrowed)\)/i.test(chosen);
+  }
+
+  const sanitizedMatch = {
+    ...(invite.match || {}),
+    deck: finalDeck.slice(0, 160),
+    borrowed: finalBorrowed
+  };
+
   try {
     const { fsMod } = await loadSdk();
-    const res = upsertMatchBySharedId(invite.sharedMatchId, invite.match, invite.format || 'commander');
+    const res = upsertMatchBySharedId(invite.sharedMatchId, sanitizedMatch, invite.format || 'commander');
     await fsMod.updateDoc(fsMod.doc(db, 'matchInvites', inviteId), {
       status: 'accepted',
       updatedAt: fsMod.serverTimestamp()
     });
     friendsState.matchInvites = friendsState.matchInvites.filter(x => x.id !== inviteId);
+    if (friendsState.inviteDeckSelections) delete friendsState.inviteDeckSelections[inviteId];
     if (typeof onDataChange === 'function') onDataChange();
     return { ok: true, mode: res.mode, match: res.match };
   } catch (err) {

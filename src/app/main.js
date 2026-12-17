@@ -72,6 +72,7 @@ import {
   closeFriendsModal,
   handleFriendsClick,
   handleFriendsInput,
+  handleFriendsChange,
   handleFriendsKeydown
 } from '../components/features/friends/friends.handlers.js';
 import { showToast } from '../components/ui/toast.js';
@@ -395,6 +396,7 @@ document.addEventListener('input', e => {
 });
 
 document.addEventListener('change', e => {
+  if (handleFriendsChange(e)) return;
   if (handleFeedbackChange(e)) return;
   if (handleDataHubChange(e, ctx)) return;
   if (handleDecksChange(e, ctx)) return;

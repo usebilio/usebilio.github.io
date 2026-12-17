@@ -12,7 +12,7 @@ import {
 import { MANA_ORDER, MANA_DEFS, COLORLESS_DEF } from '../../lib/constants/mana-identity.data.js';
 import { cloudState, getCloudRuntime, onCloudAuthChange, notifyCloudUi } from './firebase.service.js';
 
-const MC_APP_VERSION = '2.7.1';
+const MC_APP_VERSION = '3.27.0';
 
 let mcInitialized = false;
 let mcSyncTimer = null;
@@ -42,6 +42,8 @@ function mcExtractRecordFromRawHub(uid, hubData) {
   const rawMatches = Array.isArray(d.matches) ? d.matches.filter(m => m && !m.isDemo) : [];
   const rawRegDecks = Array.isArray(d.registeredDecks) ? d.registeredDecks : [];
   const metaMap = (d.deckMeta && typeof d.deckMeta === 'object') ? d.deckMeta : {};
+  const decklistsMap = (d.decklists && typeof d.decklists === 'object') ? d.decklists : {};
+  const ownerName = String((d.preferences && d.preferences.playerName) || '').trim().slice(0, 60);
 
   const matchesByFormat = {};
   const colors = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
@@ -82,6 +84,10 @@ function mcExtractRecordFromRawHub(uid, hubData) {
     const cmd1 = meta && meta.cmd1 ? String(meta.cmd1).trim() : cleanKey;
     const partner = meta && meta.partner && meta.cmd2 ? String(meta.cmd2).trim() : '';
     const cols = resolveColorsForRemoteDeck(cleanKey, meta);
+    const bracket = (meta && meta.analysis && meta.analysis.bracket)
+      ? String(meta.analysis.bracket).trim().slice(0, 24)
+      : '';
+    const hasDecklist = Boolean(typeof decklistsMap[cleanKey] === 'string' && decklistsMap[cleanKey].trim());
 
     const entry = {
       name: (customName || cleanKey).slice(0, 120),
@@ -92,7 +98,11 @@ function mcExtractRecordFromRawHub(uid, hubData) {
       wins: 0,
       losses: 0,
       draws: 0,
-      colors: cols.slice(0, 5)
+      colors: cols.slice(0, 5),
+      bracket,
+      hasDecklist,
+      ownerUid: String(uid || ''),
+      ownerName
     };
     deckMap.set(mapKey, entry);
     return entry;
@@ -148,6 +158,7 @@ function mcExtractRecordFromRawHub(uid, hubData) {
 
   return {
     uid: String(uid || ''),
+    ownerName,
     source: 'hub',
     totalMatches: rawMatches.length,
     totalWins,
@@ -359,6 +370,39 @@ export async function loadAdminMetrics({ force = false } = {}) {
       if (byUid.size === 0) throw mErr;
     }
 
+    // 3. Resolve public display names for each UID via `publicProfiles/{uid}` (get-only, zero PII/emails)
+    const uids = Array.from(byUid.keys());
+    const profileNames = new Map();
+    const BATCH_SIZE = 15;
+    for (let i = 0; i < uids.length; i += BATCH_SIZE) {
+      const slice = uids.slice(i, i + BATCH_SIZE);
+      const settled = await Promise.allSettled(
+        slice.map(uid => fsMod.getDoc(fsMod.doc(db, 'publicProfiles', uid)))
+      );
+      settled.forEach((res, idx) => {
+        const uid = slice[idx];
+        if (res.status === 'fulfilled' && res.value && res.value.exists()) {
+          const pd = res.value.data() || {};
+          const dn = String(pd.displayName || '').trim().slice(0, 60);
+          if (dn) profileNames.set(uid, dn);
+        }
+      });
+    }
+
+    for (const [uid, rec] of byUid.entries()) {
+      const resolvedOwner = profileNames.get(uid)
+        || String(rec.ownerName || '').trim()
+        || `Jogador #${String(uid || '').slice(0, 6)}`;
+      rec.ownerName = resolvedOwner;
+      if (Array.isArray(rec.decks)) {
+        rec.decks = rec.decks.map(dk => ({
+          ...dk,
+          ownerUid: String(uid || ''),
+          ownerName: resolvedOwner
+        }));
+      }
+    }
+
     metricsState.docs = Array.from(byUid.values());
     metricsState.loaded = true;
     metricsState.loading = false;
@@ -390,6 +434,7 @@ export function aggregateCommunityMetrics(docs, { formatFilter = 'all', sortBy =
 
   const formatMap = new Map();
   const commanderMap = new Map();
+  const deckEntries = [];
   const colorTotals = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
   const colorWins = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
 
@@ -442,18 +487,46 @@ export function aggregateCommunityMetrics(docs, { formatFilter = 'all', sortBy =
       const deckName = String(dk.name || cmdLabel || '').trim();
       if (!cmdLabel) continue;
 
+      const ownerName = String(
+        dk.ownerName || u.ownerName || (u.uid ? `Jogador #${String(u.uid).slice(0, 6)}` : 'Jogador')
+      ).trim();
+      const fmtDef = getFormatDef(dkFmt);
+      const formatLabel = isEn() ? fmtDef.en : fmtDef.pt;
+      const dkColors = Array.isArray(dk.colors) ? dk.colors.slice(0, 5) : [];
+
+      deckEntries.push({
+        name: deckName,
+        commander: String(dk.commander || deckName).trim(),
+        partner: String(dk.partner || '').trim(),
+        cmdLabel,
+        ownerName,
+        ownerUid: String(dk.ownerUid || u.uid || ''),
+        format: dkFmt,
+        formatLabel,
+        games: g,
+        wins: w,
+        losses: l,
+        draws: dr,
+        wr: g > 0 ? w / g : 0,
+        wrPct: g > 0 ? Math.round((w / g) * 100) : null,
+        colors: dkColors,
+        bracket: String(dk.bracket || '').trim(),
+        hasDecklist: Boolean(dk.hasDecklist)
+      });
+
       const normKey = cmdLabel.toLowerCase();
       const prev = commanderMap.get(normKey) || {
         key: normKey,
         name: cmdLabel,
         deckNames: new Set(),
+        owners: new Set(),
         deckCount: 0,
         totalGames: 0,
         wins: 0,
         losses: 0,
         draws: 0,
         usersCount: 0,
-        colors: Array.isArray(dk.colors) ? dk.colors.slice(0, 5) : [],
+        colors: dkColors,
         formats: new Set()
       };
       prev.deckCount += 1;
@@ -461,11 +534,12 @@ export function aggregateCommunityMetrics(docs, { formatFilter = 'all', sortBy =
       prev.wins += w;
       prev.losses += l;
       prev.draws += dr;
+      if (ownerName) prev.owners.add(ownerName);
       if (deckName && deckName.toLowerCase() !== cmdLabel.toLowerCase()) {
         prev.deckNames.add(deckName);
       }
-      if (!prev.colors.length && Array.isArray(dk.colors) && dk.colors.length) {
-        prev.colors = dk.colors.slice(0, 5);
+      if (!prev.colors.length && dkColors.length) {
+        prev.colors = dkColors;
       }
       prev.formats.add(dkFmt);
       if (!seenCmdForUser.has(normKey)) {
@@ -515,12 +589,14 @@ export function aggregateCommunityMetrics(docs, { formatFilter = 'all', sortBy =
     .map(c => ({
       ...c,
       deckNames: Array.from(c.deckNames).slice(0, 6),
+      owners: Array.from(c.owners).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })),
       formats: Array.from(c.formats),
       wr: c.totalGames > 0 ? c.wins / c.totalGames : 0
     }));
 
   if (sortBy === 'wins') {
     commanders.sort((a, b) => (b.wins - a.wins) || (b.wr - a.wr) || (b.totalGames - a.totalGames));
+    deckEntries.sort((a, b) => (b.wins - a.wins) || (b.wr - a.wr) || (b.games - a.games) || a.name.localeCompare(b.name, 'pt-BR'));
   } else if (sortBy === 'wr') {
     commanders.sort((a, b) => {
       const aQual = a.totalGames >= 2 ? 1 : 0;
@@ -528,10 +604,18 @@ export function aggregateCommunityMetrics(docs, { formatFilter = 'all', sortBy =
       if (aQual !== bQual) return bQual - aQual;
       return (b.wr - a.wr) || (b.wins - a.wins) || (b.totalGames - a.totalGames);
     });
+    deckEntries.sort((a, b) => {
+      const aTier = a.games >= 3 ? 2 : (a.games >= 1 ? 1 : 0);
+      const bTier = b.games >= 3 ? 2 : (b.games >= 1 ? 1 : 0);
+      if (aTier !== bTier) return bTier - aTier;
+      return (b.wr - a.wr) || (b.wins - a.wins) || (b.games - a.games) || a.name.localeCompare(b.name, 'pt-BR');
+    });
   } else if (sortBy === 'games') {
     commanders.sort((a, b) => (b.totalGames - a.totalGames) || (b.wins - a.wins) || (b.deckCount - a.deckCount));
+    deckEntries.sort((a, b) => (b.games - a.games) || (b.wins - a.wins) || (b.wr - a.wr) || a.name.localeCompare(b.name, 'pt-BR'));
   } else {
     commanders.sort((a, b) => (b.deckCount - a.deckCount) || (b.totalGames - a.totalGames) || (b.wins - a.wins));
+    deckEntries.sort((a, b) => (b.games - a.games) || (b.wins - a.wins) || a.name.localeCompare(b.name, 'pt-BR'));
   }
 
   const topWinners = commanders
@@ -539,6 +623,24 @@ export function aggregateCommunityMetrics(docs, { formatFilter = 'all', sortBy =
     .slice()
     .sort((a, b) => (b.wins - a.wins) || (b.wr - a.wr))
     .slice(0, 3);
+
+  const decksWith3Plus = deckEntries.filter(d => d.games >= 3);
+  const highestWrMinGames = decksWith3Plus.length ? 3 : 1;
+  const highestWrPool = decksWith3Plus.length ? decksWith3Plus : deckEntries.filter(d => d.games >= 1);
+  const highestWrDeck = highestWrPool
+    .slice()
+    .sort((a, b) => (b.wr - a.wr) || (b.wins - a.wins) || (b.games - a.games))[0] || null;
+  const mostPlayedDeck = deckEntries
+    .filter(d => d.games > 0)
+    .slice()
+    .sort((a, b) => (b.games - a.games) || (b.wins - a.wins) || (b.wr - a.wr))[0] || null;
+  const mostWinningDeck = deckEntries
+    .filter(d => d.wins > 0)
+    .slice()
+    .sort((a, b) => (b.wins - a.wins) || (b.wr - a.wr) || (b.games - a.games))[0] || null;
+  const mostPopularCommander = commanders
+    .slice()
+    .sort((a, b) => (b.deckCount - a.deckCount) || (b.totalGames - a.totalGames) || (b.wins - a.wins))[0] || null;
 
   const colorSum = Math.max(1, Object.values(colorTotals).reduce((acc, v) => acc + v, 0));
   const colorBars = [...MANA_ORDER, 'C']
@@ -561,6 +663,7 @@ export function aggregateCommunityMetrics(docs, { formatFilter = 'all', sortBy =
     .filter(x => x.code !== 'C' || x.games > 0)
     .sort((a, b) => b.games - a.games);
 
+  const topColor = colorBars.find(b => b.games > 0) || null;
   const outcomeTotal = totalWins + totalLosses + totalDraws;
   const overallWr = outcomeTotal > 0 ? Math.round((totalWins / outcomeTotal) * 100) : 0;
 
@@ -577,7 +680,181 @@ export function aggregateCommunityMetrics(docs, { formatFilter = 'all', sortBy =
     uniqueCommanders: commanders.length,
     formats,
     commanders,
+    deckEntries,
     topWinners,
+    highlights: {
+      highestWrMinGames,
+      highestWrDeck,
+      mostPlayedDeck,
+      mostWinningDeck,
+      mostPopularCommander,
+      topColor
+    },
     colorBars
   };
+}
+
+function csvEscapeCell(val) {
+  const s = String(val == null ? '' : val).replace(/\r?\n/g, ' ');
+  return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function buildCommunityPromoSummaryText(agg, { formatFilter = 'all' } = {}) {
+  const en = isEn();
+  const fmtDef = formatFilter && formatFilter !== 'all' ? getFormatDef(formatFilter) : null;
+  const fmtScope = fmtDef ? (en ? fmtDef.en : fmtDef.pt) : (en ? 'All Formats' : 'Todos os Formatos');
+  const today = new Date().toISOString().slice(0, 10);
+  const h = (agg && agg.highlights) || {};
+  const lines = [];
+
+  lines.push(en ? `BILIO — COMMUNITY STATS (${fmtScope} · ${today})` : `BILIO — MÉTRICAS DA COMUNIDADE (${fmtScope} · ${today})`);
+  lines.push('================================================');
+  lines.push(en ? `• ${agg.totalUsers} registered players (${agg.active30d} active in 30d)` : `• ${agg.totalUsers} jogadores registrados (${agg.active30d} ativos nos últimos 30 dias)`);
+  lines.push(en ? `• ${agg.totalDecks} registered decks (${agg.uniqueCommanders} unique commanders)` : `• ${agg.totalDecks} decks registrados (${agg.uniqueCommanders} comandantes únicos)`);
+  lines.push(en ? `• ${agg.totalMatches} matches logged (${agg.overallWr}% overall win rate)` : `• ${agg.totalMatches} partidas registradas (${agg.overallWr}% win rate médio)`);
+  lines.push('');
+
+  lines.push(en ? 'PLATFORM HIGHLIGHTS' : 'DESTAQUES DA PLATAFORMA');
+  if (h.highestWrDeck) {
+    const d = h.highestWrDeck;
+    const rec = `${d.wins}${en ? 'W' : 'V'}–${d.losses}${en ? 'L' : 'D'}${d.draws ? `–${d.draws}${en ? 'D' : 'E'}` : ''}`;
+    lines.push(en
+      ? `• Highest Win Rate (min ${h.highestWrMinGames}g): ${d.name} (${d.wrPct}% WR · ${rec} in ${d.games}g) — Pilot: ${d.ownerName}`
+      : `• Maior Win Rate da plataforma (mín. ${h.highestWrMinGames}j): ${d.name} (${d.wrPct}% WR · ${rec} em ${d.games} jogos) — Dono: ${d.ownerName}`);
+  }
+  if (h.mostWinningDeck) {
+    const d = h.mostWinningDeck;
+    lines.push(en
+      ? `• Most Wins: ${d.name} (${d.wins}W in ${d.games}g · ${d.wrPct}% WR) — Pilot: ${d.ownerName}`
+      : `• Deck com mais vitórias: ${d.name} (${d.wins}V em ${d.games} jogos · ${d.wrPct}% WR) — Dono: ${d.ownerName}`);
+  }
+  if (h.mostPlayedDeck) {
+    const d = h.mostPlayedDeck;
+    lines.push(en
+      ? `• Most Played Deck: ${d.name} (${d.games} matches · ${d.wrPct}% WR) — Pilot: ${d.ownerName}`
+      : `• Deck mais jogado: ${d.name} (${d.games} partidas · ${d.wrPct}% WR) — Dono: ${d.ownerName}`);
+  }
+  if (h.mostPopularCommander) {
+    const c = h.mostPopularCommander;
+    lines.push(en
+      ? `• Most Popular Commander: ${c.name} (${c.deckCount} decks across ${c.usersCount} players)`
+      : `• Comandante mais popular: ${c.name} (${c.deckCount} decks entre ${c.usersCount} jogadores)`);
+  }
+  if (h.topColor) {
+    lines.push(en
+      ? `• Most Played Color: ${h.topColor.label} (${h.topColor.pct}% share · ${h.topColor.wr}% WR)`
+      : `• Cor mais jogada: ${h.topColor.label} (${h.topColor.pct}% das mesas · ${h.topColor.wr}% WR)`);
+  }
+
+  const topWrList = (agg.deckEntries || [])
+    .filter(d => d.games >= h.highestWrMinGames)
+    .slice()
+    .sort((a, b) => (b.wr - a.wr) || (b.wins - a.wins) || (b.games - a.games))
+    .slice(0, 5);
+  if (topWrList.length) {
+    lines.push('');
+    lines.push(en ? `TOP 5 DECKS BY WIN RATE (MIN ${h.highestWrMinGames} GAMES)` : `TOP 5 DECKS POR WIN RATE (MÍN. ${h.highestWrMinGames} JOGOS)`);
+    topWrList.forEach((d, idx) => {
+      lines.push(`${idx + 1}. ${d.name} — ${d.wrPct}% WR (${d.wins}${en ? 'W' : 'V'}-${d.losses}${en ? 'L' : 'D'}, ${d.games}j) · ${en ? 'Owner' : 'Dono'}: ${d.ownerName}`);
+    });
+  }
+
+  const topCmdList = (agg.commanders || [])
+    .slice()
+    .sort((a, b) => (b.deckCount - a.deckCount) || (b.totalGames - a.totalGames))
+    .slice(0, 5);
+  if (topCmdList.length) {
+    lines.push('');
+    lines.push(en ? 'TOP 5 MOST REGISTERED COMMANDERS' : 'TOP 5 COMANDANTES MAIS REGISTRADOS');
+    topCmdList.forEach((c, idx) => {
+      const wrStr = c.totalGames > 0 ? ` · ${Math.round(c.wr * 100)}% WR` : '';
+      lines.push(`${idx + 1}. ${c.name} — ${c.deckCount} ${c.deckCount === 1 ? 'deck' : 'decks'} (${c.totalGames}j${wrStr})`);
+    });
+  }
+
+  return lines.join('\n');
+}
+
+export function buildCommunityDecksCsv(agg) {
+  const en = isEn();
+  const headers = en
+    ? ['Owner', 'Deck', 'Commander', 'Partner', 'Format', 'Colors', 'Games', 'Wins', 'Losses', 'Draws', 'WinRate (%)', 'Bracket', 'Has Decklist']
+    : ['Dono', 'Deck', 'Comandante', 'Partner', 'Formato', 'Cores', 'Partidas', 'Vitórias', 'Derrotas', 'Empates', 'WinRate (%)', 'Bracket', 'Tem Decklist'];
+  const rows = [headers.map(csvEscapeCell).join(',')];
+  const list = Array.isArray(agg && agg.deckEntries) ? agg.deckEntries : [];
+  for (const d of list) {
+    rows.push([
+      d.ownerName,
+      d.name,
+      d.commander,
+      d.partner || '',
+      d.formatLabel || d.format,
+      (d.colors || []).join(''),
+      d.games,
+      d.wins,
+      d.losses,
+      d.draws,
+      d.wrPct == null ? '' : d.wrPct,
+      d.bracket || '',
+      d.hasDecklist ? (en ? 'Yes' : 'Sim') : (en ? 'No' : 'Não')
+    ].map(csvEscapeCell).join(','));
+  }
+  return `\uFEFF${rows.join('\r\n')}`;
+}
+
+export function buildCommunityMetricsJson(agg, { formatFilter = 'all' } = {}) {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    app: 'bilio',
+    appVersion: MC_APP_VERSION,
+    formatFilter: formatFilter || 'all',
+    summary: {
+      totalUsers: agg.totalUsers,
+      active7d: agg.active7d,
+      active30d: agg.active30d,
+      totalMatches: agg.totalMatches,
+      totalWins: agg.totalWins,
+      totalLosses: agg.totalLosses,
+      totalDraws: agg.totalDraws,
+      overallWrPct: agg.overallWr,
+      totalDecks: agg.totalDecks,
+      uniqueCommanders: agg.uniqueCommanders
+    },
+    highlights: agg.highlights,
+    formats: agg.formats,
+    colors: (agg.colorBars || []).map(({ code, label, games, wins, wr, pct }) => ({
+      code, label, games, wins, wrPct: wr, sharePct: pct
+    })),
+    commanders: (agg.commanders || []).map(c => ({
+      name: c.name,
+      deckCount: c.deckCount,
+      usersCount: c.usersCount,
+      owners: c.owners || [],
+      deckNames: c.deckNames || [],
+      totalGames: c.totalGames,
+      wins: c.wins,
+      losses: c.losses,
+      draws: c.draws,
+      wrPct: c.totalGames > 0 ? Math.round(c.wr * 100) : null,
+      colors: c.colors || [],
+      formats: c.formats || []
+    })),
+    decks: (agg.deckEntries || []).map(d => ({
+      owner: d.ownerName,
+      deck: d.name,
+      commander: d.commander,
+      partner: d.partner || '',
+      format: d.format,
+      formatLabel: d.formatLabel,
+      colors: d.colors || [],
+      games: d.games,
+      wins: d.wins,
+      losses: d.losses,
+      draws: d.draws,
+      wrPct: d.wrPct,
+      bracket: d.bracket || '',
+      hasDecklist: Boolean(d.hasDecklist)
+    }))
+  };
+  return JSON.stringify(payload, null, 2);
 }

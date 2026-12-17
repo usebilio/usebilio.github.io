@@ -96,7 +96,8 @@ export const state = {
   dataHubFeedbackFilter: 'open', // 'open' | 'resolved' | 'all'
   adminMetricsSearch: '',
   adminMetricsFormat: 'all',
-  adminMetricsSort: 'decks', // 'decks' | 'wins' | 'wr' | 'games'
+  adminMetricsSort: 'wr', // 'decks' | 'wins' | 'wr' | 'games'
+  adminMetricsView: 'decks', // 'decks' | 'commanders'
   feedbackOpen: false,
   friendsOpen: false,
   friendsTab: 'notifications', // 'notifications' | 'friends' | 'code'
@@ -133,6 +134,8 @@ export const state = {
   deckFolderCardMenu: '', // deckKey whose inline card folder picker is open
   deckFolderNewInput: '',
   selectedDeck: null,
+  showDeckMergePanel: false,
+  deckMergeTarget: '',
   deckDetailTab: 'summary', // 'summary' | 'decklist' | 'analysis'
   decklistViewMode: 'visual', // 'visual' | 'text'
   decklistGroupBy: 'template', // 'template' | 'type' | 'role' | 'custom'

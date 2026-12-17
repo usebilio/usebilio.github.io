@@ -8,7 +8,8 @@ import {
   getPendingFriendRequests,
   getPendingMatchInvites,
   getTotalFriendsBadgeCount,
-  buildFriendInviteUrl
+  buildFriendInviteUrl,
+  resolveInviteDeckMatch
 } from '../../../services/cloud/friends.cloud.js';
 import { esc, fmtShortDateBr } from '../../../lib/utils/formatters.js';
 import { renderWithScrollGuard } from '../../../app/scroll-guard.js';
@@ -114,6 +115,15 @@ function frRenderNotificationsTab() {
             const fmt = getFormatDef(inv.format || m.format || 'commander');
             const resCls = m.res === 'V' ? 'badge-win' : (m.res === 'D' ? 'badge-loss' : 'badge-draw');
             const isUpdate = inv.kind === 'update';
+            const matchInfo = resolveInviteDeckMatch(inv);
+            const hasExplicitChoice = Boolean(friendsState.inviteDeckSelections && Object.prototype.hasOwnProperty.call(friendsState.inviteDeckSelections, inv.id));
+            const selectedVal = hasExplicitChoice
+              ? String(friendsState.inviteDeckSelections[inv.id] || '')
+              : (matchInfo.matchedDeckKey || (matchInfo.ownDecks.length === 0 ? '__new__' : ''));
+            const needsChoice = !selectedVal && matchInfo.ownDecks.length > 0;
+            const isExactOrExisting = !hasExplicitChoice && (matchInfo.confidence === 'exact' || matchInfo.confidence === 'existing');
+            const isFuzzy = !hasExplicitChoice && matchInfo.confidence === 'fuzzy';
+            const showMismatchAlert = needsChoice || selectedVal === '__new__';
             return `
               <div class="p-3.5 rounded-xl bg-[#FCF8F0] border-2 border-[#4E3626] shadow-[3px_3px_0_#4E3626] space-y-2.5">
                 <div class="flex items-start justify-between gap-2 flex-wrap">
@@ -137,13 +147,50 @@ function frRenderNotificationsTab() {
                   <span class="px-2 py-0.5 rounded-md text-xs ${resCls}">${esc(resLabelOf(m.res || 'D'))}</span>
                 </div>
 
-                <div class="p-2.5 rounded-lg bg-[#F3ECE0] border border-[#DCCBAE] space-y-1 text-xs">
-                  <div>
-                    <span class="font-bold text-muted">${esc(tr('Seu deck:', 'Your deck:'))}</span>
-                    <span class="font-black ml-1">${esc(m.deck || '—')}</span>
+                <div class="p-2.5 rounded-lg bg-[#F3ECE0] border border-[#DCCBAE] space-y-2 text-xs">
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <label for="fr-inv-deck-${esc(inv.id)}" class="font-black text-[#4E3626]">
+                        ${esc(tr('Vincular ao meu deck:', 'Bind to my deck:'))}
+                      </label>
+                      ${isExactOrExisting ? `
+                        <span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-win">✓ ${esc(tr('Deck reconhecido', 'Deck matched'))}</span>
+                      ` : (isFuzzy ? `
+                        <span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-pop-yellow">${esc(tr('Sugestão — confira abaixo', 'Suggested — please confirm'))}</span>
+                      ` : (needsChoice ? `
+                        <span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-loss">! ${esc(tr('Escolha seu deck', 'Pick your deck'))}</span>
+                      ` : ''))}
+                    </div>
+                    <div class="text-[11px] font-semibold text-muted">
+                      ${esc(tr(`${inv.fromName} informou:`, `${inv.fromName} wrote:`))}
+                      <strong class="text-[#4E3626]">${esc(matchInfo.cleanSuggested)}</strong>
+                    </div>
+                    <select id="fr-inv-deck-${esc(inv.id)}" data-fr-invite-deck="${esc(inv.id)}"
+                      class="w-full px-2.5 py-1.5 text-xs font-bold bg-[#FCF8F0] ${needsChoice ? 'border-2 border-[#D7653A]' : ''}">
+                      ${matchInfo.ownDecks.length ? `
+                        ${needsChoice ? `<option value="" selected>${esc(tr('— Escolha qual dos seus decks jogou esta partida —', '— Pick which of your decks played this match —'))}</option>` : ''}
+                        <optgroup label="${esc(tr('Meus Decks cadastrados', 'My registered decks'))}">
+                          ${matchInfo.ownDecks.map(d => {
+                            const extraCmd = d.cmd1 && d.cmd1.toLowerCase() !== d.displayName.toLowerCase() ? ` (${d.cmd1})` : '';
+                            return `<option value="${esc(d.deckKey)}" ${selectedVal === d.deckKey ? 'selected' : ''}>${esc(d.displayName + extraCmd)}</option>`;
+                          }).join('')}
+                        </optgroup>
+                      ` : ''}
+                      <optgroup label="${esc(tr('Outras opções', 'Other options'))}">
+                        <option value="__borrowed__" ${selectedVal === '__borrowed__' ? 'selected' : ''}>${esc(tr(`Joguei com deck emprestado (${matchInfo.cleanSuggested})`, `Played a borrowed deck (${matchInfo.cleanSuggested})`))}</option>
+                        <option value="__new__" ${selectedVal === '__new__' ? 'selected' : ''}>${esc(tr(`Criar novo deck na minha conta: "${matchInfo.cleanSuggested}"`, `Create a new deck on my account: "${matchInfo.cleanSuggested}"`))}</option>
+                      </optgroup>
+                    </select>
+                    ${showMismatchAlert ? `
+                      <div class="p-2 rounded bg-[#F6DFD7] border border-[#D7653A] text-[10px] font-bold text-[#4E3626] leading-snug">
+                        ${esc(needsChoice
+                          ? tr('Este nome não corresponde a nenhum deck seu. Escolha um dos seus decks acima (ou marque como emprestado) para não criar um deck fantasma na sua garagem.', 'This name does not match any of your decks. Pick one of your decks above (or mark as borrowed) so no ghost deck is created on your shelf.')
+                          : tr('Atenção: escolher "Criar novo deck" adicionará este nome como um novo deck na sua aba Decks.', 'Note: choosing "Create a new deck" will add this name as a new deck on your Decks tab.'))}
+                      </div>
+                    ` : ''}
                   </div>
                   ${m.oppStr ? `
-                    <div>
+                    <div class="pt-1 border-t border-[#DCCBAE]">
                       <span class="font-bold text-muted">${esc(tr('Oponentes:', 'Opponents:'))}</span>
                       <span class="font-semibold ml-1">${esc(oppDisplayStr(m.oppStr))}</span>
                     </div>

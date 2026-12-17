@@ -8,6 +8,7 @@ import {
   deckStyles,
   deckMeta,
   isRegisteredDeck,
+  getRegisteredDecks,
   getDeckCommanderInfo,
   deckDisplayName,
   getDeckColorIdentity,
@@ -16,6 +17,7 @@ import {
   getDeckFolder,
   deckAccent
 } from '../../../lib/decks/deck-style.service.js';
+import { getAllMatches } from '../../../lib/data/matches.repository.js';
 import { getSavedDeckAnalysis } from '../../../lib/deck-analysis/deck-analysis-meta.js';
 import { getSavedDecklistText, getDeckCardsCacheEntry } from '../../../services/decklist-storage.service.js';
 import { getDeckPublicInfo } from '../../../services/cloud/public-decks.cloud.js';
@@ -58,6 +60,23 @@ export function renderDeckDetailPage(activeDeckObj) {
   const dt = calcTurnStats(dm);
   const canDeleteUnused = activeDeckObj.games === 0 && isRegisteredDeck(deckKey, state.format);
   const cleanDisplayName = deckDisplayName(deckKey).replace(/\s*\((?:emprestado|borrowed)\)/i, '');
+
+  // Candidate target decks for "Mesclar / Mover jogos" (all other decks in this format)
+  const mergeTargetSet = new Set();
+  getRegisteredDecks(state.format).forEach(dk => {
+    const c = String(dk || '').trim();
+    if (c && c !== deckKey) mergeTargetSet.add(c);
+  });
+  getAllMatches().forEach(m => {
+    if (!m || m.isDemo) return;
+    if ((m.format || 'commander') !== state.format) return;
+    const c = String(m.deck || '').trim();
+    if (c && c !== deckKey) mergeTargetSet.add(c);
+  });
+  const mergeTargets = Array.from(mergeTargetSet).sort((a, b) =>
+    deckDisplayName(a).localeCompare(deckDisplayName(b), isEn() ? 'en' : 'pt-BR', { sensitivity: 'base' })
+  );
+  const canMergeOrMove = activeDeckObj.games > 0 && (mergeTargets.length > 0 || !activeDeckObj.borrowed);
 
   const isPro = canAccessProFeatures();
   let subTab = state.deckDetailTab || 'summary';
@@ -107,6 +126,14 @@ export function renderDeckDetailPage(activeDeckObj) {
                 <button type="button" data-filter-deck="${esc(deckKey)}"
                   data-tip="${esc(tr('Filtra todo o painel para mostrar apenas partidas deste deck.', 'Filters the dashboard to this deck only.'))}"
                   class="nb-btn px-2.5 py-1.5 text-xs">${esc(tr('Filtrar', 'Filter'))}</button>
+              ` : ''}
+              ${canMergeOrMove ? `
+                <button type="button" data-toggle-deck-merge="1"
+                  data-tip="${esc(tr('Mover todas as partidas deste deck para outro deck seu (ou marcar como emprestado) e remover este registro duplicado.', 'Move all matches from this deck into another deck (or mark as borrowed) and remove this duplicate entry.'))}"
+                  class="nb-btn ${state.showDeckMergePanel ? 'nb-btn-yellow' : ''} px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+                  <span>${esc(tr('Mesclar / Mover', 'Merge / Move'))}</span>
+                </button>
               ` : ''}
               ${canDeleteUnused ? `
                 <button type="button" data-remove-registered-deck="${esc(deckKey)}" class="nb-btn nb-btn-pink px-2.5 py-1.5 text-xs">${esc(tr('Remover', 'Remove'))}</button>
@@ -184,6 +211,50 @@ export function renderDeckDetailPage(activeDeckObj) {
                   <button type="button" data-toggle-deck-rename="1" class="nb-btn px-2.5 py-1 text-xs">${tr('Cancelar', 'Cancel')}</button>
                   <button type="button" data-save-deck-rename="${esc(deckKey)}" class="nb-btn nb-btn-yellow px-3 py-1 text-xs">${tr('Salvar nome', 'Save name')}</button>
                 </div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${state.showDeckMergePanel && canMergeOrMove ? `
+            <div id="deck-merge-panel" class="nb-subtle p-3.5 space-y-2.5 max-w-xl" style="border-color: var(--accent-ink, #4E3626);">
+              <div class="flex items-start justify-between gap-2">
+                <div class="space-y-0.5">
+                  <div class="text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+                    <span>${esc(tr('Mesclar / Mover partidas deste deck', 'Merge / Move matches from this deck'))}</span>
+                  </div>
+                  <p class="text-[11px] font-semibold text-muted leading-snug">
+                    ${esc(tr(
+                      `Todas as ${activeDeckObj.games} partida(s) de "${deckDisplayName(deckKey)}" serão transferidas para o deck escolhido abaixo e este registro duplicado será removido da sua garagem.`,
+                      `All ${activeDeckObj.games} match(es) from "${deckDisplayName(deckKey)}" will be transferred to the deck selected below and this duplicate entry will be removed from your shelf.`
+                    ))}
+                  </p>
+                </div>
+                <button type="button" data-toggle-deck-merge="1" class="nb-btn px-2 py-0.5 text-[11px] shrink-0" aria-label="${esc(tr('Fechar', 'Close'))}">✕</button>
+              </div>
+              <div class="space-y-1.5">
+                <label for="deck-merge-target-select" class="block text-[11px] font-extrabold">
+                  ${esc(tr('Mover partidas para:', 'Move matches to:'))}
+                </label>
+                <select id="deck-merge-target-select" class="w-full px-2.5 py-2 text-xs font-bold">
+                  <option value="">${esc(tr('Selecione o deck de destino...', 'Select target deck...'))}</option>
+                  ${mergeTargets.map(dk => {
+                    const disp = deckDisplayName(dk);
+                    const label = disp.toLowerCase() !== dk.toLowerCase() ? `${disp} (${dk})` : disp;
+                    return `<option value="${esc(dk)}" ${state.deckMergeTarget === dk ? 'selected' : ''}>${esc(label)}</option>`;
+                  }).join('')}
+                  ${!activeDeckObj.borrowed ? `
+                    <option value="__mark_borrowed__" ${state.deckMergeTarget === '__mark_borrowed__' ? 'selected' : ''}>
+                      ${esc(tr(`Marcar como emprestado: ${cleanDisplayName} (emprestado)`, `Mark as borrowed: ${cleanDisplayName} (borrowed)`))}
+                    </option>
+                  ` : ''}
+                </select>
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button type="button" data-toggle-deck-merge="1" class="nb-btn px-3 py-1.5 text-xs">${esc(tr('Cancelar', 'Cancel'))}</button>
+                <button type="button" id="btn-confirm-deck-merge" data-merge-source="${esc(deckKey)}" class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs font-black">
+                  ${esc(tr('Confirmar e mover partidas →', 'Confirm & move matches →'))}
+                </button>
               </div>
             </div>
           ` : ''}

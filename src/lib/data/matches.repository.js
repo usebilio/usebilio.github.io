@@ -195,6 +195,32 @@ export function updateMatchById(id, patch, fmtKey = activeFormatKey) {
   return next;
 }
 
+export function reassignDeckMatches(fromDeckKey, toDeckKey, fmtKey = activeFormatKey) {
+  const src = String(fromDeckKey || '').trim();
+  const dst = String(toDeckKey || '').trim();
+  const safeFmt = String(fmtKey || activeFormatKey || 'commander');
+  if (!src || !dst || src === dst) return { movedCount: 0 };
+  const dstBorrowed = /\((?:emprestado|borrowed)\)/i.test(dst);
+  let movedCount = 0;
+  for (let i = 0; i < hubMatches.length; i++) {
+    const m = hubMatches[i];
+    if (!m || m.isDemo) continue;
+    if ((m.format || 'commander') !== safeFmt) continue;
+    if (String(m.deck || '').trim() !== src) continue;
+    hubMatches[i] = normalizeMatchRecord({
+      ...m,
+      deck: dst,
+      borrowed: dstBorrowed
+    }, i);
+    movedCount++;
+  }
+  if (movedCount > 0) {
+    persistHubMatches();
+    rebuildMatches();
+  }
+  return { movedCount };
+}
+
 export function upsertMatchBySharedId(sharedMatchId, matchData, fmtKey = activeFormatKey) {
   const safeShared = String(sharedMatchId || '').trim();
   const safeFmt = String(fmtKey || (matchData && matchData.format) || activeFormatKey || 'commander');

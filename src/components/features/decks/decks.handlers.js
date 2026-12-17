@@ -1,6 +1,6 @@
 import { state, getActiveFormat, createEmptyDecklistFilters } from '../../../lib/state/store.js';
 import { isEn, tr } from '../../../services/i18n.service.js';
-import { getFilteredMatches } from '../../../lib/data/matches.repository.js';
+import { getFilteredMatches, reassignDeckMatches } from '../../../lib/data/matches.repository.js';
 import { MANA_ORDER } from '../../../lib/constants/mana-identity.data.js';
 import {
   favoriteDecks,
@@ -1520,7 +1520,65 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
   // Rename deck inline in Deck X-Ray
   if (e.target.closest('[data-toggle-deck-rename]')) {
     state.showDeckRenameEditor = !state.showDeckRenameEditor;
+    if (state.showDeckRenameEditor) state.showDeckMergePanel = false;
     render();
+    return true;
+  }
+
+  // Merge / Move matches from duplicate or ghost deck into another deck
+  if (e.target.closest('[data-toggle-deck-merge]')) {
+    state.showDeckMergePanel = !state.showDeckMergePanel;
+    state.deckMergeTarget = '';
+    if (state.showDeckMergePanel) state.showDeckRenameEditor = false;
+    render();
+    return true;
+  }
+
+  const confirmMergeBtn = e.target.closest('#btn-confirm-deck-merge');
+  if (confirmMergeBtn) {
+    const sourceKey = String(confirmMergeBtn.dataset.mergeSource || state.selectedDeck || '').trim();
+    const selEl = document.getElementById('deck-merge-target-select');
+    const rawTarget = String((selEl ? selEl.value : state.deckMergeTarget) || '').trim();
+    if (!sourceKey) return true;
+    if (!rawTarget) {
+      showToast(tr('Escolha o deck de destino antes de mover as partidas.', 'Please choose the target deck before moving matches.'), 'error');
+      selEl?.focus();
+      return true;
+    }
+    const finalTarget = rawTarget === '__mark_borrowed__'
+      ? `${sourceKey.replace(/\s*\((?:emprestado|borrowed)\)/i, '').trim()} (emprestado)`
+      : rawTarget;
+    if (finalTarget === sourceKey) {
+      showToast(tr('Escolha um deck diferente do atual.', 'Choose a different target deck.'), 'error');
+      return true;
+    }
+    const srcLabel = deckDisplayName(sourceKey);
+    const { movedCount } = reassignDeckMatches(sourceKey, finalTarget, state.format);
+    // Preserve saved decklist if source had one and target did not
+    const srcList = getSavedDecklistText(sourceKey);
+    const tgtList = getSavedDecklistText(finalTarget);
+    if (srcList && !tgtList) {
+      saveDecklistText(finalTarget, srcList);
+    }
+    if (srcList) {
+      saveDecklistText(sourceKey, '');
+    }
+    // Unregister source deck (records 90-day cloud tombstone if registered) and clean metadata
+    unregisterDeck(sourceKey, state.format);
+    if (favoriteDecks.has(sourceKey)) { favoriteDecks.delete(sourceKey); saveFavoriteDecks(); }
+    if (deckStyles[sourceKey]) { delete deckStyles[sourceKey]; saveDeckStyles(); }
+    if (deckMeta[sourceKey]) { delete deckMeta[sourceKey]; saveDeckMeta(); }
+    if (state.deck === sourceKey) state.deck = finalTarget;
+    state.selectedDeck = finalTarget;
+    state.showDeckMergePanel = false;
+    state.deckMergeTarget = '';
+    state.showDeckRenameEditor = false;
+    onDataChange();
+    const dstLabel = deckDisplayName(finalTarget);
+    showToast(tr(
+      `${movedCount} partida(s) movida(s) de "${srcLabel}" para "${dstLabel}". Registro duplicado removido.`,
+      `${movedCount} match(es) moved from "${srcLabel}" to "${dstLabel}". Duplicate entry removed.`
+    ));
     return true;
   }
 
@@ -1589,6 +1647,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckMetaEditor = false;
     state.showDeckCmdEditor = false;
     state.showDeckRenameEditor = false;
+    state.showDeckMergePanel = false;
+    state.deckMergeTarget = '';
     state.showDeckXrayAnalyzer = false;
     state.deckXrayDecklistDraft = '';
     state.deckXrayDecklistDraftDeck = '';
@@ -2370,6 +2430,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckMetaEditor = false;
     state.showDeckCmdEditor = false;
     state.showDeckRenameEditor = false;
+    state.showDeckMergePanel = false;
+    state.deckMergeTarget = '';
     state.showDeckXrayAnalyzer = false;
     state.deckXrayDecklistDraft = '';
     state.deckXrayDecklistDraftDeck = '';
@@ -2635,6 +2697,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.showDeckMetaEditor = false;
     state.showDeckCmdEditor = false;
     state.showDeckRenameEditor = false;
+    state.showDeckMergePanel = false;
+    state.deckMergeTarget = '';
     state.showDeckXrayAnalyzer = false;
     state.deckXrayDecklistDraft = '';
     state.deckXrayDecklistDraftDeck = '';
@@ -2762,6 +2826,10 @@ export function handleDecksInput(e, { render }) {
 }
 
 export function handleDecksChange(e, { render }) {
+  if (e.target.id === 'deck-merge-target-select') {
+    state.deckMergeTarget = e.target.value || '';
+    return true;
+  }
   if (e.target.id === 'dcb-order-select') {
     state.deckBrowserOrder = e.target.value || 'edhrec';
     fetchDeckCardBrowserPage(1, render);

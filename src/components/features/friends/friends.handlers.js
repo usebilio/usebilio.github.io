@@ -289,11 +289,18 @@ export function handleFriendsClick(e, { render, onDataChange }) {
   const acceptInvBtn = e.target.closest('[data-fr-accept-invite]');
   if (acceptInvBtn) {
     const invId = acceptInvBtn.dataset.frAcceptInvite;
-    acceptMatchInvite(invId, { onDataChange }).then(res => {
+    const selEl = document.getElementById(`fr-inv-deck-${invId}`);
+    const deckSelection = selEl
+      ? String(selEl.value || '').trim()
+      : String((friendsState.inviteDeckSelections && friendsState.inviteDeckSelections[invId]) || '').trim();
+    acceptMatchInvite(invId, { onDataChange, deckSelection }).then(res => {
       if (res.ok) {
         showToast(res.mode === 'updated'
-          ? tr(`Partida ${res.match.id} atualizada no seu histórico!`, `Match ${res.match.id} updated in your history!`)
-          : tr(`Partida ${res.match.id} adicionada ao seu histórico!`, `Match ${res.match.id} added to your history!`));
+          ? tr(`Partida ${res.match.id} atualizada no seu histórico (${res.match.deck})!`, `Match ${res.match.id} updated in your history (${res.match.deck})!`)
+          : tr(`Partida ${res.match.id} vinculada a "${res.match.deck}"!`, `Match ${res.match.id} saved under "${res.match.deck}"!`));
+      } else if (res.reason === 'deck_selection_required') {
+        showToast(tr('Escolha a qual dos seus decks vincular esta partida antes de aceitar.', 'Pick which of your decks to bind this match to before accepting.'), 'error');
+        if (selEl) selEl.focus();
       } else {
         showToast(tr('Não foi possível aceitar a partida agora.', 'Could not accept match right now.'), 'error');
       }
@@ -316,6 +323,20 @@ export function handleFriendsClick(e, { render, onDataChange }) {
 export function handleFriendsInput(e) {
   if (e.target.id === 'fr-add-code-input') {
     state.friendsCodeInput = e.target.value;
+    return true;
+  }
+  return false;
+}
+
+export function handleFriendsChange(e) {
+  const sel = e.target && e.target.closest ? e.target.closest('[data-fr-invite-deck]') : null;
+  if (sel) {
+    const invId = sel.dataset.frInviteDeck || '';
+    if (invId) {
+      if (!friendsState.inviteDeckSelections) friendsState.inviteDeckSelections = {};
+      friendsState.inviteDeckSelections[invId] = String(sel.value || '').trim();
+      renderFriendsModal();
+    }
     return true;
   }
   return false;

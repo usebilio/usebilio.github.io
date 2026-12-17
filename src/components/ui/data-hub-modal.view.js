@@ -28,7 +28,10 @@ import {
 import {
   metricsState,
   loadAdminMetrics,
-  aggregateCommunityMetrics
+  aggregateCommunityMetrics,
+  buildCommunityPromoSummaryText,
+  buildCommunityDecksCsv,
+  buildCommunityMetricsJson
 } from '../../services/cloud/metrics.cloud.js';
 import { friendsState, getTotalFriendsBadgeCount, buildFriendInviteUrl } from '../../services/cloud/friends.cloud.js';
 import { isSoundEnabled, toggleSoundEnabled } from '../../services/sound.service.js';
@@ -57,6 +60,8 @@ function hubIconSvg(name, size = 14) {
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     volumeOn: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
     volumeOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.msg}</svg>`;
@@ -167,18 +172,67 @@ function hubRenderAdminFeedbackTab() {
   `;
 }
 
+function downloadMetricsFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 150);
+}
+
+function copyMetricsTextToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    return navigator.clipboard.writeText(text).then(() => true).catch(() => false);
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return Promise.resolve(Boolean(ok));
+  } catch (_) {
+    return Promise.resolve(false);
+  }
+}
+
 function hubRenderAdminMetricsTab() {
   const fmtFilter = state.adminMetricsFormat || 'all';
-  const sortBy = state.adminMetricsSort || 'decks';
+  const sortBy = state.adminMetricsSort || 'wr';
+  const viewMode = state.adminMetricsView === 'commanders' ? 'commanders' : 'decks';
   const query = String(state.adminMetricsSearch || '').trim().toLowerCase();
   const agg = aggregateCommunityMetrics(metricsState.docs, { formatFilter: fmtFilter, sortBy });
+  const h = agg.highlights || {};
+
   const filteredCmds = query
     ? agg.commanders.filter(c =>
         c.name.toLowerCase().includes(query) ||
-        (Array.isArray(c.deckNames) && c.deckNames.some(dn => dn.toLowerCase().includes(query)))
+        (Array.isArray(c.deckNames) && c.deckNames.some(dn => dn.toLowerCase().includes(query))) ||
+        (Array.isArray(c.owners) && c.owners.some(ow => ow.toLowerCase().includes(query)))
       )
     : agg.commanders;
+
+  const allDeckEntries = Array.isArray(agg.deckEntries) ? agg.deckEntries : [];
+  const filteredDecks = query
+    ? allDeckEntries.filter(d =>
+        d.name.toLowerCase().includes(query) ||
+        d.commander.toLowerCase().includes(query) ||
+        (d.partner && d.partner.toLowerCase().includes(query)) ||
+        d.ownerName.toLowerCase().includes(query)
+      )
+    : allDeckEntries;
+
   const maxCmdVal = Math.max(1, ...filteredCmds.map(c => sortBy === 'wins' ? c.wins : (sortBy === 'games' ? c.totalGames : c.deckCount)));
+  const maxDeckVal = Math.max(1, ...filteredDecks.map(d => sortBy === 'wins' ? d.wins : d.games));
   const maxColorGames = Math.max(1, ...agg.colorBars.map(b => b.games));
 
   return `
@@ -186,7 +240,7 @@ function hubRenderAdminMetricsTab() {
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#C8CF7A]/40 border border-[#4E3626] text-[11px] font-black text-[#263117]">
           ${hubIconSvg('shield', 12)}
-          <span>${esc(tr('Somente leitura · Todas as contas Google', 'Read-only · All Google accounts'))}</span>
+          <span>${esc(tr('Admin · Somente leitura · Todas as contas', 'Admin · Read-only · All accounts'))}</span>
         </div>
         <button type="button" id="btn-admin-metrics-refresh" ${metricsState.loading ? 'disabled' : ''}
           class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1">
@@ -197,15 +251,37 @@ function hubRenderAdminMetricsTab() {
 
       ${metricsState.error ? `
         <div class="nb-subtle p-3 text-xs font-bold text-[#D7653A]">
-          ${esc(tr(`Erro ao carregar métricas (${metricsState.error}). Verifique se as regras v2.7.1 foram publicadas no Firestore.`, `Failed to load metrics (${metricsState.error}). Make sure v2.7.1 Firestore rules are published.`))}
+          ${esc(tr(`Erro ao carregar métricas (${metricsState.error}). Verifique se as regras do Firestore estão atualizadas.`, `Failed to load metrics (${metricsState.error}). Make sure Firestore rules are up to date.`))}
         </div>
       ` : ''}
 
       ${metricsState.loading && !metricsState.loaded ? `
         <div class="nb-subtle p-5 text-center text-xs font-bold text-muted">
-          ${esc(tr('Carregando métricas agregadas de todas as contas...', 'Loading aggregated community metrics...'))}
+          ${esc(tr('Carregando métricas, decks e donos de todas as contas...', 'Loading metrics, decks, and owners across all accounts...'))}
         </div>
       ` : `
+        <!-- Export Bar for Divulgação -->
+        <div class="nb-subtle p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Exportar para Divulgação & Relatórios', 'Export for Announcements & Reports'))}</div>
+            <span class="text-[10px] font-bold text-muted tabular-nums">${agg.totalDecks} ${esc(tr('decks', 'decks'))} · ${agg.totalUsers} ${esc(tr('contas', 'accounts'))}</span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" id="btn-admin-metrics-copy-summary" class="nb-btn nb-btn-yellow px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5">
+              ${hubIconSvg('copy', 12)}
+              <span>${esc(tr('Copiar Resumo (Divulgação)', 'Copy Promo Summary'))}</span>
+            </button>
+            <button type="button" id="btn-admin-metrics-export-csv" class="nb-btn nb-btn-green px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5">
+              ${hubIconSvg('download', 12)}
+              <span>${esc(tr('Exportar CSV (Decks & Donos)', 'Export CSV (Decks & Owners)'))}</span>
+            </button>
+            <button type="button" id="btn-admin-metrics-export-json" class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5">
+              ${hubIconSvg('download', 12)}
+              <span>${esc(tr('Exportar JSON', 'Export JSON'))}</span>
+            </button>
+          </div>
+        </div>
+
         <!-- KPI Cards -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <div class="nb-subtle p-2.5">
@@ -219,7 +295,7 @@ function hubRenderAdminMetricsTab() {
             <div class="text-[10px] font-bold text-muted tabular-nums">${agg.totalWins}V–${agg.totalLosses}D${agg.totalDraws ? `–${agg.totalDraws}E` : ''}</div>
           </div>
           <div class="nb-subtle p-2.5">
-            <div class="text-[11px] font-bold text-muted">${esc(tr('Decks', 'Decks'))}</div>
+            <div class="text-[11px] font-bold text-muted">${esc(tr('Decks Registrados', 'Registered Decks'))}</div>
             <div class="text-xl font-black tabular-nums mt-0.5">${agg.totalDecks}</div>
             <div class="text-[10px] font-bold text-muted tabular-nums">${agg.uniqueCommanders} ${esc(tr('comandantes', 'commanders'))}</div>
           </div>
@@ -230,21 +306,44 @@ function hubRenderAdminMetricsTab() {
           </div>
         </div>
 
-        <!-- Top Winners Podium -->
-        ${agg.topWinners.length ? `
+        <!-- Platform Highlights (Ready for Divulgação) -->
+        ${(h.highestWrDeck || h.mostPlayedDeck || h.mostPopularCommander) ? `
           <div class="nb-subtle p-3 space-y-2">
-            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Maiores Vencedores do Bilio', 'Top Winning Commanders'))}</div>
+            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Destaques da Plataforma', 'Platform Highlights'))}</div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              ${agg.topWinners.map((w, i) => `
+              ${h.highestWrDeck ? `
                 <div class="p-2.5 rounded-lg bg-[#FCF8F0] border border-[#4E3626] space-y-1">
                   <div class="flex items-center justify-between gap-1">
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black ${i === 0 ? 'badge-pop-yellow' : 'badge-neutral'}">#${i + 1}</span>
-                    <span class="text-[11px] font-black tabular-nums text-[#263117]">${Math.round(w.wr * 100)}% WR</span>
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-pop-yellow">${esc(tr(`Maior WR (${h.highestWrMinGames}+j)`, `Top WR (${h.highestWrMinGames}+g)`))}</span>
+                    <span class="text-[11px] font-black tabular-nums text-[#263117]">${h.highestWrDeck.wrPct}%</span>
                   </div>
-                  <div class="text-xs font-black truncate" title="${esc(w.name)}">${esc(w.name)}</div>
-                  <div class="text-[10px] font-bold text-muted tabular-nums">${w.wins}V–${w.losses}D · ${w.deckCount} ${esc(tr(w.deckCount === 1 ? 'deck' : 'decks', w.deckCount === 1 ? 'deck' : 'decks'))}</div>
+                  <div class="text-xs font-black truncate" title="${esc(h.highestWrDeck.name)}">${esc(h.highestWrDeck.name)}</div>
+                  <div class="text-[10px] font-extrabold text-[#4E3626] truncate">${esc(tr('Dono:', 'Owner:'))} ${esc(h.highestWrDeck.ownerName)}</div>
+                  <div class="text-[10px] font-bold text-muted tabular-nums">${h.highestWrDeck.wins}V–${h.highestWrDeck.losses}D · ${h.highestWrDeck.games}j</div>
                 </div>
-              `).join('')}
+              ` : ''}
+              ${h.mostPlayedDeck ? `
+                <div class="p-2.5 rounded-lg bg-[#FCF8F0] border border-[#4E3626] space-y-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-neutral">${esc(tr('Mais Jogado', 'Most Played'))}</span>
+                    <span class="text-[11px] font-black tabular-nums">${h.mostPlayedDeck.games}j</span>
+                  </div>
+                  <div class="text-xs font-black truncate" title="${esc(h.mostPlayedDeck.name)}">${esc(h.mostPlayedDeck.name)}</div>
+                  <div class="text-[10px] font-extrabold text-[#4E3626] truncate">${esc(tr('Dono:', 'Owner:'))} ${esc(h.mostPlayedDeck.ownerName)}</div>
+                  <div class="text-[10px] font-bold text-muted tabular-nums">${h.mostPlayedDeck.wins}V–${h.mostPlayedDeck.losses}D · ${h.mostPlayedDeck.wrPct}% WR</div>
+                </div>
+              ` : ''}
+              ${h.mostPopularCommander ? `
+                <div class="p-2.5 rounded-lg bg-[#FCF8F0] border border-[#4E3626] space-y-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-black badge-neutral">${esc(tr('Mais Popular', 'Most Popular'))}</span>
+                    <span class="text-[11px] font-black tabular-nums">${h.mostPopularCommander.deckCount} ${esc(tr('decks', 'decks'))}</span>
+                  </div>
+                  <div class="text-xs font-black truncate" title="${esc(h.mostPopularCommander.name)}">${esc(h.mostPopularCommander.name)}</div>
+                  <div class="text-[10px] font-extrabold text-[#4E3626] truncate">${h.mostPopularCommander.usersCount} ${esc(tr(h.mostPopularCommander.usersCount === 1 ? 'jogador' : 'jogadores', h.mostPopularCommander.usersCount === 1 ? 'player' : 'players'))}</div>
+                  <div class="text-[10px] font-bold text-muted tabular-nums">${h.mostPopularCommander.totalGames}j${h.mostPopularCommander.totalGames > 0 ? ` · ${Math.round(h.mostPopularCommander.wr * 100)}% WR` : ''}</div>
+                </div>
+              ` : ''}
             </div>
           </div>
         ` : ''}
@@ -292,31 +391,88 @@ function hubRenderAdminMetricsTab() {
           </div>
         ` : ''}
 
-        <!-- Top Commanders / Decks Searchable & Sortable Ranking -->
+        <!-- Decks & Owners / Commanders Searchable & Sortable Ranking -->
         <div class="nb-subtle p-3 space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <div class="text-[11px] font-black uppercase tracking-wider text-muted">
-              ${esc(tr(`Comandantes & Decks (${filteredCmds.length})`, `Commanders & Decks (${filteredCmds.length})`))}
+            <div class="inline-flex items-center gap-1">
+              <button type="button" data-metrics-view="decks"
+                class="nb-pill px-2.5 py-1 text-[11px] font-black ${viewMode === 'decks' ? 'nb-pill-active' : ''}">
+                ${esc(tr(`Decks & Donos (${filteredDecks.length})`, `Decks & Owners (${filteredDecks.length})`))}
+              </button>
+              <button type="button" data-metrics-view="commanders"
+                class="nb-pill px-2.5 py-1 text-[11px] font-black ${viewMode === 'commanders' ? 'nb-pill-active' : ''}">
+                ${esc(tr(`Comandantes (${filteredCmds.length})`, `Commanders (${filteredCmds.length})`))}
+              </button>
             </div>
             <input id="admin-metrics-search" type="search" value="${esc(state.adminMetricsSearch || '')}"
-              placeholder="${esc(tr('Buscar comandante ou nome do deck...', 'Search commander or deck name...'))}"
-              class="px-2.5 py-1 text-xs bg-[#FCF8F0] w-full sm:w-52" />
+              placeholder="${esc(tr('Buscar dono, deck ou comandante...', 'Search owner, deck, or commander...'))}"
+              class="px-2.5 py-1 text-xs bg-[#FCF8F0] w-full sm:w-56" />
           </div>
 
           <div class="flex items-center gap-1 flex-wrap">
             ${[
-              { k: 'decks', l: tr('Mais Decks', 'Most Decks') },
-              { k: 'wins', l: tr('Mais Vitórias', 'Most Wins') },
               { k: 'wr', l: tr('Maior WR', 'Highest WR') },
-              { k: 'games', l: tr('Mais Jogos', 'Most Games') }
+              { k: 'wins', l: tr('Mais Vitórias', 'Most Wins') },
+              { k: 'games', l: tr('Mais Jogos', 'Most Games') },
+              ...(viewMode === 'commanders' ? [{ k: 'decks', l: tr('Mais Decks', 'Most Decks') }] : [])
             ].map(opt => `
               <button type="button" data-metrics-sort="${opt.k}" class="nb-pill px-2 py-0.5 text-[11px] ${sortBy === opt.k ? 'nb-pill-active' : ''}">${esc(opt.l)}</button>
             `).join('')}
           </div>
 
-          ${filteredCmds.length ? `
-            <div class="space-y-1.5 max-h-64 overflow-y-auto scroll-thin pr-1">
-              ${filteredCmds.slice(0, 60).map((c, idx) => {
+          ${viewMode === 'decks' ? (filteredDecks.length ? `
+            <div class="space-y-1.5 max-h-72 overflow-y-auto scroll-thin pr-1">
+              ${filteredDecks.slice(0, 150).map((d, idx) => {
+                const metricVal = sortBy === 'wins' ? d.wins : d.games;
+                const barW = sortBy === 'wr'
+                  ? (d.wrPct != null ? Math.max(6, d.wrPct) : 4)
+                  : Math.max(6, Math.round((metricVal / maxDeckVal) * 100));
+                const showCmdSub = d.cmdLabel && d.cmdLabel.toLowerCase() !== d.name.toLowerCase();
+                return `
+                  <div class="p-2 rounded-lg bg-[#FCF8F0] border border-[#DCCBAE] space-y-1">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <span class="text-[10px] font-black text-muted tabular-nums w-5 shrink-0">#${idx + 1}</span>
+                          <span class="text-xs font-extrabold truncate">${esc(d.name)}</span>
+                          <span class="px-1.5 py-0.2 rounded bg-[#F3ECE0] border border-[#4E3626]/40 text-[10px] font-black inline-flex items-center gap-1 shrink-0">
+                            ${hubIconSvg('user', 10)}
+                            <span>${esc(d.ownerName)}</span>
+                          </span>
+                          ${d.bracket ? `<span class="px-1.5 py-0.2 rounded badge-neutral text-[9px] font-black shrink-0">${esc(d.bracket)}</span>` : ''}
+                        </div>
+                        ${showCmdSub ? `
+                          <div class="text-[10px] font-semibold text-muted truncate pl-6">${esc(d.cmdLabel)} · ${esc(d.formatLabel)}</div>
+                        ` : `
+                          <div class="text-[10px] font-semibold text-muted truncate pl-6">${esc(d.formatLabel)}${d.hasDecklist ? ` · ${esc(tr('com decklist', 'with decklist'))}` : ''}</div>
+                        `}
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                        ${d.colors && d.colors.length ? renderManaIdentityHtml(d.colors, { size: 'sm' }) : ''}
+                        <span class="text-[11px] font-black tabular-nums ${d.wrPct != null && d.wrPct >= 50 ? 'text-[#263117]' : 'text-muted'}">
+                          ${d.games > 0 ? `${d.games}j · ${d.wins}V (${d.wrPct}%)` : esc(tr('0 jogos', '0 games'))}
+                        </span>
+                      </div>
+                    </div>
+                    <div class="h-1.5 rounded-full bg-[#F3ECE0] overflow-hidden">
+                      <div class="h-full rounded-full ${sortBy === 'wins' || sortBy === 'wr' ? 'bg-[#C8CF7A]' : 'bg-[#E2A64B]'}" style="width:${barW}%;"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+              ${filteredDecks.length > 150 ? `
+                <div class="text-[10px] font-bold text-muted text-center py-1">
+                  ${esc(tr(`Exibindo 150 de ${filteredDecks.length} decks — use "Exportar CSV" para baixar todos.`, `Showing 150 of ${filteredDecks.length} decks — use "Export CSV" to download all.`))}
+                </div>
+              ` : ''}
+            </div>
+          ` : `
+            <div class="text-xs font-semibold text-muted text-center py-3">
+              ${esc(query ? tr('Nenhum deck ou dono encontrado.', 'No deck or owner matched.') : tr('Ainda sem decks sincronizados.', 'No synced decks yet.'))}
+            </div>
+          `) : (filteredCmds.length ? `
+            <div class="space-y-1.5 max-h-72 overflow-y-auto scroll-thin pr-1">
+              ${filteredCmds.slice(0, 80).map((c, idx) => {
                 const metricVal = sortBy === 'wins' ? c.wins : (sortBy === 'games' ? c.totalGames : c.deckCount);
                 const barW = sortBy === 'wr'
                   ? Math.max(6, Math.round(c.wr * 100))
@@ -330,6 +486,9 @@ function hubRenderAdminMetricsTab() {
                           <span class="text-[10px] font-black text-muted tabular-nums w-5 shrink-0">#${idx + 1}</span>
                           <span class="text-xs font-extrabold truncate">${esc(c.name)}</span>
                         </div>
+                        ${c.owners && c.owners.length ? `
+                          <div class="text-[10px] font-bold text-[#4E3626] truncate pl-6">${esc(tr('Donos:', 'Owners:'))} ${esc(c.owners.slice(0, 6).join(', '))}${c.owners.length > 6 ? ` +${c.owners.length - 6}` : ''}</div>
+                        ` : ''}
                         ${c.deckNames && c.deckNames.length ? `
                           <div class="text-[10px] font-semibold text-muted truncate pl-6">${esc(tr('Decks:', 'Decks:'))} ${esc(c.deckNames.join(', '))}</div>
                         ` : ''}
@@ -349,15 +508,15 @@ function hubRenderAdminMetricsTab() {
             </div>
           ` : `
             <div class="text-xs font-semibold text-muted text-center py-3">
-              ${esc(query ? tr('Nenhum comandante ou deck encontrado.', 'No commander or deck matched.') : tr('Ainda sem decks sincronizados.', 'No synced decks yet.'))}
+              ${esc(query ? tr('Nenhum comandante ou dono encontrado.', 'No commander or owner matched.') : tr('Ainda sem decks sincronizados.', 'No synced decks yet.'))}
             </div>
-          `}
+          `)}
         </div>
 
         <p class="text-[11px] font-medium text-muted leading-relaxed">
           ${esc(tr(
-            'Contabiliza todas as contas Google já sincronizadas no Bilio (somente leitura, sem exibir nomes de jogadores, e-mails ou anotações pessoais).',
-            'Aggregates all Google accounts synced to Bilio (strictly read-only; no personal emails, player names, or private notes are displayed).'
+            'Painel exclusivo do Admin (somente leitura). Exibe nomes públicos de exibição e decks sincronizados — sem e-mails ou anotações privadas.',
+            'Admin-only read-only dashboard. Shows public display names and synced decks — no emails or private notes.'
           ))}
         </p>
       `}
@@ -771,6 +930,54 @@ export function handleDataHubClick(e, { render, onDataChange }) {
     loadAdminMetrics({ force: true }).then(res => {
       if (res && res.ok) showToast(tr('Métricas atualizadas!', 'Metrics refreshed!'));
     });
+    return true;
+  }
+
+  if (e.target.closest('#btn-admin-metrics-copy-summary')) {
+    const fmtFilter = state.adminMetricsFormat || 'all';
+    const sortBy = state.adminMetricsSort || 'wr';
+    const agg = aggregateCommunityMetrics(metricsState.docs, { formatFilter: fmtFilter, sortBy });
+    const text = buildCommunityPromoSummaryText(agg, { formatFilter: fmtFilter });
+    copyMetricsTextToClipboard(text).then(ok => {
+      showToast(ok
+        ? tr('Resumo de divulgação copiado para a área de transferência!', 'Promo summary copied to clipboard!')
+        : tr('Não foi possível copiar automaticamente. Use Exportar CSV ou JSON.', 'Could not copy automatically. Use Export CSV or JSON.'),
+      ok ? 'success' : 'error');
+    });
+    return true;
+  }
+
+  if (e.target.closest('#btn-admin-metrics-export-csv')) {
+    const fmtFilter = state.adminMetricsFormat || 'all';
+    const sortBy = state.adminMetricsSort || 'wr';
+    const agg = aggregateCommunityMetrics(metricsState.docs, { formatFilter: fmtFilter, sortBy });
+    const csv = buildCommunityDecksCsv(agg);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const fmtSuffix = fmtFilter && fmtFilter !== 'all' ? `-${fmtFilter}` : '';
+    downloadMetricsFile(`bilio-metricas-decks${fmtSuffix}-${dateStamp}.csv`, csv, 'text/csv;charset=utf-8;');
+    showToast(tr(`CSV exportado com ${agg.deckEntries.length} deck(s) e donos!`, `CSV exported with ${agg.deckEntries.length} deck(s) & owners!`));
+    return true;
+  }
+
+  if (e.target.closest('#btn-admin-metrics-export-json')) {
+    const fmtFilter = state.adminMetricsFormat || 'all';
+    const sortBy = state.adminMetricsSort || 'wr';
+    const agg = aggregateCommunityMetrics(metricsState.docs, { formatFilter: fmtFilter, sortBy });
+    const json = buildCommunityMetricsJson(agg, { formatFilter: fmtFilter });
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const fmtSuffix = fmtFilter && fmtFilter !== 'all' ? `-${fmtFilter}` : '';
+    downloadMetricsFile(`bilio-metricas${fmtSuffix}-${dateStamp}.json`, json, 'application/json;charset=utf-8;');
+    showToast(tr('Relatório completo de métricas (.json) baixado!', 'Full metrics report (.json) downloaded!'));
+    return true;
+  }
+
+  const metricsViewBtn = e.target.closest('[data-metrics-view]');
+  if (metricsViewBtn) {
+    state.adminMetricsView = metricsViewBtn.dataset.metricsView === 'commanders' ? 'commanders' : 'decks';
+    if (state.adminMetricsView === 'decks' && state.adminMetricsSort === 'decks') {
+      state.adminMetricsSort = 'wr';
+    }
+    renderDataHubModal();
     return true;
   }
 
