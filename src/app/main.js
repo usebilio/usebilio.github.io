@@ -270,6 +270,7 @@ function onFinishLifeToReport(draft) {
       hasDeck = true;
     }
     state.report.res = draft.res || 'V';
+    state.report.playerConceded = Boolean(draft.res === 'D' && draft.playerConceded);
     state.report.ordem = draft.ordem || '';
     state.report.turns = draft.turns || '';
     if (Array.isArray(draft.opponents) && draft.opponents.length) {

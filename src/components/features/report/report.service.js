@@ -22,8 +22,10 @@ export function formatOpponentsLines(rep) {
     const cmd = o.cmd.trim() || '[Comandante]';
     const pl = o.player.trim();
     const isWin = rep.res === 'D' && o.winner;
-    if (pl) return `- ${cmd} (${pl}${isWin ? ' - VENCEDOR' : ''})`;
-    if (isWin) return `- ${cmd} (VENCEDOR)`;
+    const isConc = Boolean(o.conceded) && !isWin;
+    const tag = isWin ? 'VENCEDOR' : (isConc ? 'Concedeu' : '');
+    if (pl) return `- ${cmd} (${pl}${tag ? ` - ${tag}` : ''})`;
+    if (tag) return `- ${cmd} (${tag})`;
     return `- ${cmd}`;
   });
 }
@@ -34,8 +36,10 @@ export function formatOppSummary(opponents, res) {
     const cmd = o.cmd.trim() || 'Desconhecido';
     const pl = o.player.trim();
     const isWin = res === 'D' && o.winner;
-    if (pl) return `${cmd} (${pl}${isWin ? ' - VENCEDOR' : ''})`;
-    if (isWin) return `${cmd} (VENCEDOR)`;
+    const isConc = Boolean(o.conceded) && !isWin;
+    const tag = isWin ? 'VENCEDOR' : (isConc ? 'Concedeu' : '');
+    if (pl) return `${cmd} (${pl}${tag ? ` - ${tag}` : ''})`;
+    if (tag) return `${cmd} (${tag})`;
     return cmd;
   });
   if (items.length <= 1) return items[0] || '';
@@ -56,7 +60,7 @@ export function buildReportText(rep) {
   lines.push(
     `Mês: ${MONTHS[rep.monthIdx] || 'Novembro'}`,
     `Meu Deck: ${getDeckLabelFromReport(rep) || '[Seu Deck]'}`,
-    `Resultado: ${rep.res}`
+    `Resultado: ${rep.res}${rep.res === 'D' && rep.playerConceded ? ' (Concedeu)' : ''}`
   );
   if (rep.ordem) lines.push(`Ordem de Jogada: ${rep.ordem}`);
   const tVal = parseTurnsVal(rep.turns);
@@ -73,15 +77,17 @@ export function buildReportTextFromMatch(m) {
   const fmt = getFormatDef(m.format || 'commander');
   if (fmt.key !== 'commander') lines.push(`Formato: ${fmt.pt}`);
   if (m.date) lines.push(`Data: ${fmtDateBr(m.date)}`);
-  lines.push(`Mês: ${m.month}`, `Meu Deck: ${m.deck}`, `Resultado: ${m.res}`);
+  lines.push(`Mês: ${m.month}`, `Meu Deck: ${m.deck}`, `Resultado: ${m.res}${m.res === 'D' && m.playerConceded ? ' (Concedeu)' : ''}`);
   if (m.ordem) lines.push(`Ordem de Jogada: ${m.ordem}`);
   if (m.turns) lines.push(`Turnos: ${m.turns}`);
   lines.push('', 'Oponentes:');
   if (m.rawOpponents && m.rawOpponents.length) {
     m.rawOpponents.forEach(o => {
       const isWin = m.res === 'D' && o.winner;
-      if (o.player) lines.push(`- ${o.cmd} (${o.player}${isWin ? ' - VENCEDOR' : ''})`);
-      else if (isWin) lines.push(`- ${o.cmd} (VENCEDOR)`);
+      const isConc = Boolean(o.conceded) && !isWin;
+      const tag = isWin ? 'VENCEDOR' : (isConc ? 'Concedeu' : '');
+      if (o.player) lines.push(`- ${o.cmd} (${o.player}${tag ? ` - ${tag}` : ''})`);
+      else if (tag) lines.push(`- ${o.cmd} (${tag})`);
       else lines.push(`- ${o.cmd}`);
     });
   } else lines.push(`- ${m.oppStr}`);
@@ -112,14 +118,17 @@ function parseOpponentBullet(raw, targetArr) {
   const clean = raw.replace(/^[-•*]\s*/, '').trim();
   if (!clean) return;
   const parenMatch = clean.match(/\(([^)]+)\)\s*$/);
-  let cmd = clean, player = '', winner = false;
+  let cmd = clean, player = '', winner = false, conceded = false;
   if (parenMatch) {
     cmd = clean.slice(0, parenMatch.index).trim();
     const inside = parenMatch[1].trim();
-    winner = /vencedor/i.test(inside);
-    player = inside.replace(/\s*-?\s*vencedor/i, '').trim();
+    winner = /vencedor|winner/i.test(inside);
+    conceded = !winner && /concedeu|conceded/i.test(inside);
+    player = inside
+      .replace(/\s*-?\s*(?:vencedor|winner|concedeu|conceded)/gi, '')
+      .trim();
   }
-  targetArr.push({ cmd, player, winner });
+  targetArr.push({ cmd, player, winner, conceded });
 }
 
 export function parseTemplateText(text) {
@@ -131,6 +140,7 @@ export function parseTemplateText(text) {
     deck: '',
     borrowed: false,
     res: 'V',
+    playerConceded: false,
     ordem: '',
     turns: '',
     opponents: [],
@@ -166,6 +176,7 @@ export function parseTemplateText(text) {
     if (/^resultado\s*:/i.test(line)) {
       const val = line.replace(/^resultado\s*:/i, '').trim().toUpperCase();
       rep.res = val.startsWith('D') ? 'D' : (val.startsWith('E') ? 'E' : 'V');
+      rep.playerConceded = rep.res === 'D' && /CONCEDEU|CONCEDED/i.test(val);
       continue;
     }
     if (/^ordem(?:\s+de\s+jogada)?\s*:/i.test(line)) {
@@ -199,7 +210,7 @@ export function parseTemplateText(text) {
       notesLines.push(rawLine.trim());
     }
   }
-  if (!rep.opponents.length) rep.opponents = [{ cmd: '', player: '', winner: false }];
+  if (!rep.opponents.length) rep.opponents = [{ cmd: '', player: '', winner: false, conceded: false }];
   rep.notes = notesLines.join('\n').trim();
   return rep;
 }
@@ -214,10 +225,13 @@ export function submitReportToPanel({ onDataChange }) {
     .map(o => {
       const matched = resolveFriendByUidOrName(o.friendUid, o.player);
       const effUid = matched ? matched.uid : String(o.friendUid || '').trim();
+      const isWin = rep.res === 'D' && !!o.winner;
+      const isConc = Boolean(o.conceded) && !isWin;
       return {
         cmd: o.cmd.trim(),
         player: o.player.trim() || (matched ? matched.displayName : ''),
-        winner: rep.res === 'D' && !!o.winner,
+        winner: isWin,
+        ...(isConc ? { conceded: true } : {}),
         ...(effUid ? { friendUid: effUid } : {})
       };
     })
@@ -256,6 +270,7 @@ export function submitReportToPanel({ onDataChange }) {
     borrowed: deckName.toLowerCase().includes('(emprestado)'),
     res: rep.res,
     resLabel: rep.res === 'V' ? 'Vitória' : (rep.res === 'D' ? 'Derrota' : 'Empate'),
+    ...(rep.res === 'D' && rep.playerConceded ? { playerConceded: true } : {}),
     pod: validOpps.length + 1,
     players,
     winnerPlayer,
@@ -274,11 +289,12 @@ export function submitReportToPanel({ onDataChange }) {
   const keepCount = rep.opponents.length;
   state.report.deck = '';
   state.report.borrowed = false;
+  state.report.playerConceded = false;
   state.report.ordem = '';
   state.report.turns = '';
   state.report.notes = '';
   state.report.sendToFriends = true;
-  state.report.opponents = Array.from({ length: keepCount }, () => ({ cmd: '', player: '', winner: false, friendUid: '' }));
+  state.report.opponents = Array.from({ length: keepCount }, () => ({ cmd: '', player: '', winner: false, conceded: false, friendUid: '' }));
 
   onDataChange();
   showToast(tr(`${newMatch.id} salva no perfil ${activeFmt.pt}!`, `${newMatch.id} saved to ${activeFmt.en} profile!`));

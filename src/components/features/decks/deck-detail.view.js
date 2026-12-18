@@ -22,7 +22,7 @@ import { getSavedDeckAnalysis } from '../../../lib/deck-analysis/deck-analysis-m
 import { getSavedDecklistText, getDeckCardsCacheEntry } from '../../../services/decklist-storage.service.js';
 import { getDeckPublicInfo } from '../../../services/cloud/public-decks.cloud.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
-import { calcStats, calcTurnStats, groupPlayers } from '../../../lib/stats/stats.utils.js';
+import { calcStats, calcTurnStats, calcConcessionStats, groupPlayers } from '../../../lib/stats/stats.utils.js';
 import { esc, fmtPct, fmtTurns, wrClass, fmtDateDisp, matchDateLabel, scryfallCardUrl } from '../../../lib/utils/formatters.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { getDeckBadges, renderBadgesHtml } from '../../ui/badges.view.js';
@@ -58,6 +58,7 @@ export function renderDeckDetailPage(activeDeckObj) {
     : { deck: deckKey, partner: cmdInfo.partner, cmd1: cmdInfo.cmd1, cmd2: cmdInfo.cmd2, colors: deckColors.slice() };
   const deckTrajHtml = dm.length ? renderDeckTrajectoryChart(dm, dMeta, acc) : '';
   const dt = calcTurnStats(dm);
+  const dc = calcConcessionStats(dm);
   const canDeleteUnused = activeDeckObj.games === 0 && isRegisteredDeck(deckKey, state.format);
   const cleanDisplayName = deckDisplayName(deckKey).replace(/\s*\((?:emprestado|borrowed)\)/i, '');
 
@@ -339,6 +340,37 @@ export function renderDeckDetailPage(activeDeckObj) {
                         </div>
                       </div>
                     `}
+                </div>
+              </div>
+
+              <div class="nb-card p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="text-xs font-extrabold inline-flex items-center gap-1.5">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#D7653A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5v17"/><path d="M5 4.5h11.5l-2.4 4.2 2.4 4.3H5"/></svg>
+                    <span>${esc(tr('Pressão & Concessões', 'Pressure & Concessions'))}</span>
+                  </div>
+                  <span class="text-[11px] font-bold text-muted tabular-nums">
+                    ${dc.oppConcedeEvents > 0
+                      ? esc(tr(`${dc.oppConcedeEvents} concessão(ões) de oponentes`, `${dc.oppConcedeEvents} opponent concession(s)`))
+                      : esc(tr('Sem concessões registradas ainda', 'No concessions logged yet'))}
+                  </span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="nb-subtle px-2 py-2 text-xs">
+                    <div class="font-bold text-muted">${esc(tr('Vitórias K.O.', 'K.O. Wins'))}</div>
+                    <div class="font-black text-base tabular-nums mt-0.5 wr-high">${dc.winsByKo}</div>
+                    <div class="text-muted font-semibold tabular-nums text-[11px]">${dc.totalWins ? fmtPct(dc.winsByKo / dc.totalWins, 0) : '—'}</div>
+                  </div>
+                  <div class="nb-subtle px-2 py-2 text-xs">
+                    <div class="font-bold text-muted">${esc(tr('Vit. c/ Concessão', 'Concede Wins'))}</div>
+                    <div class="font-black text-base tabular-nums mt-0.5 ${dc.winsWithConcede > 0 ? 'text-[#D7653A]' : 'text-muted'}">${dc.winsWithConcede}</div>
+                    <div class="text-muted font-semibold tabular-nums text-[11px]">${dc.totalWins ? fmtPct(dc.winsConcedeRate, 0) : '—'}</div>
+                  </div>
+                  <div class="nb-subtle px-2 py-2 text-xs">
+                    <div class="font-bold text-muted">${esc(tr('Suas Concessões', 'Your Concedes'))}</div>
+                    <div class="font-black text-base tabular-nums mt-0.5 ${dc.myConcedes > 0 ? 'text-[#D7653A]' : 'text-muted'}">${dc.myConcedes}</div>
+                    <div class="text-muted font-semibold tabular-nums text-[11px]">${dc.totalLosses ? fmtPct(dc.myConcedeLossRate, 0) : '—'}</div>
+                  </div>
                 </div>
               </div>
 

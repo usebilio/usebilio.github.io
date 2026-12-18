@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.27.0` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.28.0` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,15 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-17 — `v3.28.0`: Função "Eu concedo" (Vida), "Jogador concedeu?" (Report) & Análises de Concessão
+- **Função `"Eu concedo"` na Aba Vida (`life-counter.icons.js`, `life-counter.service.js`, `life-counter.view.js`, `life-counter.handlers.js`):** botão rápido **`Conceder`** (ícone de bandeira) na barra de cada jogador e **`Eu concedo (Sair sem ser derrotado)`** na ficha do jogador; exibe carimbo vermelho **`CONCEDEU`** preservando os pontos de vida, botão **`Desfazer concessão`**, passagem automática de turno e transferência automática das concessões para o formulário de Report.
+- **Botão `"Jogador concedeu?"` no Report, Histórico & Convites (`report.view.js`, `report.service.js`, `report.handlers.js`, `history.view.js`, `matches.repository.js`, `i18n.service.js`, `friends.cloud.js`, `store.js`, `main.js`):** botão toggle em cada oponente (e **`Eu concedi?`** na derrota) que fica em **vermelhinho Bilio (`#D7653A`)** exibindo **`Concedeu`** ao ser selecionado, atualizado em tempo real no Resumo, TSV, Histórico (com destaque em vermelhinho) e convites enviados para amigos.
+- **Análises de Concessões (`stats.utils.js`, `deck-detail.view.js`, `opponents.view.js`, `performance.view.js`):**
+  - **Raio-X do Deck:** card **`Pressão & Concessões`** separando Vitórias K.O., Vitórias c/ Concessão e Suas Concessões.
+  - **Raio-X & Tabela de Oponentes:** contador e taxa de concessões de cada jogador (`Concedeu em Xx · Y% das mesas`) + selo compacto vermelhinho na tabela.
+  - **Aba Performance:** painel **`Concessões na Mesa`** comparando Vitórias até o Fim (K.O.) vs. Vitórias com Concessão (incluindo turno médio) e suas concessões, mantendo o Win Rate oficial intacto pelas regras do Magic.
+- **Versão & Cache-Busting atualizados** para `3.28.0` (`index.html`, `feedback-modal.view.js`, `metrics.cloud.js`).
 
 ### 2026-12-16 — `v3.27.0`: Blindagem contra Decks Fantasmas (Amigos), Mesclar/Mover Jogos & Métricas Admin (Donos + Exportação)
 - **Proteção contra Decks Fantasmas em Convites de Partidas (`friends.cloud.js`, `friends.view.js`, `friends.handlers.js`, `main.js`):** todo convite de partida compartilhada passa a verificar o deck recebido contra os decks reais do destinatário (`resolveInviteDeckMatch`) e exibe o seletor obrigatório **`Vincular ao meu deck:`** (com status `✓ Deck reconhecido`, `Sugestão — confira abaixo` ou `! Escolha seu deck`). Impede a criação silenciosa de decks fantasmas na conta de amigos, permitindo vincular a um deck real, marcar como emprestado (`__borrowed__`) ou criar novo deck apenas mediante escolha explícita (`__new__`), além de preservar o deck já vinculado em convites de atualização (`kind === 'update'`).

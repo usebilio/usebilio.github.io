@@ -11,6 +11,8 @@ const LC_ICON_PATHS = Object.freeze({
   poison: '<path d="M12 3.5C12 3.5 6.5 10 6.5 14.2a5.5 5.5 0 0 0 11 0C17.5 10 12 3.5 12 3.5z"/><circle cx="10.3" cy="14.6" r="1.1" fill="currentColor" stroke="none"/><circle cx="13.7" cy="14.6" r="1.1" fill="currentColor" stroke="none"/>',
   // Minimalist skull (K.O. / Defeated)
   skull: '<path d="M12 3.5c-4.4 0-7.5 3-7.5 7 0 2.4 1.1 4.4 2.8 5.6V19a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5v-2.9c1.7-1.2 2.8-3.2 2.8-5.6 0-4-3.1-7-7.5-7z"/><circle cx="9.3" cy="11.2" r="1.35" fill="currentColor" stroke="none"/><circle cx="14.7" cy="11.2" r="1.35" fill="currentColor" stroke="none"/><path d="M10.5 17.5v3M13.5 17.5v3"/>',
+  // Minimalist flag (Concede / Eu concedo)
+  flag: '<path d="M5 3.5v17"/><path d="M5 4.5h11.5l-2.4 4.2 2.4 4.3H5"/>',
   // Shield (Immune / Alive)
   shield: '<path d="M12 3.2L5 6.2v5.4c0 4.6 3 8.4 7 9.6 4-1.2 7-5 7-9.6V6.2L12 3.2z"/><polyline points="9.2 12.2 11.2 14.2 15.2 9.8"/>',
   // 3-point Crown (The Monarch & Starting Player)

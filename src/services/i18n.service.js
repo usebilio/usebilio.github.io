@@ -33,5 +33,7 @@ export const oppDisplayStr = str => {
   return String(str || '')
     .replace(/\bVENCEDOR\b/g, 'WINNER')
     .replace(/\bVencedor\b/g, 'Winner')
+    .replace(/\bCONCEDEU\b/g, 'CONCEDED')
+    .replace(/\bConcedeu\b/g, 'Conceded')
     .replace(/\(emprestado\)/gi, '(borrowed)');
 };

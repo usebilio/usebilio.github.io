@@ -26,6 +26,7 @@ import {
   confirmPlayerDefeat,
   declinePlayerDefeat,
   toggleManualKO,
+  togglePlayerConcede,
   setMonarchPlayer,
   setInitiativePlayer,
   toggleCityBlessing,
@@ -546,6 +547,22 @@ export function handleLifeCounterClick(e, { render, onFinishLifeToReport, onExit
   if (koBtn) {
     toggleManualKO(koBtn.dataset.lcToggleKo);
     render();
+    return true;
+  }
+
+  // Concede ("Eu concedo" / Desfazer concessão)
+  const concedeBtn = e.target.closest('[data-lc-toggle-concede]');
+  if (concedeBtn) {
+    const p = togglePlayerConcede(concedeBtn.dataset.lcToggleConcede);
+    if (p && p.conceded && lcUiState.activePlayerSheetId === p.id) {
+      lcUiState.activePlayerSheetId = null;
+    }
+    render();
+    if (p) {
+      showToast(p.conceded
+        ? tr(`${p.name} concedeu a partida.`, `${p.name} conceded the game.`)
+        : tr(`${p.name} voltou para a partida!`, `${p.name} rejoined the game!`));
+    }
     return true;
   }
 

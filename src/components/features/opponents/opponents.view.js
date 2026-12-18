@@ -8,6 +8,8 @@ import { renderEmptyState } from '../../ui/empty-state.view.js';
 import { wrapHScroll } from '../../ui/hscroll-table.js';
 import { getRivalCommanders, filterEnemyCommanders } from './opponents.service.js';
 
+const OPP_FLAG_SVG = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><path d="M5 3.5v17"/><path d="M5 4.5h11.5l-2.4 4.2 2.4 4.3H5"/></svg>';
+
 export function renderOpponents(filtered) {
   if (!filtered.length) return renderEmptyState();
 
@@ -83,6 +85,17 @@ export function renderOpponents(filtered) {
                 <div class="text-lg font-black tabular-nums wr-mid">${bothLost}x</div>
                 <div class="text-xs font-semibold text-muted tabular-nums">${tr('por 3º jogador', 'to 3rd player')}</div>
               </div>
+            </div>
+
+            <div class="nb-subtle px-3 py-2 flex items-center justify-between gap-2 flex-wrap"
+              data-tip="${esc(tr(`Quantas vezes ${activeRival.player} concedeu a partida em mesas contra você (${activeRival.concedes} de ${rs.total} jogos).`, `How many times ${activeRival.player} conceded in pods against you (${activeRival.concedes} of ${rs.total} games).`))}">
+              <span class="text-xs font-extrabold inline-flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded ${activeRival.concedes > 0 ? 'bg-[#D7653A] text-[#FCF8F0]' : 'bg-[#F3ECE0] text-[#4E3626]'} border border-[#4E3626] inline-flex items-center gap-1 text-[10px] font-black">${OPP_FLAG_SVG}<span>${esc(tr('Concessões', 'Concessions'))}</span></span>
+                <span class="text-muted font-semibold">${esc(tr('Concedeu em', 'Conceded in'))}</span>
+              </span>
+              <span class="text-xs font-black tabular-nums ${activeRival.concedes > 0 ? 'text-[#D7653A]' : 'text-muted'}">
+                ${activeRival.concedes}x <span class="font-semibold text-muted">(${fmtPct(activeRival.concedeRate, 0)} ${esc(tr('das mesas', 'of games'))})</span>
+              </span>
             </div>
 
             <div class="space-y-1.5">
@@ -175,7 +188,12 @@ export function renderOpponents(filtered) {
                   const isSel = activeRival && activeRival.player === p.player;
                   return `
                     <tr data-select-player="${esc(p.player)}" class="interactive-row cursor-pointer ${isSel ? 'bg-[#F3ECE0]' : ''}">
-                      <td class="py-2.5 px-3 sm:px-4 font-extrabold whitespace-nowrap">${esc(p.player)}</td>
+                      <td class="py-2.5 px-3 sm:px-4 font-extrabold whitespace-nowrap">
+                        <span class="inline-flex items-center gap-1.5">
+                          <span>${esc(p.player)}</span>
+                          ${p.concedes > 0 ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-black bg-[#D7653A] text-[#FCF8F0] inline-flex items-center gap-0.5 tabular-nums" data-tip="${esc(tr(`${p.player} concedeu em ${p.concedes} de ${p.games} mesas (${fmtPct(p.concedeRate, 0)}).`, `${p.player} conceded in ${p.concedes} of ${p.games} games (${fmtPct(p.concedeRate, 0)}).`))}">${OPP_FLAG_SVG}${p.concedes}x</span>` : ''}
+                        </span>
+                      </td>
                       <td class="py-2.5 px-2.5 text-right tabular-nums font-black whitespace-nowrap">${p.games}</td>
                       <td class="py-2.5 px-2.5 text-right tabular-nums font-bold whitespace-nowrap">${p.w}–${p.l}${p.d ? `–${p.d}` : ''}</td>
                       <td class="py-2.5 px-2.5 text-right tabular-nums font-bold text-muted whitespace-nowrap">${p.oppWins}x</td>

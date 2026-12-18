@@ -107,7 +107,9 @@ export function renderHistory(filtered) {
                   `;
                 }
                 const rCls = m.res === 'V' ? 'badge-win' : (m.res === 'D' ? 'badge-loss' : 'badge-draw');
-                const highlightedOpp = esc(oppDisplayStr(m.oppStr)).replace(/(\([^)]*(?:Vencedor|Winner)[^)]*\))/gi, '<strong class="px-1 rounded bg-[#F4D8C6] text-[#4E3626]">$1</strong>');
+                const highlightedOpp = esc(oppDisplayStr(m.oppStr))
+                  .replace(/(\([^)]*(?:Vencedor|Winner)[^)]*\))/gi, '<strong class="px-1 rounded bg-[#F4D8C6] text-[#4E3626]">$1</strong>')
+                  .replace(/(\([^)]*(?:Concedeu|Conceded)[^)]*\))/gi, '<strong class="px-1.5 py-0.2 rounded bg-[#D7653A] text-[#FCF8F0]">$1</strong>');
                 return `
                   <tr class="interactive-row align-top">
                     <td class="py-2.5 px-3 whitespace-nowrap">
@@ -130,6 +132,7 @@ export function renderHistory(filtered) {
                     </td>
                     <td class="py-2.5 px-2 text-center whitespace-nowrap">
                       <span class="inline-block px-2 py-0.5 rounded-md ${rCls}">${esc(resLabelOf(m.res))}</span>
+                      ${m.playerConceded ? `<div class="mt-1"><span class="inline-block px-1.5 py-0.2 rounded text-[10px] font-black bg-[#D7653A] text-[#FCF8F0]">${esc(tr('Concedeu', 'Conceded'))}</span></div>` : ''}
                     </td>
                     <td class="py-2.5 px-3 leading-relaxed font-medium">
                       <div>${highlightedOpp}</div>

@@ -85,12 +85,96 @@ export function groupDecks(list) {
   }));
 }
 
+export function getMatchConcededPlayers(match) {
+  if (!match) return [];
+  const out = [];
+  const seen = new Set();
+  const pushName = raw => {
+    const clean = String(raw || '').trim();
+    const key = clean.toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+  if (Array.isArray(match.rawOpponents) && match.rawOpponents.length) {
+    match.rawOpponents.forEach(o => {
+      if (o && o.conceded) {
+        pushName(o.player || o.cmd || 'Oponente');
+      }
+    });
+    return out;
+  }
+  const oppStr = String(match.oppStr || '');
+  if (/concedeu|conceded/i.test(oppStr)) {
+    const regex = /\(([^)]*(?:concedeu|conceded)[^)]*)\)/gi;
+    let m;
+    while ((m = regex.exec(oppStr)) !== null) {
+      const cleaned = m[1].replace(/\s*-?\s*(?:concedeu|conceded)/gi, '').trim();
+      pushName(cleaned || 'Oponente');
+    }
+  }
+  return out;
+}
+
+export function calcConcessionStats(list) {
+  const arr = Array.isArray(list) ? list : [];
+  let totalWins = 0;
+  let totalLosses = 0;
+  let winsWithConcede = 0;
+  let matchesWithOppConcede = 0;
+  let oppConcedeEvents = 0;
+  let myConcedes = 0;
+  const concedeWinTurns = [];
+  const koWinTurns = [];
+
+  for (const m of arr) {
+    if (!m) continue;
+    const concPlayers = getMatchConcededPlayers(m);
+    const hasOppConcede = concPlayers.length > 0;
+    if (hasOppConcede) {
+      matchesWithOppConcede++;
+      oppConcedeEvents += concPlayers.length;
+    }
+    if (m.res === 'V') {
+      totalWins++;
+      if (hasOppConcede) {
+        winsWithConcede++;
+        if (Number(m.turns) > 0) concedeWinTurns.push(Number(m.turns));
+      } else if (Number(m.turns) > 0) {
+        koWinTurns.push(Number(m.turns));
+      }
+    } else if (m.res === 'D') {
+      totalLosses++;
+      if (m.playerConceded) myConcedes++;
+    }
+  }
+
+  const avgOf = nums => nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+  const winsByKo = Math.max(0, totalWins - winsWithConcede);
+  return {
+    totalMatches: arr.length,
+    totalWins,
+    totalLosses,
+    winsWithConcede,
+    winsByKo,
+    winsConcedeRate: totalWins > 0 ? winsWithConcede / totalWins : 0,
+    matchesWithOppConcede,
+    oppConcedeEvents,
+    myConcedes,
+    myConcedeLossRate: totalLosses > 0 ? myConcedes / totalLosses : 0,
+    avgTurnsConcedeWin: avgOf(concedeWinTurns),
+    avgTurnsKoWin: avgOf(koWinTurns),
+    anyRecorded: oppConcedeEvents > 0 || myConcedes > 0
+  };
+}
+
 export function groupPlayers(list) {
   const map = new Map();
   for (const m of list) {
+    const concPlayersLow = new Set(getMatchConcededPlayers(m).map(x => x.toLowerCase()));
     for (const p of m.players) {
       if (!map.has(p)) {
-        map.set(p, { player: p, games: 0, w: 0, l: 0, d: 0, oppWins: 0, expSum: 0 });
+        map.set(p, { player: p, games: 0, w: 0, l: 0, d: 0, oppWins: 0, concedes: 0, expSum: 0 });
       }
       const g = map.get(p);
       g.games++;
@@ -99,12 +183,14 @@ export function groupPlayers(list) {
       else if (m.res === 'D') g.l++;
       else g.d++;
       if (m.winnerPlayer === p) g.oppWins++;
+      if (concPlayersLow.has(String(p || '').trim().toLowerCase())) g.concedes++;
     }
   }
   return Array.from(map.values()).map(g => ({
     ...g,
     wr: g.games ? g.w / g.games : 0,
-    expWr: g.games ? g.expSum / g.games : 0
+    expWr: g.games ? g.expSum / g.games : 0,
+    concedeRate: g.games ? g.concedes / g.games : 0
   }));
 }
 

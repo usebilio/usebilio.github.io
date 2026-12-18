@@ -112,11 +112,14 @@ function lcRenderQuadrant(slot, lc) {
   const textColor = (isBattery || hasArt) ? '#FCF8F0' : '#4E3626';
   const mutedColor = hasArt ? '#F7EBD0' : (isBattery ? '#B5AC9B' : '#745A46');
 
-  const elimLabel = elimReason === 'cmd'
-    ? tr('21+ Dano Cmd', '21+ Cmd Dmg')
-    : (elimReason === 'poison'
-      ? tr('10+ Veneno', '10+ Poison')
-      : (elimReason === 'manual' ? tr('Derrotado (K.O.)', 'Defeated (K.O.)') : tr('0 de Vida', '0 Life')));
+  const isConceded = elimReason === 'conceded';
+  const elimLabel = isConceded
+    ? tr(`Concedeu (${player.life} vida)`, `Conceded (${player.life} life)`)
+    : (elimReason === 'cmd'
+      ? tr('21+ Dano Cmd', '21+ Cmd Dmg')
+      : (elimReason === 'poison'
+        ? tr('10+ Veneno', '10+ Poison')
+        : (elimReason === 'manual' ? tr('Derrotado (K.O.)', 'Defeated (K.O.)') : tr('0 de Vida', '0 Life'))));
 
   const emblemsHtml = [
     player.ignoreElimination && getLethalCondition(player) && !eliminated
@@ -161,12 +164,24 @@ function lcRenderQuadrant(slot, lc) {
 
           <div class="flex items-center gap-1 shrink-0">
             ${isActive && !eliminated ? `
+              <button type="button" data-lc-toggle-concede="${esc(player.id)}"
+                title="${esc(tr('Eu concedo — sair da partida sem ser derrotado', 'I concede — leave the game without being defeated'))}"
+                aria-label="${esc(tr(`Eu concedo (${player.name})`, `I concede (${player.name})`))}"
+                class="px-2 py-1 rounded-lg text-xs font-extrabold cursor-pointer border border-[#4E3626]/70 ${isBattery ? 'bg-[#26221D] text-[#F29880]' : 'bg-[#FCF8F0]/80 text-[#D7653A]'} hover:bg-[#D7653A] hover:text-[#FCF8F0] inline-flex items-center gap-1">
+                ${lcIcon('flag', 12)}
+              </button>
               <button type="button" data-lc-pass-turn="1"
                 class="px-2.5 py-1 rounded-lg text-xs font-black cursor-pointer border-2 border-[#4E3626] bg-[#F1D27A] text-[#4E3626] shadow-[2px_2px_0_#4E3626] inline-flex items-center gap-1">
                 <span>${lc.turnTimerEnabled ? formatClockSeconds(lc.turnElapsedSec) : `T${lc.turnNumber}`}</span>
                 <span class="inline-flex items-center gap-0.5">${esc(tr('Passar', 'Pass'))}${lcIcon('arrowRight', 12)}</span>
               </button>
             ` : (!eliminated ? `
+              <button type="button" data-lc-toggle-concede="${esc(player.id)}"
+                title="${esc(tr('Eu concedo — sair da partida sem ser derrotado', 'I concede — leave the game without being defeated'))}"
+                class="px-2 py-1 rounded-lg text-xs font-extrabold cursor-pointer border border-[#4E3626]/65 ${isBattery ? 'bg-[#26221D] text-[#F29880]' : 'bg-[#FCF8F0]/80 text-[#D7653A]'} hover:bg-[#D7653A] hover:text-[#FCF8F0] inline-flex items-center gap-1">
+                ${lcIcon('flag', 11)}
+                <span>${esc(tr('Conceder', 'Concede'))}</span>
+              </button>
               <button type="button" data-lc-toggle-ko="${esc(player.id)}"
                 title="${esc(tr('Marcar jogador como Derrotado (K.O.)', 'Mark player as Defeated (K.O.)'))}"
                 class="px-2 py-1 rounded-lg text-xs font-extrabold cursor-pointer border border-[#4E3626]/60 ${isBattery ? 'bg-[#26221D] text-[#B5AC9B]' : 'bg-[#FCF8F0]/75 text-[#745A46]'} hover:bg-[#D7653A] hover:text-[#FCF8F0]">
@@ -235,18 +250,28 @@ function lcRenderQuadrant(slot, lc) {
         <!-- Subtle bottom spacer so rotated edge stays balanced -->
         <div class="h-1"></div>
 
-        <!-- Defeated / K.O. Stamp Overlay -->
+        <!-- Defeated / K.O. or Conceded Stamp Overlay -->
         ${eliminated ? `
           <div class="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 p-3 text-center"
             style="background:${isBattery ? 'rgba(10,10,10,0.82)' : 'rgba(78,54,38,0.72)'};backdrop-filter:blur(2px);">
             <div class="px-3.5 py-1.5 rounded-xl bg-[#D7653A] text-[#FCF8F0] border-2 border-[#FCF8F0] shadow-[4px_4px_0_#241610] -rotate-3">
-              <div class="text-base sm:text-lg font-black tracking-wide leading-none inline-flex items-center justify-center gap-1.5">${lcIcon('skull', 16)}<span>${esc(tr('DERROTADO · K.O.', 'DEFEATED · K.O.'))}</span></div>
+              <div class="text-base sm:text-lg font-black tracking-wide leading-none inline-flex items-center justify-center gap-1.5">
+                ${isConceded ? lcIcon('flag', 16) : lcIcon('skull', 16)}
+                <span>${esc(isConceded ? tr('CONCEDEU', 'CONCEDED') : tr('DERROTADO · K.O.', 'DEFEATED · K.O.'))}</span>
+              </div>
               <div class="text-xs font-bold opacity-95 mt-0.5">${esc(player.name)} · ${esc(elimLabel)}</div>
             </div>
-            <button type="button" data-lc-toggle-ko="${esc(player.id)}"
-              class="nb-btn px-3 py-1 text-xs bg-[#FCF8F0] text-[#4E3626] inline-flex items-center gap-1">
-              ${lcIcon('reset', 13)}<span>${esc(tr('Reviver', 'Revive'))}</span>
-            </button>
+            ${isConceded ? `
+              <button type="button" data-lc-toggle-concede="${esc(player.id)}"
+                class="nb-btn px-3 py-1 text-xs bg-[#FCF8F0] text-[#4E3626] inline-flex items-center gap-1">
+                ${lcIcon('reset', 13)}<span>${esc(tr('Desfazer concessão', 'Undo concede'))}</span>
+              </button>
+            ` : `
+              <button type="button" data-lc-toggle-ko="${esc(player.id)}"
+                class="nb-btn px-3 py-1 text-xs bg-[#FCF8F0] text-[#4E3626] inline-flex items-center gap-1">
+                ${lcIcon('reset', 13)}<span>${esc(tr('Reviver', 'Revive'))}</span>
+              </button>
+            `}
           </div>
         ` : ''}
       </div>
@@ -352,6 +377,11 @@ function lcRenderPlayerSheet(lc) {
               ${eliminated ? `${lcIcon('reset', 13)}<span>${esc(tr('Reviver Jogador', 'Revive Player'))}</span>` : `${lcIcon('skull', 13)}<span>${esc(tr('Marcar K.O.', 'Mark K.O.'))}</span>`}
             </button>
           </div>
+          <button type="button" data-lc-toggle-concede="${esc(player.id)}"
+            class="nb-btn ${player.conceded ? 'nb-btn-pink' : ''} w-full py-1.5 px-3 text-xs inline-flex items-center justify-center gap-1.5">
+            ${lcIcon('flag', 13)}
+            <span>${esc(player.conceded ? tr('Concedeu (Desfazer concessão)', 'Conceded (Undo concede)') : tr('Eu concedo (Sair sem ser derrotado)', 'I concede (Leave without K.O.)'))}</span>
+          </button>
           ${isMe ? `
             <div class="px-3 py-1.5 rounded-xl bg-[#F1D27A]/60 border-[1.5px] border-[#4E3626] text-xs font-black inline-flex items-center justify-center gap-1.5 w-full">
               ${lcIcon('user', 13)}<span>${esc(tr('Você está sentado nesta posição', 'You are seated here'))}</span>
@@ -943,6 +973,7 @@ function lcRenderLossConfirmModal(lc, slots = []) {
 function lcRenderVictoryReportModal(lc) {
   const winner = getSoleSurvivor();
   if (!winner || lcUiState.victoryPromptDismissed || lcUiState.hubOpen || lcUiState.pendingLossPlayerId) return '';
+  const concededCount = lc.players.filter(p => p.id !== winner.id && p.conceded).length;
   return `
     <div id="lc-victory-backdrop" class="absolute inset-0 z-[92] bg-[#241610]/75 flex items-center justify-center p-4">
       <div class="nb-card w-full max-w-sm p-5 text-center space-y-4">
@@ -953,16 +984,22 @@ function lcRenderVictoryReportModal(lc) {
         <div class="space-y-1">
           <h3 class="text-2xl font-black leading-tight">${esc(tr(`Vitória de ${winner.name}!`, `${winner.name} wins!`))}</h3>
           <p class="text-xs font-semibold text-muted">
-            ${esc(tr(
-              `Todos os outros jogadores foram derrotados no Turno ${lc.turnNumber}. Deseja reportar esta partida agora no Bilio?`,
-              `All other players were defeated on Turn ${lc.turnNumber}. Would you like to log this match in Bilio now?`
-            ))}
+            ${esc(concededCount > 0
+              ? tr(
+                `Todos os outros jogadores foram derrotados ou concederam no Turno ${lc.turnNumber}. Deseja reportar esta partida agora no Bilio?`,
+                `All other players were defeated or conceded on Turn ${lc.turnNumber}. Would you like to log this match in Bilio now?`
+              )
+              : tr(
+                `Todos os outros jogadores foram derrotados no Turno ${lc.turnNumber}. Deseja reportar esta partida agora no Bilio?`,
+                `All other players were defeated on Turn ${lc.turnNumber}. Would you like to log this match in Bilio now?`
+              ))}
           </p>
         </div>
-        <div class="flex items-center justify-center gap-2 text-xs font-black">
+        <div class="flex items-center justify-center gap-2 text-xs font-black flex-wrap">
           <span class="px-2.5 py-1 rounded-lg bg-[#F3ECE0] border border-[#4E3626] tabular-nums">Turno ${lc.turnNumber}</span>
           <span class="px-2.5 py-1 rounded-lg bg-[#F3ECE0] border border-[#4E3626] tabular-nums">${lc.playerCount}P</span>
           <span class="px-2.5 py-1 rounded-lg bg-[#F1D27A] border border-[#4E3626] tabular-nums inline-flex items-center gap-1">${winner.life} ${lcIcon('heart', 12)}</span>
+          ${concededCount > 0 ? `<span class="px-2.5 py-1 rounded-lg bg-[#D7653A] text-[#FCF8F0] border border-[#4E3626] tabular-nums inline-flex items-center gap-1">${lcIcon('flag', 11)}<span>${concededCount} ${esc(tr(concededCount === 1 ? 'concedeu' : 'concederam', 'conceded'))}</span></span>` : ''}
         </div>
         <div class="space-y-2 pt-1">
           <button type="button" id="btn-lc-finish-report" class="nb-btn nb-btn-green w-full py-2.5 px-4 text-sm inline-flex items-center justify-center gap-1.5">

@@ -27,7 +27,16 @@ export function handleReportClick(e, { render, onDataChange }) {
   const repRes = e.target.closest('[data-rep-res]');
   if (repRes) {
     state.report.res = repRes.dataset.repRes;
-    if (state.report.res !== 'D') state.report.opponents.forEach(o => { o.winner = false; });
+    if (state.report.res !== 'D') {
+      state.report.playerConceded = false;
+      state.report.opponents.forEach(o => { o.winner = false; });
+    }
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-rep-player-conceded]') && state.report.res === 'D') {
+    state.report.playerConceded = !state.report.playerConceded;
     render();
     return true;
   }
@@ -55,7 +64,7 @@ export function handleReportClick(e, { render, onDataChange }) {
   const repPreset = e.target.closest('[data-rep-preset]');
   if (repPreset) {
     const len = Number(repPreset.dataset.repPreset);
-    while (state.report.opponents.length < len) state.report.opponents.push({ cmd: '', player: '', winner: false, friendUid: '' });
+    while (state.report.opponents.length < len) state.report.opponents.push({ cmd: '', player: '', winner: false, conceded: false, friendUid: '' });
     if (state.report.opponents.length > len) state.report.opponents = state.report.opponents.slice(0, len);
     render();
     return true;
@@ -97,9 +106,24 @@ export function handleReportClick(e, { render, onDataChange }) {
   if (oppWin && state.report.res === 'D') {
     const idx = Number(oppWin.dataset.oppWinner);
     const already = state.report.opponents[idx].winner;
-    state.report.opponents.forEach((o, i) => { o.winner = i === idx ? !already : false; });
+    state.report.opponents.forEach((o, i) => {
+      o.winner = i === idx ? !already : false;
+      if (o.winner) o.conceded = false;
+    });
     render();
     return true;
+  }
+
+  const oppConceded = e.target.closest('[data-opp-conceded]');
+  if (oppConceded) {
+    const idx = Number(oppConceded.dataset.oppConceded);
+    const opp = state.report.opponents[idx];
+    if (opp) {
+      opp.conceded = !opp.conceded;
+      if (opp.conceded) opp.winner = false;
+      render();
+      return true;
+    }
   }
 
   const oppRem = e.target.closest('[data-opp-remove]');
@@ -110,7 +134,7 @@ export function handleReportClick(e, { render, onDataChange }) {
   }
 
   if (e.target.id === 'btn-add-opp') {
-    state.report.opponents.push({ cmd: '', player: '', winner: false, friendUid: '' });
+    state.report.opponents.push({ cmd: '', player: '', winner: false, conceded: false, friendUid: '' });
     render();
     return true;
   }
@@ -133,11 +157,12 @@ export function handleReportClick(e, { render, onDataChange }) {
     state.report.deck = '';
     state.report.borrowed = false;
     state.report.res = 'V';
+    state.report.playerConceded = false;
     state.report.ordem = '';
     state.report.turns = '';
     state.report.notes = '';
     const defaultCount = getActiveFormat().defaultOpps || 3;
-    state.report.opponents = Array.from({ length: defaultCount }, () => ({ cmd: '', player: '', winner: false, friendUid: '' }));
+    state.report.opponents = Array.from({ length: defaultCount }, () => ({ cmd: '', player: '', winner: false, conceded: false, friendUid: '' }));
     state.report.sendToFriends = true;
     render();
     return true;

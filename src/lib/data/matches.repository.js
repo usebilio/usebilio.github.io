@@ -58,6 +58,7 @@ function normalizeMatchRecord(m, idx) {
         }))
     } : {}),
     ...(Array.isArray(m.rawOpponents) ? { rawOpponents: m.rawOpponents } : {}),
+    ...(m.playerConceded ? { playerConceded: true } : {}),
     isDemo: Boolean(m.isDemo),
     pending: Boolean(m.pending)
   };

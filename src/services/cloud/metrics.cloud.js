@@ -12,7 +12,7 @@ import {
 import { MANA_ORDER, MANA_DEFS, COLORLESS_DEF } from '../../lib/constants/mana-identity.data.js';
 import { cloudState, getCloudRuntime, onCloudAuthChange, notifyCloudUi } from './firebase.service.js';
 
-const MC_APP_VERSION = '3.27.0';
+const MC_APP_VERSION = '3.28.0';
 
 let mcInitialized = false;
 let mcSyncTimer = null;

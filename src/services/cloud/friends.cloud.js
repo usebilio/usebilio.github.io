@@ -174,8 +174,10 @@ function fcFormatOppSummary(opps, res) {
     const cmd = (o.cmd || '').trim() || 'Desconhecido';
     const pl = (o.player || '').trim();
     const isWin = res === 'D' && Boolean(o.winner);
-    if (pl) return `${cmd} (${pl}${isWin ? ' - VENCEDOR' : ''})`;
-    if (isWin) return `${cmd} (VENCEDOR)`;
+    const isConc = Boolean(o.conceded) && !isWin;
+    const tag = isWin ? 'VENCEDOR' : (isConc ? 'Concedeu' : '');
+    if (pl) return `${cmd} (${pl}${tag ? ` - ${tag}` : ''})`;
+    if (tag) return `${cmd} (${tag})`;
     return cmd;
   });
   if (items.length <= 1) return items[0] || '';
@@ -788,6 +790,7 @@ export function buildFriendPerspectiveMatch(sourceMatch, targetTag, authorInfo) 
     cmd: String(sourceMatch.deck || '').replace(/\s*\((?:emprestado|borrowed)\)/i, '').trim() || 'Deck',
     player: myName,
     winner: sourceMatch.res === 'V',
+    ...(sourceMatch.res === 'D' && sourceMatch.playerConceded ? { conceded: true } : {}),
     friendUid: myUid
   };
   const otherOpps = rawOpps
@@ -796,6 +799,7 @@ export function buildFriendPerspectiveMatch(sourceMatch, targetTag, authorInfo) 
       cmd: String(o.cmd || '').trim(),
       player: String(o.player || '').trim(),
       winner: sourceMatch.res === 'D' && Boolean(o.winner),
+      ...(o.conceded && !(sourceMatch.res === 'D' && o.winner) ? { conceded: true } : {}),
       ...(o.friendUid ? { friendUid: String(o.friendUid) } : {})
     }));
 
@@ -829,6 +833,7 @@ export function buildFriendPerspectiveMatch(sourceMatch, targetTag, authorInfo) 
     deck: friendDeck.slice(0, 160),
     borrowed: false,
     res: friendRes,
+    ...(friendRes === 'D' && targetOpp.conceded ? { playerConceded: true } : {}),
     pod: friendRawOpps.length + 1,
     players: players.slice(0, 10),
     winnerPlayer: winnerPlayer.slice(0, 60),

@@ -8,6 +8,8 @@ import { esc, fmtShortDateBr } from '../../../lib/utils/formatters.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { buildReportText, buildSheetsTsv } from './report.service.js';
 
+const REP_FLAG_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><path d="M5 3.5v17"/><path d="M5 4.5h11.5l-2.4 4.2 2.4 4.3H5"/></svg>';
+
 export function renderReport() {
   const rep = state.report;
   const activeFmt = getActiveFormat();
@@ -92,6 +94,14 @@ export function renderReport() {
                 <button data-rep-res="D" class="nb-btn py-2 px-1 text-xs ${rep.res === 'D' ? 'nb-btn-pink' : ''}">${resCodeDisp('D')}</button>
                 <button data-rep-res="E" class="nb-btn py-2 px-1 text-xs ${rep.res === 'E' ? 'nb-btn-yellow' : ''}">${resCodeDisp('E')}</button>
               </div>
+              ${rep.res === 'D' ? `
+                <button type="button" data-rep-player-conceded="1"
+                  aria-pressed="${rep.playerConceded ? 'true' : 'false'}"
+                  class="nb-btn ${rep.playerConceded ? 'nb-btn-pink' : ''} w-full mt-1.5 py-1 px-2 text-[11px] inline-flex items-center justify-center gap-1">
+                  ${REP_FLAG_SVG}
+                  <span>${esc(rep.playerConceded ? tr('Concedeu', 'Conceded') : tr('Eu concedi?', 'I conceded?'))}</span>
+                </button>
+              ` : ''}
             </div>
           </div>
 
@@ -182,19 +192,27 @@ export function renderReport() {
                     </div>
                   ` : ''}
                   <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                    <div class="sm:col-span-6">
+                    <div class="sm:col-span-7">
                       <input type="text" list="dl-ecmds" data-opp-idx="${idx}" data-opp-field="cmd" value="${esc(o.cmd)}" placeholder="${esc(activeFmt.cmdFormat ? tr(`Comandante do oponente ${idx + 1}`, `Opponent ${idx + 1} commander`) : tr(`Deck / arquétipo do oponente ${idx + 1}`, `Opponent ${idx + 1} deck / archetype`))}" class="w-full px-2.5 py-1.5 text-xs" />
                     </div>
-                    <div class="sm:col-span-3">
+                    <div class="sm:col-span-5">
                       <input id="rep-opp-player-${idx}" type="text" list="dl-players" data-opp-idx="${idx}" data-opp-field="player" value="${esc(o.player)}" placeholder="${esc(tr('Jogador', 'Player'))}" class="w-full px-2.5 py-1.5 text-xs" />
                     </div>
-                    <div class="sm:col-span-3 flex items-center justify-end gap-1.5">
-                      <button data-opp-winner="${idx}" ${rep.res !== 'D' ? 'disabled' : ''}
-                        class="nb-btn flex-1 px-2 py-1.5 text-xs ${o.winner && rep.res === 'D' ? 'nb-btn-pink' : ''}">
+                  </div>
+                  <div class="flex items-center justify-between gap-1.5 flex-wrap pt-0.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <button type="button" data-opp-winner="${idx}" ${rep.res !== 'D' ? 'disabled' : ''}
+                        class="nb-btn px-2.5 py-1 text-xs ${o.winner && rep.res === 'D' ? 'nb-btn-pink' : ''}">
                         ${o.winner && rep.res === 'D' ? tr('★ Vencedor', '★ Winner') : tr('Vencedor?', 'Winner?')}
                       </button>
-                      ${rep.opponents.length > 1 ? `<button data-opp-remove="${idx}" class="nb-btn px-2 py-1.5 text-xs" data-tip="${esc(tr('Remover', 'Remove'))}">×</button>` : ''}
+                      <button type="button" data-opp-conceded="${idx}"
+                        aria-pressed="${o.conceded ? 'true' : 'false'}"
+                        class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1 ${o.conceded ? 'nb-btn-pink' : ''}">
+                        ${REP_FLAG_SVG}
+                        <span>${esc(o.conceded ? tr('Concedeu', 'Conceded') : tr('Jogador concedeu?', 'Player conceded?'))}</span>
+                      </button>
                     </div>
+                    ${rep.opponents.length > 1 ? `<button type="button" data-opp-remove="${idx}" class="nb-btn px-2 py-1 text-xs" data-tip="${esc(tr('Remover', 'Remove'))}">×</button>` : ''}
                   </div>
                   ${linkedFriend && friendDecks.length ? `
                     <div class="space-y-1.5 pt-1.5 border-t border-[#DCCBAE]">

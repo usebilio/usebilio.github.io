@@ -1,7 +1,8 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { isEn, tr, fmtRecord, fmtNum } from '../../../services/i18n.service.js';
 import { deckDisplayName, getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
-import { esc, fmtPct, wrClass } from '../../../lib/utils/formatters.js';
+import { calcConcessionStats } from '../../../lib/stats/stats.utils.js';
+import { esc, fmtPct, fmtTurns, wrClass } from '../../../lib/utils/formatters.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { renderEmptyState } from '../../ui/empty-state.view.js';
 import { wrapHScroll } from '../../ui/hscroll-table.js';
@@ -119,6 +120,74 @@ export function renderPerformance(filtered) {
   }
 
   const { sAll, s1v1, s3p, s4p, effDecks, usedMin5, insights, seatMap, seatTotalLogged } = computePerformanceModel(filtered);
+  const conc = calcConcessionStats(filtered);
+  const perfFlagSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;"><path d="M5 3.5v17"/><path d="M5 4.5h11.5l-2.4 4.2 2.4 4.3H5"/></svg>';
+  const concWinsPct = conc.totalWins > 0 ? Math.round((conc.winsWithConcede / conc.totalWins) * 100) : 0;
+  const koWinsPct = conc.totalWins > 0 ? (100 - concWinsPct) : 0;
+  const concessionCardHtml = `
+    <div class="nb-folder">
+      <div class="nb-folder-tab" style="background:#D7653A"></div>
+      <div class="nb-folder-body p-4 sm:p-5 space-y-3">
+        <div class="flex items-start justify-between gap-2 flex-wrap">
+          <div>
+            <span class="px-2 py-0.5 rounded-md text-xs font-black bg-[#D7653A] text-[#FCF8F0] border border-[#4E3626] inline-flex items-center gap-1">
+              ${perfFlagSvg}
+              <span>${esc(tr('CONCESSÕES NA MESA', 'TABLE CONCESSIONS'))}</span>
+            </span>
+            <h3 class="text-sm sm:text-base font-black mt-1">${esc(tr('Vitórias até o Fim (K.O.) vs. Concessões', 'Wins to K.O. vs. Concessions'))}</h3>
+          </div>
+          <span class="text-xs font-bold text-muted tabular-nums">
+            ${conc.anyRecorded
+              ? esc(tr(`${conc.oppConcedeEvents} concessão(ões) de oponentes · ${conc.myConcedes} sua(s)`, `${conc.oppConcedeEvents} opp. concession(s) · ${conc.myConcedes} yours`))
+              : esc(tr('Marque "Concedeu" no Vida ou Report para acompanhar', 'Mark "Conceded" in Life or Report to track'))}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+          <div class="nb-subtle p-2.5">
+            <div class="font-bold text-muted">${esc(tr('Vitórias K.O.', 'K.O. Wins'))}</div>
+            <div class="text-lg font-black tabular-nums wr-high mt-0.5">${conc.winsByKo}</div>
+            <div class="text-[11px] font-semibold text-muted tabular-nums">${conc.totalWins ? `${koWinsPct}%` : '—'}${conc.avgTurnsKoWin !== null ? ` · ${fmtTurns(conc.avgTurnsKoWin)}` : ''}</div>
+          </div>
+          <div class="nb-subtle p-2.5">
+            <div class="font-bold text-muted">${esc(tr('Vitórias c/ Concessão', 'Concede Wins'))}</div>
+            <div class="text-lg font-black tabular-nums ${conc.winsWithConcede > 0 ? 'text-[#D7653A]' : 'text-muted'} mt-0.5">${conc.winsWithConcede}</div>
+            <div class="text-[11px] font-semibold text-muted tabular-nums">${conc.totalWins ? `${concWinsPct}%` : '—'}${conc.avgTurnsConcedeWin !== null ? ` · ${fmtTurns(conc.avgTurnsConcedeWin)}` : ''}</div>
+          </div>
+          <div class="nb-subtle p-2.5">
+            <div class="font-bold text-muted">${esc(tr('Oponentes Concederam', 'Opponents Conceded'))}</div>
+            <div class="text-lg font-black tabular-nums ${conc.oppConcedeEvents > 0 ? 'text-[#D7653A]' : 'text-muted'} mt-0.5">${conc.oppConcedeEvents}x</div>
+            <div class="text-[11px] font-semibold text-muted tabular-nums">${conc.matchesWithOppConcede} ${esc(tr(conc.matchesWithOppConcede === 1 ? 'mesa' : 'mesas', conc.matchesWithOppConcede === 1 ? 'game' : 'games'))}</div>
+          </div>
+          <div class="nb-subtle p-2.5">
+            <div class="font-bold text-muted">${esc(tr('Você Concedeu', 'You Conceded'))}</div>
+            <div class="text-lg font-black tabular-nums ${conc.myConcedes > 0 ? 'text-[#D7653A]' : 'text-muted'} mt-0.5">${conc.myConcedes}x</div>
+            <div class="text-[11px] font-semibold text-muted tabular-nums">${conc.totalLosses ? `${fmtPct(conc.myConcedeLossRate, 0)} ${esc(tr('das derrotas', 'of losses'))}` : '—'}</div>
+          </div>
+        </div>
+
+        ${conc.totalWins > 0 ? `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-extrabold">
+              <span class="wr-high">${esc(tr(`Até o fim (K.O.): ${koWinsPct}%`, `To K.O.: ${koWinsPct}%`))}</span>
+              <span class="text-[#D7653A]">${esc(tr(`Com concessão: ${concWinsPct}%`, `With concession: ${concWinsPct}%`))}</span>
+            </div>
+            <div class="h-3 rounded-full border-2 border-[#4E3626] overflow-hidden flex bg-[#F3ECE0]">
+              <div style="width:${koWinsPct}%; background:#C8CF7A;"></div>
+              <div style="width:${concWinsPct}%; background:#D7653A;"></div>
+            </div>
+          </div>
+        ` : ''}
+
+        <p class="text-[11px] font-medium text-muted leading-relaxed">
+          ${esc(tr(
+            'Seu Win Rate oficial continua contabilizando normalmente todas as vitórias (pelas regras do Magic, quem concede perde). Este painel separa como as mesas terminam.',
+            'Your official Win Rate still counts all wins normally (under MTG rules, conceding is a loss). This panel breaks down how tables end.'
+          ))}
+        </p>
+      </div>
+    </div>
+  `;
 
   const pos1v1 = Math.max(2, Math.min(98, (s1v1.wr / 0.85) * 100));
   const tier1v1 = classify1v1Tier(s1v1.wr);
@@ -257,6 +326,8 @@ export function renderPerformance(filtered) {
       </div>
 
       ${pod3BannerHtml}
+
+      ${concessionCardHtml}
 
       <div class="space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">

@@ -45,6 +45,7 @@ function lcMakePlayers(count, startingLife, existing = []) {
       poison: 0,
       cmdDamage: {},
       manualKO: false,
+      conceded: false,
       confirmedKO: false,
       confirmedReason: '',
       ignoreElimination: false,
@@ -86,6 +87,7 @@ function lcNormalizeState(raw) {
       poison: prev && Number.isFinite(Number(prev.poison)) ? Math.max(0, Math.min(99, Math.floor(Number(prev.poison)))) : 0,
       cmdDamage,
       manualKO: Boolean(prev && prev.manualKO),
+      conceded: Boolean(prev && prev.conceded),
       confirmedKO: Boolean(prev && prev.confirmedKO),
       confirmedReason: prev && typeof prev.confirmedReason === 'string' ? prev.confirmedReason : '',
       ignoreElimination: Boolean(prev && prev.ignoreElimination),
@@ -216,6 +218,7 @@ export function getLethalCondition(player) {
 
 export function getEliminationReason(player) {
   if (!player) return '';
+  if (player.conceded) return 'conceded';
   if (player.manualKO) return 'manual';
   if (player.confirmedKO) return player.confirmedReason || getLethalCondition(player) || 'life';
   return '';
@@ -334,6 +337,7 @@ export function setStartingLifeTotal(nextLife) {
     poison: 0,
     cmdDamage: {},
     manualKO: false,
+    conceded: false,
     confirmedKO: false,
     confirmedReason: '',
     ignoreElimination: false,
@@ -373,6 +377,7 @@ export function resetLifeGame() {
     poison: 0,
     cmdDamage: {},
     manualKO: false,
+    conceded: false,
     confirmedKO: false,
     confirmedReason: '',
     ignoreElimination: false,
@@ -607,12 +612,14 @@ export function toggleManualKO(playerId) {
   if (!p) return null;
   if (isPlayerEliminated(p)) {
     p.manualKO = false;
+    p.conceded = false;
     p.confirmedKO = false;
     p.confirmedReason = '';
     p.ignoreElimination = Boolean(getLethalCondition(p));
     lcPushLog(`${p.name} voltou ao jogo`, `${p.name} revived`, 'spark');
   } else {
     p.manualKO = true;
+    p.conceded = false;
     p.confirmedKO = false;
     p.confirmedReason = '';
     p.ignoreElimination = false;
@@ -621,6 +628,47 @@ export function toggleManualKO(playerId) {
       lcUiState.pendingLossReason = '';
     }
     lcPushLog(`${p.name} marcado como DERROTADO (K.O.)`, `${p.name} marked as K.O. / Defeated`, 'skull');
+    if (getSoleSurvivor()) {
+      lcUiState.victoryPromptDismissed = false;
+    }
+  }
+  lcPersist();
+  return p;
+}
+
+export function togglePlayerConcede(playerId) {
+  const p = lcState.players.find(x => x.id === playerId);
+  if (!p) return null;
+  if (p.conceded) {
+    p.conceded = false;
+    p.manualKO = false;
+    p.confirmedKO = false;
+    p.confirmedReason = '';
+    p.ignoreElimination = Boolean(getLethalCondition(p));
+    lcPushLog(`${p.name} voltou à partida (desfez concessão)`, `${p.name} rejoined (undid concede)`, 'spark');
+  } else {
+    p.conceded = true;
+    p.manualKO = false;
+    p.confirmedKO = false;
+    p.confirmedReason = '';
+    p.ignoreElimination = false;
+    if (lcUiState.pendingLossPlayerId === playerId) {
+      lcUiState.pendingLossPlayerId = null;
+      lcUiState.pendingLossReason = '';
+    }
+    lcPushLog(`${p.name} concedeu a partida`, `${p.name} conceded the game`, 'flag');
+    // If active player conceded and others are still playing, pass active seat to next alive player
+    if (lcState.activePlayerIndex === p.seat) {
+      const n = lcState.playerCount;
+      for (let step = 1; step <= n; step++) {
+        const cand = (p.seat + step) % n;
+        if (!isPlayerEliminated(lcState.players[cand])) {
+          lcState.activePlayerIndex = cand;
+          lcState.turnElapsedSec = 0;
+          break;
+        }
+      }
+    }
     if (getSoleSurvivor()) {
       lcUiState.victoryPromptDismissed = false;
     }
@@ -812,6 +860,7 @@ export function buildMatchDraftFromLifeCounter() {
   return {
     deck: mySeat.deckKey || getPlayerCommanderLabel(mySeat) || '',
     res,
+    playerConceded: Boolean(mySeat && mySeat.conceded),
     ordem: ordemMap[orderPos] || '',
     turns: lcState.turnNumber > 1 ? String(lcState.turnNumber) : '',
     opponents: others.map(p => {
@@ -821,6 +870,7 @@ export function buildMatchDraftFromLifeCounter() {
         cmd: getPlayerCommanderLabel(p) || '',
         player: matchedFriend ? matchedFriend.displayName : cleanName,
         winner: Boolean(soleWinner && soleWinner.id === p.id),
+        conceded: Boolean(p.conceded),
         friendUid: matchedFriend ? matchedFriend.uid : (p.friendUid || '')
       };
     })
