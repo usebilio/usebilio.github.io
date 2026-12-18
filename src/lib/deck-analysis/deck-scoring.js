@@ -102,8 +102,11 @@ export function analyzeResolvedDeck(cards, { thresholdOverride = null, deckMatch
   const commanders = classified.filter(c => c.isCommander);
   const mainCmd = commanders[0] || null;
   const cmdCmc = mainCmd ? Math.round(mainCmd.cmc) : 4;
-  const threshold = Number.isFinite(Number(thresholdOverride))
-    ? Math.max(2, Math.min(6, Number(thresholdOverride)))
+  const parsedOverride = (thresholdOverride === null || thresholdOverride === undefined || thresholdOverride === '')
+    ? NaN
+    : Number(thresholdOverride);
+  const threshold = Number.isFinite(parsedOverride) && parsedOverride >= 2 && parsedOverride <= 6
+    ? Math.round(parsedOverride)
     : Math.max(2, Math.min(6, cmdCmc || 4));
 
   const libraryCards = classified.filter(c => !c.isCommander && !c.isCompanion);

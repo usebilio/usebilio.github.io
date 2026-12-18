@@ -1,7 +1,7 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { isEn, tr } from '../../../services/i18n.service.js';
 import { getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
-import { getDeckThemePackages, getDeckCardPackageMap, getDeckTargetBracket } from '../../../services/decklist-storage.service.js';
+import { getDeckThemePackages, getDeckCardPackageMap, getDeckTargetBracket, getDeckOperationalThreshold } from '../../../services/decklist-storage.service.js';
 import { getCommanderTemplateBlueprint } from '../../../lib/deck-analysis/deck-grouping.js';
 import {
   BRACKET_DEFS,
@@ -47,8 +47,9 @@ function undoSvg(size = 13) {
 
 export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { commanders = [], formatKey = 'commander', isEmptyDeck = false, cmdInfo = null, previewLoading = false } = {}) {
   const safeCards = Array.isArray(cards) ? cards : [];
+  const savedThreshold = getDeckOperationalThreshold(deckKey);
   const bp = getCommanderTemplateBlueprint(safeCards, {
-    thresholdOverride: state.deckBuilderThreshold,
+    thresholdOverride: savedThreshold !== null ? savedThreshold : state.deckBuilderThreshold,
     commanders,
     deckKey,
     formatKey
@@ -116,10 +117,10 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
           <div class="flex items-center gap-2 flex-wrap">
             <div class="inline-flex items-center gap-1 text-[11px] flex-wrap">
               <span class="font-extrabold text-muted mr-0.5">MV:</span>
-              <button type="button" data-dl-template-threshold=""
+              <button type="button" data-dl-template-threshold="" data-deck-key="${esc(deckKey)}"
                 class="nb-pill px-2 py-0.5 text-[11px] ${bp.isAutoThreshold ? 'nb-pill-active' : ''}">${esc(tr('Auto', 'Auto'))}</button>
               ${[2, 3, 4, 5, 6].map(n => `
-                <button type="button" data-dl-template-threshold="${n}"
+                <button type="button" data-dl-template-threshold="${n}" data-deck-key="${esc(deckKey)}"
                   class="nb-pill px-2 py-0.5 text-[11px] tabular-nums ${!bp.isAutoThreshold && bp.threshold === n ? 'nb-pill-active' : ''}">${n}</button>
               `).join('')}
             </div>

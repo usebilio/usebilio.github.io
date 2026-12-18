@@ -363,6 +363,29 @@ export function setDeckTargetBracket(deckKey, bracketNum) {
   return true;
 }
 
+export function getDeckOperationalThreshold(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const raw = clean && deckMeta[clean] ? deckMeta[clean].operationalThreshold : null;
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 2 && n <= 6 ? Math.round(n) : null;
+}
+
+export function setDeckOperationalThreshold(deckKey, thresholdNum) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  const raw = (thresholdNum === null || thresholdNum === undefined || thresholdNum === '') ? NaN : Number(thresholdNum);
+  if (Number.isFinite(raw) && raw >= 2 && raw <= 6) {
+    deckMeta[clean].operationalThreshold = Math.round(raw);
+  } else {
+    delete deckMeta[clean].operationalThreshold;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
 export function replaceDeckCardPackageMap(deckKey, nextMap) {
   const clean = String(deckKey || '').trim();
   if (!clean) return false;

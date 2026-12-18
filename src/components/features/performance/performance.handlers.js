@@ -9,7 +9,7 @@ import {
   selectDeckForAnalyzer
 } from '../../../lib/deck-analysis/deck-analysis-meta.js';
 import { DA_SAMPLE_DECKLIST, parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
-import { getSavedDecklistText, saveDecklistText, setDeckCardsCacheEntry } from '../../../services/decklist-storage.service.js';
+import { getSavedDecklistText, saveDecklistText, setDeckCardsCacheEntry, getDeckOperationalThreshold } from '../../../services/decklist-storage.service.js';
 import { fetchDeckCardsFromScryfall } from '../../../services/scryfall-collection.service.js';
 import { analyzeResolvedDeck } from '../../../lib/deck-analysis/deck-scoring.js';
 import {
@@ -44,8 +44,9 @@ async function chRunDecklistAnalysis(render) {
       render();
       return;
     }
+    const deckThreshold = daUiState.selectedDeckKey ? getDeckOperationalThreshold(daUiState.selectedDeckKey) : null;
     daUiState.analysis = analyzeResolvedDeck(cards, {
-      thresholdOverride: daUiState.thresholdOverride,
+      thresholdOverride: deckThreshold !== null ? deckThreshold : daUiState.thresholdOverride,
       deckMatchStats: chGetLinkedDeckStats(),
       notFound
     });
@@ -94,8 +95,9 @@ async function chEnsureGoldfishCardsAndDeal(render, { isMulligan = false } = {})
   render();
   try {
     const { cards, notFound } = await fetchDeckCardsFromScryfall(entries, { deckKey: daUiState.selectedDeckKey });
+    const deckThreshold = daUiState.selectedDeckKey ? getDeckOperationalThreshold(daUiState.selectedDeckKey) : null;
     daUiState.analysis = analyzeResolvedDeck(cards, {
-      thresholdOverride: daUiState.thresholdOverride,
+      thresholdOverride: deckThreshold !== null ? deckThreshold : daUiState.thresholdOverride,
       deckMatchStats: chGetLinkedDeckStats(),
       notFound
     });

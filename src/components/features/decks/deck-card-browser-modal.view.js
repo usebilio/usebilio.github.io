@@ -1,7 +1,7 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { getDeckColorIdentity } from '../../../lib/decks/deck-style.service.js';
-import { getDeckCardsCacheEntry, getDeckCardPackageMap, getDeckThemePackages, getDeckTargetBracket } from '../../../services/decklist-storage.service.js';
+import { getDeckCardsCacheEntry, getDeckCardPackageMap, getDeckThemePackages, getDeckTargetBracket, getDeckOperationalThreshold } from '../../../services/decklist-storage.service.js';
 import { isDeckCommanderCard, getCommanderTemplateBlueprint } from '../../../lib/deck-analysis/deck-grouping.js';
 import { resolveThemePackageAssignments } from '../../../lib/deck-analysis/theme-packages.data.js';
 import {
@@ -34,8 +34,9 @@ function countCardsInActiveBrowserPkg(deckKey, cards, pkgId, commanders = [], fo
   if (!pkgId) return 0;
   const lowId = pkgId.toLowerCase();
   if (['ramp', 'draw', 'interaction', 'lands', 'land'].includes(lowId)) {
+    const savedThreshold = getDeckOperationalThreshold(deckKey);
     const bp = getCommanderTemplateBlueprint(cards, {
-      thresholdOverride: state.deckBuilderThreshold,
+      thresholdOverride: savedThreshold !== null ? savedThreshold : state.deckBuilderThreshold,
       commanders,
       deckKey,
       formatKey

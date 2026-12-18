@@ -8,11 +8,12 @@ import {
 import { analyzeResolvedDeck } from '../lib/deck-analysis/deck-scoring.js';
 import {
   getAllSavedDecklists,
-  getSavedDecklistText
+  getSavedDecklistText,
+  getDeckOperationalThreshold
 } from './decklist-storage.service.js';
 import { loadDeckCardsForPage } from './scryfall-collection.service.js';
 
-export const ANALYSIS_SCHEMA_VERSION = 4;
+export const ANALYSIS_SCHEMA_VERSION = 5;
 
 const inFlightDecks = new Set();
 const attemptedDecks = new Set();
@@ -54,6 +55,7 @@ export async function upgradeSingleDeckAnalysis(deckKey, { onDone = null } = {})
     if (!entry || !Array.isArray(entry.cards) || !entry.cards.length) return null;
     const deckMatchStats = buildMatchStatsForDeck(clean);
     const analysis = analyzeResolvedDeck(entry.cards, {
+      thresholdOverride: getDeckOperationalThreshold(clean),
       deckMatchStats,
       notFound: entry.notFound || []
     });

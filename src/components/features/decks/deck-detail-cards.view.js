@@ -2,7 +2,7 @@ import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
 import { getDeckCommanderInfo } from '../../../lib/decks/deck-style.service.js';
-import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories, getDeckTargetBracket } from '../../../services/decklist-storage.service.js';
+import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories, getDeckTargetBracket, getDeckOperationalThreshold } from '../../../services/decklist-storage.service.js';
 import { getCommanderPreviewCards, isCommanderPreviewLoading } from '../../../services/scryfall-collection.service.js';
 import {
   GC_CATEGORY_DEFS,
@@ -761,8 +761,9 @@ export function ddRenderDecklistTab(deckKey) {
   const { hasExplicitCmd, commanders, commanderCount, companions, companionCount, groups, mainCount, sideboard, sideboardCount, wishlist, wishlistCount, shownCount } = part;
   const totalLoaded = cards.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
   const hasCommandZone = commanderCount > 0 || companionCount > 0;
+  const savedThreshold = getDeckOperationalThreshold(deckKey);
   const templateBp = (isCmdFormat && effectiveGroupBy === 'template' && cards.length)
-    ? getCommanderTemplateBlueprint(cards, { thresholdOverride: state.deckBuilderThreshold, commanders, deckKey, formatKey })
+    ? getCommanderTemplateBlueprint(cards, { thresholdOverride: savedThreshold !== null ? savedThreshold : state.deckBuilderThreshold, commanders, deckKey, formatKey })
     : null;
   const templateSlotMap = templateBp ? Object.fromEntries(templateBp.slots.map(s => [s.key, s])) : {};
 

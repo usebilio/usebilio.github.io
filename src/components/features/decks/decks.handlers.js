@@ -47,7 +47,9 @@ import {
   assignCardToPackage,
   replaceDeckCardPackageMap,
   getDeckTargetBracket,
-  setDeckTargetBracket
+  setDeckTargetBracket,
+  getDeckOperationalThreshold,
+  setDeckOperationalThreshold
 } from '../../../services/decklist-storage.service.js';
 import {
   parseDecklistText,
@@ -201,7 +203,10 @@ function commitDecklistEdit(deckKey, nextRawText, render, { extraKnownCards = []
       const p4 = calcStats(dm.filter(m => m.pod >= 4));
       const ts = calcTurnStats(dm);
       const deckMatchStats = dm.length ? { games: st.total, wr: st.wr, p4, avgWinTurns: ts.winAvg } : null;
-      const analysis = analyzeResolvedDeck(resolved, { deckMatchStats });
+      const analysis = analyzeResolvedDeck(resolved, {
+        thresholdOverride: getDeckOperationalThreshold(cleanKey),
+        deckMatchStats
+      });
       saveDeckAnalysisToMeta(cleanKey, analysis);
       if (daUiState.selectedDeckKey === cleanKey) {
         daUiState.rawText = nextRawText;
@@ -215,7 +220,9 @@ function commitDecklistEdit(deckKey, nextRawText, render, { extraKnownCards = []
     render();
     loadDeckCardsForPage(cleanKey, { force: true }).then(entry => {
       if (entry && Array.isArray(entry.cards) && entry.cards.length) {
-        const analysis = analyzeResolvedDeck(entry.cards, {});
+        const analysis = analyzeResolvedDeck(entry.cards, {
+          thresholdOverride: getDeckOperationalThreshold(cleanKey)
+        });
         saveDeckAnalysisToMeta(cleanKey, analysis);
       }
       render();
@@ -437,7 +444,7 @@ async function runAutofillPackage({ deckKey, pkgId = '', title = '', query = '',
   let currentCount = 0;
   if (isUtilitySlot) {
     const bp = getCommanderTemplateBlueprint(existingCards, {
-      thresholdOverride: state.deckBuilderThreshold,
+      thresholdOverride: getDeckOperationalThreshold(dk) ?? state.deckBuilderThreshold,
       commanders: cmds,
       deckKey: dk,
       formatKey
@@ -570,7 +577,11 @@ async function runDeckXrayAnalysis(deckKey, render, { fromSaved = false } = {}) 
       ? { games: st.total, wr: st.wr, p4, avgWinTurns: ts.winAvg }
       : null;
 
-    const analysis = analyzeResolvedDeck(cards, { deckMatchStats, notFound });
+    const analysis = analyzeResolvedDeck(cards, {
+      thresholdOverride: getDeckOperationalThreshold(cleanKey),
+      deckMatchStats,
+      notFound
+    });
     saveDecklistText(cleanKey, rawText);
     saveDeckAnalysisToMeta(cleanKey, analysis);
     setDeckCardsCacheEntry(cleanKey, rawText, cards, notFound);
@@ -1737,8 +1748,49 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 
   const tmplThreshBtn = e.target.closest('[data-dl-template-threshold]');
   if (tmplThreshBtn) {
+    const dk = tmplThreshBtn.dataset.deckKey || state.selectedDeck || '';
     const val = tmplThreshBtn.dataset.dlTemplateThreshold;
-    state.deckBuilderThreshold = val ? Number(val) : null;
+    const nextThresh = val ? Number(val) : null;
+    state.deckBuilderThreshold = nextThresh;
+    if (dk) {
+      setDeckOperationalThreshold(dk, nextThresh);
+      const applyThresholdAnalysis = (cardsList, notFoundList = []) => {
+        if (!Array.isArray(cardsList) || !cardsList.length) return;
+        const dm = getFilteredMatches().filter(m => m.deck === dk);
+        const st = calcStats(dm);
+        const p4 = calcStats(dm.filter(m => m.pod >= 4));
+        const ts = calcTurnStats(dm);
+        const deckMatchStats = dm.length ? { games: st.total, wr: st.wr, p4, avgWinTurns: ts.winAvg } : null;
+        const nextAnalysis = analyzeResolvedDeck(cardsList, {
+          thresholdOverride: nextThresh,
+          deckMatchStats,
+          notFound: notFoundList
+        });
+        saveDeckAnalysisToMeta(dk, nextAnalysis);
+        if (daUiState.selectedDeckKey === dk) {
+          daUiState.analysis = nextAnalysis;
+          daUiState.goldfish = null;
+        }
+      };
+      const cache = getDeckCardsCacheEntry(dk);
+      const cachedCards = (cache && Array.isArray(cache.cards) && cache.cards.length)
+        ? cache.cards
+        : (daUiState.selectedDeckKey === dk && daUiState.analysis && Array.isArray(daUiState.analysis.classifiedCards)
+          ? daUiState.analysis.classifiedCards
+          : null);
+      if (cachedCards && cachedCards.length) {
+        applyThresholdAnalysis(cachedCards, (cache && cache.notFound) || []);
+      } else if (getSavedDecklistText(dk)) {
+        render();
+        loadDeckCardsForPage(dk).then(entry => {
+          if (entry && Array.isArray(entry.cards) && entry.cards.length) {
+            applyThresholdAnalysis(entry.cards, entry.notFound || []);
+            render();
+          }
+        });
+        return true;
+      }
+    }
     render();
     return true;
   }
@@ -2010,7 +2062,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     if (!dk || !cards.length) return true;
     const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
     const cmds = cards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, dk, formatKey, hasExplicit));
-    const bp = getCommanderTemplateBlueprint(cards, { thresholdOverride: state.deckBuilderThreshold, commanders: cmds, deckKey: dk, formatKey });
+    const bp = getCommanderTemplateBlueprint(cards, { thresholdOverride: getDeckOperationalThreshold(dk) ?? state.deckBuilderThreshold, commanders: cmds, deckKey: dk, formatKey });
     let allowedColors = [];
     if (cmds.length) {
       const s = new Set();

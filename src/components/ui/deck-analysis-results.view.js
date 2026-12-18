@@ -2,7 +2,7 @@ import { state } from '../../lib/state/store.js';
 import { isEn, tr } from '../../services/i18n.service.js';
 import { esc, scryfallCardUrl } from '../../lib/utils/formatters.js';
 import { daUiState } from '../../lib/deck-analysis/deck-analysis-meta.js';
-import { getDeckCardsCacheEntry } from '../../services/decklist-storage.service.js';
+import { getDeckCardsCacheEntry, getDeckOperationalThreshold } from '../../services/decklist-storage.service.js';
 import { daComputeQuadrants } from '../../lib/deck-analysis/karsten-theory.js';
 import { renderDeckPowerCard } from './deck-power-card.view.js';
 
@@ -569,11 +569,28 @@ export function renderDeckAnalysisResultsHtml(a, {
         <div class="nb-folder lg:col-span-5">
           <div class="nb-folder-tab" style="background:#F1D27A"></div>
           <div class="nb-folder-body p-4 space-y-3">
-            <div class="cursor-help tip-pressable"
-              data-tip="${esc(tr(`<strong>Curva de Mana & Operational Threshold (MV ${a.threshold})</strong><br/>Mostra a distribuição de custo das suas mágicas comparada à curva ideal. O Threshold (★) é o custo-chave em que o deck precisa ter mana garantida para rodar com força máxima.`, `<strong>Mana Curve & Operational Threshold (MV ${a.threshold})</strong><br/>Compares your spell cost distribution against the target curve. The Threshold (★) is the key mana cost where your deck must operate reliably.`))}"
-              data-tip-fast="1">
-              <h4 class="text-sm font-black">${esc(tr('Curva de Mana vs. Ideal (Threshold MV ' + a.threshold + ')', 'Mana Curve vs. Target (Threshold MV ' + a.threshold + ')'))}</h4>
-              <p class="text-xs font-semibold text-muted">${esc(tr(`Média: ${Number(a.avgMv || 0).toFixed(2)} MV em ${a.nonLands} mágicas`, `Average: ${Number(a.avgMv || 0).toFixed(2)} MV across ${a.nonLands} spells`))}</p>
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+              <div class="cursor-help tip-pressable"
+                data-tip="${esc(tr(`<strong>Curva de Mana & Operational Threshold (MV ${a.threshold})</strong><br/>Mostra a distribuição de custo das suas mágicas comparada à curva ideal. O Threshold (★) é o custo-chave em que o deck precisa ter mana garantida para rodar com força máxima.`, `<strong>Mana Curve & Operational Threshold (MV ${a.threshold})</strong><br/>Compares your spell cost distribution against the target curve. The Threshold (★) is the key mana cost where your deck must operate reliably.`))}"
+                data-tip-fast="1">
+                <h4 class="text-sm font-black">${esc(tr('Curva de Mana vs. Ideal (Threshold MV ' + a.threshold + ')', 'Mana Curve vs. Target (Threshold MV ' + a.threshold + ')'))}</h4>
+                <p class="text-xs font-semibold text-muted">${esc(tr(`Média: ${Number(a.avgMv || 0).toFixed(2)} MV em ${a.nonLands} mágicas`, `Average: ${Number(a.avgMv || 0).toFixed(2)} MV across ${a.nonLands} spells`))}</p>
+              </div>
+              ${deckKey ? (() => {
+                const savedThresh = getDeckOperationalThreshold(deckKey);
+                const isAuto = savedThresh === null;
+                return `
+                  <div class="inline-flex items-center gap-1 text-[11px] flex-wrap shrink-0">
+                    <span class="font-extrabold text-muted mr-0.5">MV:</span>
+                    <button type="button" data-dl-template-threshold="" data-deck-key="${esc(deckKey)}"
+                      class="nb-pill px-2 py-0.5 text-[11px] ${isAuto ? 'nb-pill-active' : ''}">${esc(tr('Auto', 'Auto'))}</button>
+                    ${[2, 3, 4, 5, 6].map(n => `
+                      <button type="button" data-dl-template-threshold="${n}" data-deck-key="${esc(deckKey)}"
+                        class="nb-pill px-2 py-0.5 text-[11px] tabular-nums ${!isAuto && savedThresh === n ? 'nb-pill-active' : ''}">${n}</button>
+                    `).join('')}
+                  </div>
+                `;
+              })() : ''}
             </div>
             ${(() => {
               const cc = Array.isArray(a.curveCounts) ? a.curveCounts : [];

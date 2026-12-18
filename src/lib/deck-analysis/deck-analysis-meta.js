@@ -218,7 +218,7 @@ export function summarizeDeckAnalysis(analysis) {
     : null;
 
   return {
-    version: 4,
+    version: 5,
     analyzedAt: analysis.analyzedAt || new Date().toISOString(),
     totalCards: Number(analysis.totalCards) || 0,
     lands: Number(analysis.lands) || 0,

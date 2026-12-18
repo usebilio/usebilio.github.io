@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.28.0` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.29.0` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,12 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-17 — `v3.29.0`: Operational Threshold (MV) Persistente & Sincronizado com Análise do Deck
+- **Persistência por Deck (`decklist-storage.service.js`):** adicionados `getDeckOperationalThreshold` e `setDeckOperationalThreshold` salvando `deckMeta[deckKey].operationalThreshold` (sincronizado automaticamente na nuvem).
+- **Sincronização Completa Bancada ↔ Decklist ↔ Navegador ↔ Análise (`deck-detail-builder.view.js`, `deck-detail-cards.view.js`, `deck-card-browser-modal.view.js`, `deck-analysis-results.view.js`, `decks.handlers.js`, `performance.handlers.js`):** seletor **`MV: Auto | 2 | 3 | 4 | 5 | 6`** integrado diretamente no card **Curva de Mana vs. Ideal** e sincronizado em tempo real com a Bancada de Construção, o Navegador Paginado e o recálculo da análise.
+- **Motor de Scoring & Schema `v5` (`deck-scoring.js`, `deck-analysis-meta.js`, `deck-analysis-upgrade.service.js`):** corrigido o tratamento de `thresholdOverride` nulo/vazio (`Number(null)` não força mais MV 2), schema atualizado para `v5` e migração automática em segundo plano respeitando o Operational Threshold salvo de cada deck.
+- **Versão & Cache-Busting atualizados** para `3.29.0` (`index.html`, `feedback-modal.view.js`, `metrics.cloud.js`).
 
 ### 2026-12-17 — `v3.28.0`: Função "Eu concedo" (Vida), "Jogador concedeu?" (Report) & Análises de Concessão
 - **Função `"Eu concedo"` na Aba Vida (`life-counter.icons.js`, `life-counter.service.js`, `life-counter.view.js`, `life-counter.handlers.js`):** botão rápido **`Conceder`** (ícone de bandeira) na barra de cada jogador e **`Eu concedo (Sair sem ser derrotado)`** na ficha do jogador; exibe carimbo vermelho **`CONCEDEU`** preservando os pontos de vida, botão **`Desfazer concessão`**, passagem automática de turno e transferência automática das concessões para o formulário de Report.
