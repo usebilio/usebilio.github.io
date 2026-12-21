@@ -779,10 +779,12 @@ export function buildFriendPerspectiveMatch(sourceMatch, targetTag, authorInfo) 
   };
 
   // Compute recipient's result from table outcome
+  // In a 2-player (1v1) match, if the reporter lost (not a draw), the sole opponent automatically won!
+  const isSoleOpponent1v1 = rawOpps.length === 1 || Number(sourceMatch.pod) === 2;
   let friendRes = 'D';
   if (sourceMatch.res === 'E') friendRes = 'E';
   else if (sourceMatch.res === 'V') friendRes = 'D';
-  else if (targetOpp.winner) friendRes = 'V';
+  else if (targetOpp.winner || isSoleOpponent1v1) friendRes = 'V';
   else friendRes = 'D';
 
   // Recipient's opponents = author + all other opponents except recipient

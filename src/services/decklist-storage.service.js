@@ -399,3 +399,198 @@ export function replaceDeckCardPackageMap(deckKey, nextMap) {
   saveDeckMeta();
   return true;
 }
+
+// ============================================================================
+// Multi-Tag Helpers (backward-compatible with single-string cardCategories)
+// ============================================================================
+export function parseCardTagsValue(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map(x => String(x || '').trim()).filter(Boolean);
+  }
+  const s = String(raw || '').trim();
+  if (!s) return [];
+  return s.split(/\s*,\s*/).map(x => x.trim()).filter(Boolean);
+}
+
+export function getDeckCardTags(deckKey, cardName) {
+  const clean = String(deckKey || '').trim();
+  const cKey = String(cardName || '').trim().toLowerCase();
+  if (!clean || !cKey || !deckMeta[clean] || !deckMeta[clean].cardCategories) return [];
+  return parseCardTagsValue(deckMeta[clean].cardCategories[cKey]);
+}
+
+export function toggleDeckCardTag(deckKey, cardName, tag) {
+  const clean = String(deckKey || '').trim();
+  const cKey = String(cardName || '').trim().toLowerCase();
+  const cleanTag = String(tag || '').trim().slice(0, 32);
+  if (!clean || !cKey || !cleanTag) return [];
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  if (!deckMeta[clean].cardCategories || typeof deckMeta[clean].cardCategories !== 'object') {
+    deckMeta[clean].cardCategories = {};
+  }
+  const cur = parseCardTagsValue(deckMeta[clean].cardCategories[cKey]);
+  const existsIdx = cur.findIndex(t => t.toLowerCase() === cleanTag.toLowerCase());
+  const next = existsIdx >= 0
+    ? cur.filter((_, i) => i !== existsIdx)
+    : [...cur, cleanTag].slice(0, 6);
+  if (next.length) {
+    deckMeta[clean].cardCategories[cKey] = next.join(', ');
+  } else {
+    delete deckMeta[clean].cardCategories[cKey];
+    if (!Object.keys(deckMeta[clean].cardCategories).length) delete deckMeta[clean].cardCategories;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return next;
+}
+
+// ============================================================================
+// Owned / Shopping Checklist Helpers (Pacote 2)
+// ============================================================================
+export function getDeckOwnedMap(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const m = clean && deckMeta[clean] && deckMeta[clean].ownedCards && typeof deckMeta[clean].ownedCards === 'object'
+    ? deckMeta[clean].ownedCards
+    : {};
+  return { ...m };
+}
+
+export function toggleDeckCardOwned(deckKey, cardName) {
+  const clean = String(deckKey || '').trim();
+  const cKey = String(cardName || '').trim().toLowerCase();
+  if (!clean || !cKey) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  if (!deckMeta[clean].ownedCards || typeof deckMeta[clean].ownedCards !== 'object') {
+    deckMeta[clean].ownedCards = {};
+  }
+  const nextVal = !deckMeta[clean].ownedCards[cKey];
+  if (nextVal) {
+    deckMeta[clean].ownedCards[cKey] = true;
+  } else {
+    delete deckMeta[clean].ownedCards[cKey];
+    if (!Object.keys(deckMeta[clean].ownedCards).length) delete deckMeta[clean].ownedCards;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return nextVal;
+}
+
+export function setAllDeckCardsOwned(deckKey, cardNames = [], owned = true) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  if (!owned) {
+    delete deckMeta[clean].ownedCards;
+  } else {
+    const next = {};
+    for (const nm of (Array.isArray(cardNames) ? cardNames : [])) {
+      const k = String(nm || '').trim().toLowerCase();
+      if (k) next[k] = true;
+    }
+    if (Object.keys(next).length) deckMeta[clean].ownedCards = next;
+  }
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
+// ============================================================================
+// Deck Primer & Automatic Changelog Helpers (Pacote 3)
+// ============================================================================
+export function getDeckPrimer(deckKey) {
+  const clean = String(deckKey || '').trim();
+  return (clean && deckMeta[clean] && typeof deckMeta[clean].primer === 'string')
+    ? deckMeta[clean].primer
+    : '';
+}
+
+export function setDeckPrimer(deckKey, rawText) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  const val = String(rawText || '').trim().slice(0, 4000);
+  if (val) deckMeta[clean].primer = val;
+  else delete deckMeta[clean].primer;
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
+export function getDeckChangelog(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const list = clean && deckMeta[clean] && Array.isArray(deckMeta[clean].changelog)
+    ? deckMeta[clean].changelog
+    : [];
+  return list.slice(0, 20);
+}
+
+export function recordDeckChangelogDiff(deckKey, addedList = [], removedList = []) {
+  const clean = String(deckKey || '').trim();
+  const added = (Array.isArray(addedList) ? addedList : []).filter(Boolean).slice(0, 30);
+  const removed = (Array.isArray(removedList) ? removedList : []).filter(Boolean).slice(0, 30);
+  if (!clean || (!added.length && !removed.length)) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  const cur = Array.isArray(deckMeta[clean].changelog) ? deckMeta[clean].changelog.slice(0, 19) : [];
+  const nowIso = new Date().toISOString();
+  // Merge into latest entry if within 3 minutes to avoid noisy 1-by-1 spam
+  const top = cur[0];
+  if (top && top.at && (Date.now() - Date.parse(top.at)) < 180000) {
+    const mergedAdd = Array.from(new Set([...(top.added || []), ...added])).slice(0, 30);
+    const mergedRem = Array.from(new Set([...(top.removed || []), ...removed])).slice(0, 30);
+    cur[0] = { at: nowIso, added: mergedAdd, removed: mergedRem };
+  } else {
+    cur.unshift({ at: nowIso, added, removed });
+  }
+  deckMeta[clean].changelog = cur.slice(0, 20);
+  saveDeckMeta();
+  return true;
+}
+
+// ============================================================================
+// Multi-Step In-Memory Undo / Redo Stack per Deck (Pacote 1)
+// ============================================================================
+const deckHistoryStacks = new Map(); // deckKey -> { undo: string[], redo: string[] }
+
+function ensureHistoryBucket(deckKey) {
+  const k = String(deckKey || '').trim();
+  if (!deckHistoryStacks.has(k)) deckHistoryStacks.set(k, { undo: [], redo: [] });
+  return deckHistoryStacks.get(k);
+}
+
+export function pushDeckHistorySnapshot(deckKey, prevRawText) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return;
+  const b = ensureHistoryBucket(clean);
+  const snap = String(prevRawText || '');
+  if (b.undo.length && b.undo[b.undo.length - 1] === snap) return;
+  b.undo.push(snap);
+  if (b.undo.length > 25) b.undo.shift();
+  b.redo.length = 0;
+}
+
+export function popDeckUndoSnapshot(deckKey, currentRawText) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return null;
+  const b = ensureHistoryBucket(clean);
+  if (!b.undo.length) return null;
+  const prev = b.undo.pop();
+  b.redo.push(String(currentRawText || ''));
+  if (b.redo.length > 25) b.redo.shift();
+  return prev;
+}
+
+export function popDeckRedoSnapshot(deckKey, currentRawText) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return null;
+  const b = ensureHistoryBucket(clean);
+  if (!b.redo.length) return null;
+  const next = b.redo.pop();
+  b.undo.push(String(currentRawText || ''));
+  if (b.undo.length > 25) b.undo.shift();
+  return next;
+}
+
+export function getDeckUndoRedoCounts(deckKey) {
+  const b = deckHistoryStacks.get(String(deckKey || '').trim());
+  return { undo: b ? b.undo.length : 0, redo: b ? b.redo.length : 0 };
+}

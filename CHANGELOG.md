@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.29.0` (`usebilio/usebilio.github.io` · `102` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.30.0` (`usebilio/usebilio.github.io` · `103` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,20 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-20 — `v3.30.0`: Deckbuilder Pro (Pacotes 1, 2 & 3) + Vitória Automática em 1v1
+- **Pacote 1 — Controle Total de Edição (`deck-builder-tools.view.js`, `deck-detail-builder.view.js`, `deck-detail-cards.view.js`, `deck-card-browser-modal.view.js`, `decks.handlers.js`, `decklist-storage.service.js`):**
+  - Edição direta de quantidade (`−`, campo numérico direto para digitar ex.: `32`, `+`, `+5`) no card visual, modo texto, menu `···` e Navegador Paginado.
+  - **Painel Manual de Terrenos Básicos** (*Plains, Island, Swamp, Mountain, Forest, Wastes* + modo *Snow-Covered*) na Bancada (`3. Base de Mana`).
+  - **`⇄ Substituir carta (Swap)`** no menu `···`, **Undo/Redo multi-passos** (até 25 passos via `↶`/`↷` e `Ctrl+Z`/`Ctrl+Y`) e botão flutuante limpo de Desfazer no Preencher.
+- **Pacote 2 — Preço, Filtros & Lista de Compras (`deck-builder-tools.view.js`, `deck-card-browser-modal.view.js`, `deck-detail-cards.view.js`, `decks.handlers.js`):**
+  - Preço estimado em **`$USD`** por carta (Scryfall) e valor total do deck + filtros **`Ocultar no deck`** e **`≤ $1 / $5 / $10`** no Navegador Paginado.
+  - **Checklist `Tenho / Comprar`** por carta com progresso (`X/Y tenho`) e exportação **`Lista de Compras (.txt)`** apenas das cartas faltantes.
+- **Pacote 3 — Playtest, Tags Múltiplas, Primer & Changelog (`deck-builder-tools.view.js`, `deck-detail-modals.view.js`, `deck-detail-analysis.view.js`, `decklist-storage.service.js`, `decks.handlers.js`):**
+  - **Simulador de Mão Inicial + Mulligan London** (7 → 6 → 5, fundo do grimório, *Comprar +1* com artes reais).
+  - **Múltiplas tags** por carta, **Primer / Plano de Jogo** editável e **Changelog automático** de adições/remoções.
+- **Correção 1v1 (2 Jogadores) (`report.handlers.js`, `report.service.js`, `friends.cloud.js`):** ao reportar Derrota (`D`, não empate) em partida de 2 jogadores, o único oponente é marcado automaticamente como Vencedor (`V`) no Report e no convite enviado ao amigo.
+- **Versão & Cache-Busting atualizados** para `3.30.0` (`index.html`, `feedback-modal.view.js`, `metrics.cloud.js`).
 
 ### 2026-12-17 — `v3.29.0`: Operational Threshold (MV) Persistente & Sincronizado com Análise do Deck
 - **Persistência por Deck (`decklist-storage.service.js`):** adicionados `getDeckOperationalThreshold` e `setDeckOperationalThreshold` salvando `deckMeta[deckKey].operationalThreshold` (sincronizado automaticamente na nuvem).

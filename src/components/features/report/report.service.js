@@ -240,6 +240,12 @@ export function submitReportToPanel({ onDataChange }) {
   if (!deckName) { showToast(tr('Informe o nome do seu deck.', 'Please enter your deck name.'), 'error'); return; }
   if (!validOpps.length) { showToast(tr('Adicione pelo menos um oponente.', 'Add at least one opponent.'), 'error'); return; }
 
+  // In a 2-player (1v1) match, if the reporter lost (not a draw), the sole opponent automatically won
+  if (rep.res === 'D' && validOpps.length === 1) {
+    validOpps[0].winner = true;
+    delete validOpps[0].conceded;
+  }
+
   const players = [], enemyCmds = [], friendTags = [];
   let winnerPlayer = '';
   validOpps.forEach(o => {

@@ -30,6 +30,9 @@ export function handleReportClick(e, { render, onDataChange }) {
     if (state.report.res !== 'D') {
       state.report.playerConceded = false;
       state.report.opponents.forEach(o => { o.winner = false; });
+    } else if (state.report.opponents.length === 1) {
+      state.report.opponents[0].winner = true;
+      state.report.opponents[0].conceded = false;
     }
     render();
     return true;
@@ -66,6 +69,10 @@ export function handleReportClick(e, { render, onDataChange }) {
     const len = Number(repPreset.dataset.repPreset);
     while (state.report.opponents.length < len) state.report.opponents.push({ cmd: '', player: '', winner: false, conceded: false, friendUid: '' });
     if (state.report.opponents.length > len) state.report.opponents = state.report.opponents.slice(0, len);
+    if (state.report.res === 'D' && state.report.opponents.length === 1) {
+      state.report.opponents[0].winner = true;
+      state.report.opponents[0].conceded = false;
+    }
     render();
     return true;
   }
@@ -129,6 +136,10 @@ export function handleReportClick(e, { render, onDataChange }) {
   const oppRem = e.target.closest('[data-opp-remove]');
   if (oppRem && state.report.opponents.length > 1) {
     state.report.opponents.splice(Number(oppRem.dataset.oppRemove), 1);
+    if (state.report.res === 'D' && state.report.opponents.length === 1) {
+      state.report.opponents[0].winner = true;
+      state.report.opponents[0].conceded = false;
+    }
     render();
     return true;
   }

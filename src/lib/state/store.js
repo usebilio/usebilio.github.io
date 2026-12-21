@@ -153,6 +153,13 @@ export const state = {
   deckBuilderThreshold: null,
   decklistReplaceTarget: '',
   decklistReplaceDeck: '',
+  decklistSnowBasics: false,
+  decklistOwnedMode: false,
+  decklistShowPrimer: false,
+  decklistEditPrimer: false,
+  decklistShowChangelog: false,
+  decklistShowSampleHand: false,
+  sampleHandState: null, // { deckKey, library: [], hand: [], mulligans: 0, toBottom: 0 }
   // Bancada 2.0 (v3.17 preview): Theme Packages, Paginated Card Browser, Autofill & Undo
   deckBrowserOpen: false,
   deckBrowserDeckKey: '',
@@ -161,6 +168,8 @@ export const state = {
   deckBrowserTarget: 0,
   deckBrowserQuery: '',
   deckBrowserOrder: 'edhrec', // 'edhrec' | 'cmc' | 'usd' | 'name'
+  deckBrowserHideInDeck: false,
+  deckBrowserMaxPrice: '', // '' | '1' | '5' | '10'
   deckBrowserMvFilter: '', // '' | '0-2' | '3-4' | '5+'
   deckBrowserTypeFilter: '', // '' | 'creature' | 'instant' | 'sorcery' | 'artifact' | 'enchantment' | 'land'
   deckBrowserGcCategory: 'all', // 'all' | 'disruption' | 'tutors' | 'resource' | 'fast_mana' | 'combo'

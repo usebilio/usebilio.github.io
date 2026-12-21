@@ -49,7 +49,16 @@ import {
   getDeckTargetBracket,
   setDeckTargetBracket,
   getDeckOperationalThreshold,
-  setDeckOperationalThreshold
+  setDeckOperationalThreshold,
+  toggleDeckCardTag,
+  getDeckOwnedMap,
+  toggleDeckCardOwned,
+  setAllDeckCardsOwned,
+  setDeckPrimer,
+  recordDeckChangelogDiff,
+  pushDeckHistorySnapshot,
+  popDeckUndoSnapshot,
+  popDeckRedoSnapshot
 } from '../../../services/decklist-storage.service.js';
 import {
   parseDecklistText,
@@ -171,9 +180,43 @@ function rebuildLiveCardsFromRaw(deckKey, nextRawText, extraKnownCards = []) {
   return { resolved, hasMissing };
 }
 
-function commitDecklistEdit(deckKey, nextRawText, render, { extraKnownCards = [], syncCommanderCards = null } = {}) {
+function computeDecklistDiffSummary(prevRaw, nextRaw) {
+  const toMap = raw => {
+    const m = new Map();
+    for (const e of parseDecklistText(raw || '')) {
+      if (e.isWishlist) continue;
+      const k = normalizeCardLookupName(e.name).toLowerCase();
+      const prev = m.get(k);
+      m.set(k, { name: e.name, qty: (prev ? prev.qty : 0) + (Number(e.qty) || 1) });
+    }
+    return m;
+  };
+  const a = toMap(prevRaw);
+  const b = toMap(nextRaw);
+  const added = [];
+  const removed = [];
+  for (const [k, bv] of b.entries()) {
+    const av = a.get(k);
+    const diff = bv.qty - (av ? av.qty : 0);
+    if (diff > 0) added.push(diff > 1 ? `${diff}× ${bv.name}` : bv.name);
+  }
+  for (const [k, av] of a.entries()) {
+    const bv = b.get(k);
+    const diff = av.qty - (bv ? bv.qty : 0);
+    if (diff > 0) removed.push(diff > 1 ? `${diff}× ${av.name}` : av.name);
+  }
+  return { added, removed };
+}
+
+function commitDecklistEdit(deckKey, nextRawText, render, { extraKnownCards = [], syncCommanderCards = null, skipHistory = false } = {}) {
   const cleanKey = String(deckKey || '').trim();
   if (!cleanKey) return;
+  const prevRaw = getSavedDecklistText(cleanKey);
+  if (prevRaw !== nextRawText) {
+    if (!skipHistory) pushDeckHistorySnapshot(cleanKey, prevRaw);
+    const { added, removed } = computeDecklistDiffSummary(prevRaw, nextRawText);
+    if (added.length || removed.length) recordDeckChangelogDiff(cleanKey, added, removed);
+  }
   saveDecklistText(cleanKey, nextRawText);
   state.deckXrayDecklistDraft = nextRawText;
   state.deckXrayDecklistDraftDeck = cleanKey;
@@ -777,11 +820,28 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     return true;
   }
 
+  const getVisibleBrowserResults = dk => {
+    const raw = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults : [];
+    const cache = getDeckCardsCacheEntry(dk);
+    const curCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const inDeckSet = new Set(curCards.filter(c => !c.isWishlist && !c.isSideboard).map(c => String(c.name || '').toLowerCase()));
+    const maxP = parseFloat(state.deckBrowserMaxPrice || '');
+    return raw.filter(c => {
+      if (!c) return false;
+      if (state.deckBrowserHideInDeck && inDeckSet.has(String(c.name || '').toLowerCase())) return false;
+      if (Number.isFinite(maxP) && maxP > 0) {
+        const p = parseFloat(c.priceUsd || '');
+        if (Number.isFinite(p) && p > maxP) return false;
+      }
+      return true;
+    });
+  };
+
   const dcbToggleBtn = e.target.closest('[data-dcb-toggle-card]');
   if (dcbToggleBtn) {
     const idx = Number(dcbToggleBtn.dataset.dcbToggleCard);
     const dk = state.deckBrowserDeckKey || state.selectedDeck || '';
-    const card = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults[idx] : null;
+    const card = getVisibleBrowserResults(dk)[idx] || null;
     if (!dk || !card) return true;
 
     const formatKey = state.format || 'commander';
@@ -844,7 +904,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     const idx = Number(dcbZoneBtn.dataset.dcbAddZone);
     const targetZone = dcbZoneBtn.dataset.targetZone || 'wishlist';
     const dk = state.deckBrowserDeckKey || state.selectedDeck || '';
-    const card = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults[idx] : null;
+    const card = getVisibleBrowserResults(dk)[idx] || null;
     if (!dk || !card) return true;
 
     const formatKey = state.format || 'commander';
@@ -2012,6 +2072,282 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     return true;
   }
 
+  // Pacote 1: Manual Basic Lands Panel (Snow toggle & -1/+1/+5 buttons)
+  if (e.target.closest('[data-dl-toggle-snow]')) {
+    state.decklistSnowBasics = !state.decklistSnowBasics;
+    render();
+    return true;
+  }
+
+  const basicDeltaBtn = e.target.closest('[data-dl-basic-delta]');
+  if (basicDeltaBtn) {
+    const dk = basicDeltaBtn.dataset.deckKey || state.selectedDeck || '';
+    const bName = basicDeltaBtn.dataset.basicName || '';
+    const delta = Number(basicDeltaBtn.dataset.dlBasicDelta) || 0;
+    if (!dk || !bName || !delta) return true;
+    const { baseRaw, extraCmdCards } = ensureCommanderSeedInRaw(dk, getSavedDecklistText(dk));
+    const nextRaw = updateCardQtyInDecklist(baseRaw, bName, 'main', delta);
+    commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: extraCmdCards });
+    return true;
+  }
+
+  // Pacote 1: Multi-Step Undo & Redo
+  const undoStepBtn = e.target.closest('[data-dl-undo-step]');
+  if (undoStepBtn) {
+    const dk = undoStepBtn.dataset.dlUndoStep || state.selectedDeck || '';
+    const prevRaw = popDeckUndoSnapshot(dk, getSavedDecklistText(dk));
+    if (prevRaw !== null) {
+      commitDecklistEdit(dk, prevRaw, render, { skipHistory: true });
+      showToast(tr('Alteração desfeita (Undo).', 'Edit undone.'));
+    }
+    return true;
+  }
+
+  const redoStepBtn = e.target.closest('[data-dl-redo-step]');
+  if (redoStepBtn) {
+    const dk = redoStepBtn.dataset.dlRedoStep || state.selectedDeck || '';
+    const nextRaw = popDeckRedoSnapshot(dk, getSavedDecklistText(dk));
+    if (nextRaw !== null) {
+      commitDecklistEdit(dk, nextRaw, render, { skipHistory: true });
+      showToast(tr('Alteração refeita (Redo).', 'Edit redone.'));
+    }
+    return true;
+  }
+
+  // Pacote 1: Swap card (opens Quick Search pre-targeted to replace this card)
+  const swapCardBtn = e.target.closest('[data-dl-swap-card]');
+  if (swapCardBtn) {
+    const dk = swapCardBtn.dataset.deckKey || state.selectedDeck || '';
+    const targetName = swapCardBtn.dataset.dlSwapCard || '';
+    if (dk && targetName) {
+      state.decklistMenuCard = '';
+      state.deckBuilderOpen = true;
+      state.decklistReplaceTarget = targetName;
+      state.decklistReplaceDeck = dk;
+      state.deckBuilderQuery = '';
+      state.deckBuilderResults = [];
+      state.deckBuilderError = '';
+      render();
+      requestAnimationFrame(() => document.getElementById('dl-builder-search-input')?.focus());
+      showToast(tr(`Busque a carta substituta para "${targetName}".`, `Search for a replacement card for "${targetName}".`));
+    }
+    return true;
+  }
+
+  // Pacote 3: Multi-Tag toggle on card
+  const toggleTagBtn = e.target.closest('[data-dl-toggle-card-tag]');
+  if (toggleTagBtn && state.selectedDeck) {
+    const cardName = toggleTagBtn.dataset.dlToggleCardTag || '';
+    const tagVal = toggleTagBtn.dataset.tagVal || '';
+    if (cardName && tagVal) {
+      toggleDeckCardTag(state.selectedDeck, cardName, tagVal);
+      render();
+    }
+    return true;
+  }
+
+  // Pacote 2: Owned / Shopping Checklist Mode + Export Shopping List
+  if (e.target.closest('[data-dl-toggle-owned-mode]')) {
+    state.decklistOwnedMode = !state.decklistOwnedMode;
+    render();
+    return true;
+  }
+
+  const toggleOwnedBtn = e.target.closest('[data-dl-toggle-owned]');
+  if (toggleOwnedBtn) {
+    const dk = toggleOwnedBtn.dataset.deckKey || state.selectedDeck || '';
+    const cname = toggleOwnedBtn.dataset.dlToggleOwned || '';
+    if (dk && cname) {
+      toggleDeckCardOwned(dk, cname);
+      render();
+    }
+    return true;
+  }
+
+  const ownedAllBtn = e.target.closest('[data-dl-owned-all]');
+  if (ownedAllBtn) {
+    const dk = ownedAllBtn.dataset.deckKey || state.selectedDeck || '';
+    const markOwned = ownedAllBtn.dataset.dlOwnedAll === '1';
+    const cache = getDeckCardsCacheEntry(dk);
+    const names = (cache && Array.isArray(cache.cards))
+      ? cache.cards.filter(c => c && !c.isWishlist).map(c => c.name)
+      : [];
+    setAllDeckCardsOwned(dk, names, markOwned);
+    render();
+    showToast(markOwned
+      ? tr('Todas as cartas marcadas como "Tenho"!', 'All cards marked as "Owned"!')
+      : tr('Marcações "Tenho" limpas.', 'Cleared all "Owned" marks.'));
+    return true;
+  }
+
+  const exportShopBtn = e.target.closest('[data-dl-export-shopping]');
+  if (exportShopBtn) {
+    const dk = exportShopBtn.dataset.dlExportShopping || state.selectedDeck || '';
+    const cache = getDeckCardsCacheEntry(dk);
+    const ownedMap = getDeckOwnedMap(dk);
+    const missing = (cache && Array.isArray(cache.cards) ? cache.cards : [])
+      .filter(c => c && !c.isWishlist && !ownedMap[String(c.name || '').toLowerCase()]);
+    if (!missing.length) {
+      showToast(tr('Você já marcou todas as cartas como "Tenho"!', 'All cards are already marked as "Owned"!'));
+      return true;
+    }
+    const text = missing.map(c => `${Math.max(1, Number(c.qty) || 1)} ${c.name}`).join('\n');
+    const blob = new Blob([text + '\n'], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lista-compras-${dk.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'deck'}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 150);
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    showToast(tr(
+      `Lista de compras (${missing.length} cartas) baixada e copiada!`,
+      `Shopping list (${missing.length} cards) downloaded & copied!`
+    ));
+    return true;
+  }
+
+  // Pacote 2: Browser Filters (Hide in deck, Max Price USD) & Multi-copy Qty in Browser
+  if (e.target.closest('[data-dcb-hide-indeck]')) {
+    state.deckBrowserHideInDeck = !state.deckBrowserHideInDeck;
+    render();
+    return true;
+  }
+
+  const maxPriceBtn = e.target.closest('[data-dcb-max-price]');
+  if (maxPriceBtn) {
+    state.deckBrowserMaxPrice = maxPriceBtn.dataset.dcbMaxPrice || '';
+    render();
+    return true;
+  }
+
+  const dcbQtyDeltaBtn = e.target.closest('[data-dcb-qty-delta]');
+  if (dcbQtyDeltaBtn) {
+    const idx = Number(dcbQtyDeltaBtn.dataset.dcbQtyDelta);
+    const delta = Number(dcbQtyDeltaBtn.dataset.qtyDelta) || 0;
+    const dk = state.deckBrowserDeckKey || state.selectedDeck || '';
+    const rawResults = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults : [];
+    const cache = getDeckCardsCacheEntry(dk);
+    const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const inDeckSet = new Set(cards.filter(c => !c.isWishlist && !c.isSideboard).map(c => String(c.name || '').toLowerCase()));
+    const maxP = parseFloat(state.deckBrowserMaxPrice || '');
+    const visibleResults = rawResults.filter(c => {
+      if (!c) return false;
+      if (state.deckBrowserHideInDeck && inDeckSet.has(String(c.name || '').toLowerCase())) return false;
+      if (Number.isFinite(maxP) && maxP > 0) {
+        const p = parseFloat(c.priceUsd || '');
+        if (Number.isFinite(p) && p > maxP) return false;
+      }
+      return true;
+    });
+    const card = visibleResults[idx];
+    if (dk && card && delta) {
+      const { baseRaw, extraCmdCards } = ensureCommanderSeedInRaw(dk, getSavedDecklistText(dk));
+      const nextRaw = updateCardQtyInDecklist(baseRaw, card.name, 'main', delta, { set: card.set, collectorNumber: card.collectorNumber });
+      commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card, ...extraCmdCards] });
+    }
+    return true;
+  }
+
+  // Pacote 3: Sample Hand & London Mulligan Simulator
+  const shDealBtn = e.target.closest('[data-sh-deal], [data-sh-mulligan]');
+  if (shDealBtn) {
+    const isMull = Boolean(shDealBtn.dataset.shMulligan);
+    const dk = shDealBtn.dataset.shDeal || shDealBtn.dataset.shMulligan || state.selectedDeck || '';
+    const cache = getDeckCardsCacheEntry(dk);
+    const pool = [];
+    for (const c of (cache && Array.isArray(cache.cards) ? cache.cards : [])) {
+      if (!c || c.isWishlist || c.isSideboard || c.isCommander || c.isCompanion) continue;
+      const q = Math.max(1, Number(c.qty) || 1);
+      for (let i = 0; i < q; i++) pool.push(c);
+    }
+    if (pool.length < 7) return true;
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const prevMull = (isMull && state.sampleHandState && state.sampleHandState.deckKey === dk)
+      ? (state.sampleHandState.mulligans || 0)
+      : 0;
+    const nextMull = isMull ? Math.min(5, prevMull + 1) : 0;
+    state.decklistShowSampleHand = true;
+    state.sampleHandState = {
+      deckKey: dk,
+      hand: pool.slice(0, 7),
+      library: pool.slice(7),
+      mulligans: nextMull,
+      toBottom: nextMull
+    };
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-sh-draw]')) {
+    const sh = state.sampleHandState;
+    if (sh && sh.library.length > 0) {
+      sh.hand.push(sh.library.shift());
+      render();
+    }
+    return true;
+  }
+
+  const shBottomBtn = e.target.closest('[data-sh-bottom]');
+  if (shBottomBtn) {
+    const idx = Number(shBottomBtn.dataset.shBottom);
+    const sh = state.sampleHandState;
+    if (sh && sh.toBottom > 0 && idx >= 0 && idx < sh.hand.length) {
+      const [moved] = sh.hand.splice(idx, 1);
+      sh.library.push(moved);
+      sh.toBottom = Math.max(0, sh.toBottom - 1);
+      render();
+    }
+    return true;
+  }
+
+  if (e.target.closest('[data-sh-close]')) {
+    state.decklistShowSampleHand = false;
+    state.sampleHandState = null;
+    render();
+    return true;
+  }
+
+  // Pacote 3: Primer & Changelog toggles
+  if (e.target.closest('[data-dl-toggle-primer]')) {
+    state.decklistShowPrimer = !state.decklistShowPrimer;
+    render();
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-edit-primer]')) {
+    state.decklistEditPrimer = !state.decklistEditPrimer;
+    if (state.decklistEditPrimer) state.decklistShowPrimer = true;
+    render();
+    return true;
+  }
+
+  const savePrimerBtn = e.target.closest('[data-dl-save-primer]');
+  if (savePrimerBtn) {
+    const dk = savePrimerBtn.dataset.dlSavePrimer || state.selectedDeck || '';
+    const ta = document.getElementById('dl-primer-textarea');
+    if (dk && ta) {
+      setDeckPrimer(dk, ta.value);
+      state.decklistEditPrimer = false;
+      state.decklistShowPrimer = true;
+      render();
+      showToast(tr('Primer do deck salvo!', 'Deck Primer saved!'));
+    }
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-toggle-changelog]')) {
+    state.decklistShowChangelog = !state.decklistShowChangelog;
+    render();
+    return true;
+  }
+
   const moveZoneBtn = e.target.closest('[data-dl-move-zone][data-to-zone]');
   if (moveZoneBtn) {
     const dk = moveZoneBtn.dataset.deckKey || state.selectedDeck || '';
@@ -2878,6 +3214,61 @@ export function handleDecksInput(e, { render }) {
 }
 
 export function handleDecksChange(e, { render }) {
+  // Pacote 1: Direct numeric quantity input on any card (Visual, Text, or Menu)
+  if (e.target && e.target.dataset && e.target.dataset.dlQtyInput) {
+    const dk = e.target.dataset.deckKey || state.selectedDeck || '';
+    const cname = e.target.dataset.dlQtyInput || '';
+    const inputName = e.target.dataset.inputName || cname;
+    const zone = e.target.dataset.cardZone || 'main';
+    const exactQty = Math.max(0, Math.min(99, Math.floor(Number(e.target.value) || 0)));
+    if (!dk || !cname) return true;
+    const cache = getDeckCardsCacheEntry(dk);
+    const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const targetCard = cards.find(c => String(c.name || '').toLowerCase() === cname.toLowerCase());
+    const maxAllowed = targetCard ? getMaxCopiesForCard(targetCard, state.format || 'commander') : 99;
+    const finalQty = (zone !== 'wishlist' && state.deckBuilderStrictRules !== false && exactQty > maxAllowed) ? maxAllowed : exactQty;
+    const nextRaw = updateCardQtyInDecklist(getSavedDecklistText(dk), inputName, zone, finalQty, { setExact: true, aliases: [cname, targetCard && targetCard.flavorName].filter(Boolean) });
+    commitDecklistEdit(dk, nextRaw, render);
+    return true;
+  }
+  // Pacote 1: Direct numeric quantity input in Basic Lands panel
+  if (e.target && e.target.dataset && e.target.dataset.dlBasicInput) {
+    const dk = e.target.dataset.deckKey || state.selectedDeck || '';
+    const bName = e.target.dataset.dlBasicInput || '';
+    const exactQty = Math.max(0, Math.min(99, Math.floor(Number(e.target.value) || 0)));
+    if (!dk || !bName) return true;
+    const { baseRaw, extraCmdCards } = ensureCommanderSeedInRaw(dk, getSavedDecklistText(dk));
+    const nextRaw = updateCardQtyInDecklist(baseRaw, bName, 'main', exactQty, { setExact: true });
+    commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: extraCmdCards });
+    return true;
+  }
+  // Pacote 1: Direct numeric quantity input in Card Browser
+  if (e.target && e.target.dataset && e.target.dataset.dcbQtyInput !== undefined) {
+    const idx = Number(e.target.dataset.dcbQtyInput);
+    const dk = state.deckBrowserDeckKey || state.selectedDeck || '';
+    const exactQty = Math.max(0, Math.min(99, Math.floor(Number(e.target.value) || 0)));
+    const rawResults = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults : [];
+    const cache = getDeckCardsCacheEntry(dk);
+    const cards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+    const inDeckSet = new Set(cards.filter(c => !c.isWishlist && !c.isSideboard).map(c => String(c.name || '').toLowerCase()));
+    const maxP = parseFloat(state.deckBrowserMaxPrice || '');
+    const visibleResults = rawResults.filter(c => {
+      if (!c) return false;
+      if (state.deckBrowserHideInDeck && inDeckSet.has(String(c.name || '').toLowerCase())) return false;
+      if (Number.isFinite(maxP) && maxP > 0) {
+        const p = parseFloat(c.priceUsd || '');
+        if (Number.isFinite(p) && p > maxP) return false;
+      }
+      return true;
+    });
+    const card = visibleResults[idx];
+    if (dk && card) {
+      const { baseRaw, extraCmdCards } = ensureCommanderSeedInRaw(dk, getSavedDecklistText(dk));
+      const nextRaw = updateCardQtyInDecklist(baseRaw, card.name, 'main', exactQty, { setExact: true, set: card.set, collectorNumber: card.collectorNumber });
+      commitDecklistEdit(dk, nextRaw, render, { extraKnownCards: [card, ...extraCmdCards] });
+    }
+    return true;
+  }
   if (e.target.id === 'deck-merge-target-select') {
     state.deckMergeTarget = e.target.value || '';
     return true;
@@ -2918,7 +3309,36 @@ export function handleDecksChange(e, { render }) {
 }
 
 export function handleDecksKeydown(e, { render }) {
+  // Pacote 1: Ctrl+Z / Ctrl+Y multi-step Undo/Redo when editing a decklist
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && state.selectedDeck && state.deckDetailTab === 'decklist') {
+    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      const k = String(e.key || '').toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        const prevRaw = popDeckUndoSnapshot(state.selectedDeck, getSavedDecklistText(state.selectedDeck));
+        if (prevRaw !== null) {
+          e.preventDefault();
+          commitDecklistEdit(state.selectedDeck, prevRaw, render, { skipHistory: true });
+          showToast(tr('Alteração desfeita (Ctrl+Z).', 'Edit undone (Ctrl+Z).'));
+          return true;
+        }
+      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        const nextRaw = popDeckRedoSnapshot(state.selectedDeck, getSavedDecklistText(state.selectedDeck));
+        if (nextRaw !== null) {
+          e.preventDefault();
+          commitDecklistEdit(state.selectedDeck, nextRaw, render, { skipHistory: true });
+          showToast(tr('Alteração refeita (Ctrl+Y).', 'Edit redone (Ctrl+Y).'));
+          return true;
+        }
+      }
+    }
+  }
   if (e.key !== 'Enter') return false;
+  if (e.target && e.target.dataset && (e.target.dataset.dlQtyInput || e.target.dataset.dlBasicInput || e.target.dataset.dcbQtyInput !== undefined)) {
+    e.preventDefault();
+    e.target.blur();
+    return true;
+  }
   if (e.target && e.target.id === 'dcb-query-input') {
     e.preventDefault();
     state.deckBrowserQuery = e.target.value;

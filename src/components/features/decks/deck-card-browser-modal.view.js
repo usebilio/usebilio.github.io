@@ -11,7 +11,7 @@ import {
   getGameChangerCategoryLabel,
   evaluateDeckGameChangersStatus
 } from '../../../lib/deck-analysis/commander-brackets.data.js';
-import { canPairAsCommanders, validateCardAddition } from '../../../lib/deck-analysis/deck-legality.js';
+import { canPairAsCommanders, getMaxCopiesForCard, validateCardAddition } from '../../../lib/deck-analysis/deck-legality.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
 import { esc } from '../../../lib/utils/formatters.js';
@@ -140,7 +140,18 @@ export function renderDeckCardBrowserModal() {
     }
   });
 
-  const results = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults : [];
+  const rawResults = Array.isArray(state.deckBrowserResults) ? state.deckBrowserResults : [];
+  const maxPriceNum = parseFloat(state.deckBrowserMaxPrice || '');
+  const hideInDeck = Boolean(state.deckBrowserHideInDeck);
+  const results = rawResults.filter(c => {
+    if (!c) return false;
+    if (hideInDeck && (inDeckMap.get(String(c.name || '').toLowerCase()) || 0) > 0) return false;
+    if (Number.isFinite(maxPriceNum) && maxPriceNum > 0) {
+      const p = parseFloat(c.priceUsd || '');
+      if (Number.isFinite(p) && p > maxPriceNum) return false;
+    }
+    return true;
+  });
   const page = Math.max(1, Number(state.deckBrowserPage) || 1);
   const totalPages = Math.max(1, Number(state.deckBrowserTotalPages) || 1);
   const totalCards = Number(state.deckBrowserTotalCards) || 0;
@@ -165,8 +176,8 @@ export function renderDeckCardBrowserModal() {
     ? (gcStatus && Number.isFinite(gcStatus.maxGc) ? gcStatus.maxGc : 0)
     : (Number(state.deckBrowserTarget) || 0);
 
-  const resultsSig = results.map(r => r.name).join('|');
-  const pageSig = `${deckKey}::${state.deckBrowserPkgId}::${state.deckBrowserGcCategory || 'all'}::${page}::${state.deckBrowserOrder}::${state.deckBrowserMvFilter}::${state.deckBrowserTypeFilter}::${state.deckBrowserQuery}`;
+  const resultsSig = results.map(r => `${r.name}:${getMaxCopiesForCard(r, formatKey) > 1 ? (inDeckMap.get(String(r.name || '').toLowerCase()) || 0) : ''}`).join('|');
+  const pageSig = `${deckKey}::${state.deckBrowserPkgId}::${state.deckBrowserGcCategory || 'all'}::${page}::${state.deckBrowserOrder}::${state.deckBrowserMvFilter}::${state.deckBrowserTypeFilter}::${hideInDeck ? 'H' : 'A'}::${state.deckBrowserMaxPrice || ''}::${state.deckBrowserQuery}`;
   const renderSig = `${pageSig}::${state.deckBrowserZoom}::${state.deckBrowserLoading ? 'L' : 'R'}::${state.deckBrowserError || ''}::${totalCards}::${resultsSig}`;
 
   // Fast path: modal already mounted with the exact same cards & layout — patch badges/buttons in place!
@@ -309,6 +320,22 @@ export function renderDeckCardBrowserModal() {
                   ${esc(opt.label)}
                 </button>
               `).join('')}
+              <span class="text-muted mx-0.5 hidden sm:inline">·</span>
+              <button type="button" data-dcb-hide-indeck="1"
+                class="nb-pill px-2 py-0.5 text-[11px] ${hideInDeck ? 'nb-pill-active' : ''}">
+                ${esc(tr('Ocultar no deck', 'Hide in deck'))}
+              </button>
+              ${[
+                { val: '', label: tr('Qualquer $', 'Any $') },
+                { val: '1', label: '≤ $1' },
+                { val: '5', label: '≤ $5' },
+                { val: '10', label: '≤ $10' }
+              ].map(opt => `
+                <button type="button" data-dcb-max-price="${esc(opt.val)}"
+                  class="nb-pill px-2 py-0.5 text-[11px] tabular-nums ${(state.deckBrowserMaxPrice || '') === opt.val ? 'nb-pill-active' : ''}">
+                  ${esc(opt.label)}
+                </button>
+              `).join('')}
             </div>
           </div>
 
@@ -381,11 +408,22 @@ export function renderDeckCardBrowserModal() {
                       ${gcCatDef ? `<span class="px-1 py-0.2 rounded text-[9px] font-black uppercase shrink-0" style="background:${gcCatDef.bg};color:${gcCatDef.fg};">${esc(gcCatShort)}</span>` : ''}
                     </div>
                     <div class="flex items-center gap-1 flex-wrap">
-                      <button type="button" data-dcb-toggle-card="${idx}" data-dcb-action-btn="1"
-                        class="flex-1 px-2 py-1 rounded-lg text-[10px] font-black border border-[#4E3626] cursor-pointer inline-flex items-center justify-center gap-1 bilio-key-btn ${inDeckQty ? 'bg-[#C8CF7A] text-[#263117]' : (checkMain.ok ? 'bg-[#F1D27A] text-[#4E3626] hover:brightness-95' : 'bg-[#F6DFD7] text-[#745A46] opacity-75')}">
-                        ${inDeckQty ? cbIcon('check', 10) : cbIcon('plus', 10)}
-                        <span>${esc(inDeckQty ? tr('No deck (remover)', 'In deck (remove)') : (checkMain.ok ? tr('Adicionar', 'Add') : tr('! Regra', '! Rule')))}</span>
-                      </button>
+                      ${inDeckQty > 0 && getMaxCopiesForCard(c, formatKey) > 1 ? `
+                        <div class="flex-1 inline-flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-lg bg-[#C8CF7A] border border-[#4E3626]">
+                          <button type="button" data-dcb-qty-delta="${idx}" data-qty-delta="-1"
+                            class="w-5 h-5 rounded bg-[#FCF8F0] border border-[#4E3626] text-xs font-black inline-flex items-center justify-center cursor-pointer">−</button>
+                          <input type="number" min="0" max="99" step="1" value="${inDeckQty}" data-dcb-qty-input="${idx}"
+                            class="w-10 h-5 text-center text-[11px] font-black tabular-nums bg-[#FCF8F0] border border-[#4E3626] rounded" />
+                          <button type="button" data-dcb-qty-delta="${idx}" data-qty-delta="1"
+                            class="w-5 h-5 rounded bg-[#FCF8F0] border border-[#4E3626] text-xs font-black inline-flex items-center justify-center cursor-pointer">+</button>
+                        </div>
+                      ` : `
+                        <button type="button" data-dcb-toggle-card="${idx}" data-dcb-action-btn="1"
+                          class="flex-1 px-2 py-1 rounded-lg text-[10px] font-black border border-[#4E3626] cursor-pointer inline-flex items-center justify-center gap-1 bilio-key-btn ${inDeckQty ? 'bg-[#C8CF7A] text-[#263117]' : (checkMain.ok ? 'bg-[#F1D27A] text-[#4E3626] hover:brightness-95' : 'bg-[#F6DFD7] text-[#745A46] opacity-75')}">
+                          ${inDeckQty ? cbIcon('check', 10) : cbIcon('plus', 10)}
+                          <span>${esc(inDeckQty ? tr('No deck (remover)', 'In deck (remove)') : (checkMain.ok ? tr('Adicionar', 'Add') : tr('! Regra', '! Rule')))}</span>
+                        </button>
+                      `}
                       ${checkCmd.ok ? `
                         <button type="button" data-dcb-add-zone="${idx}" data-target-zone="commander"
                           class="px-1.5 py-1 rounded-lg text-[10px] font-black border border-[#4E3626] bg-[#C8CF7A] text-[#263117] cursor-pointer bilio-key-btn">${esc(cmdLbl)}</button>

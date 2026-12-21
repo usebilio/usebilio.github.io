@@ -23,6 +23,7 @@ import {
 } from '../../../lib/deck-analysis/deck-legality.js';
 import { renderManaIdentityHtml } from '../../ui/mana-identity.view.js';
 import { esc } from '../../../lib/utils/formatters.js';
+import { ddRenderBasicLandsPanel } from './deck-builder-tools.view.js';
 import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
 
 function plusSvg(size = 12) {
@@ -392,6 +393,7 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
           <div class="h-1.5 rounded-full bg-[#FCF8F0] border border-[#4E3626]/30 overflow-hidden">
             <div class="h-full bilio-progress-fill" style="width:${landPct}%;background:${landBarCol};"></div>
           </div>
+          ${ddRenderBasicLandsPanel(deckKey, safeCards, { allowedColors: getDeckColorIdentity(deckKey), isCmdFormat: true })}
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-[10px] font-black uppercase text-muted">${esc(tr('Atalhos de terrenos:', 'Land shortcuts:'))}</span>
             ${LANDBASE_SHORTCUTS.map(ls => `
@@ -467,12 +469,15 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
     </section>
 
     ${undoSnap ? `
-      <div id="dl-undo-floating-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] nb-card-sm px-3.5 py-2.5 bg-[#161823] text-[#F2F6FB] border-2 border-[#F1D27A] flex items-center justify-center flex-wrap gap-2.5 shadow-xl bilio-slide-up">
-        <span class="text-xs font-extrabold">${esc(undoSnap.label)}</span>
-        <button type="button" id="btn-dl-undo-action" class="nb-btn nb-btn-yellow px-3 py-1 text-xs inline-flex items-center gap-1">
-          ${undoSvg(12)}<span>${esc(tr('Desfazer', 'Undo'))}</span>
+      <div id="dl-undo-floating-bar"
+        class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-1.5 bilio-slide-up">
+        <button type="button" id="btn-dl-undo-action"
+          data-tip="${esc(undoSnap.label)}"
+          class="nb-btn nb-btn-yellow px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5 shadow-[3px_3px_0_#4E3626]">
+          ${undoSvg(13)}<span>${esc(tr('Desfazer', 'Undo'))}</span>
         </button>
-        <button type="button" id="btn-dl-dismiss-undo" class="px-1.5 py-0.5 text-xs font-black opacity-75 hover:opacity-100 cursor-pointer" aria-label="${esc(tr('Fechar', 'Close'))}">×</button>
+        <button type="button" id="btn-dl-dismiss-undo"
+          class="nb-btn px-2 py-1.5 text-xs font-black" aria-label="${esc(tr('Fechar', 'Close'))}">×</button>
       </div>
     ` : ''}
   `;

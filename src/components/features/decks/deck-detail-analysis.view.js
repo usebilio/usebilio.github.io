@@ -4,7 +4,9 @@ import { canAccessProFeatures } from '../../../services/cloud/firebase.service.j
 import { daUiState, hydrateSavedAnalysisForView } from '../../../lib/deck-analysis/deck-analysis-meta.js';
 import { getSavedDecklistText } from '../../../services/decklist-storage.service.js';
 import { esc } from '../../../lib/utils/formatters.js';
+import { getDeckCardsCacheEntry } from '../../../services/decklist-storage.service.js';
 import { renderDeckAnalysisResultsHtml } from '../../ui/deck-analysis-results.view.js';
+import { ddRenderSampleHandWidget } from './deck-builder-tools.view.js';
 
 export function ddRenderAnalysisTab(deckKey) {
   if (!canAccessProFeatures()) return '';
@@ -46,8 +48,12 @@ export function ddRenderAnalysisTab(deckKey) {
     daUiState.goldfish = null;
   }
 
+  const cache = getDeckCardsCacheEntry(deckKey);
+  const resolvedCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+
   return `
     <div class="space-y-4">
+      ${ddRenderSampleHandWidget(deckKey, resolvedCards)}
       ${renderDeckAnalysisResultsHtml(analysis, {
         deckKey,
         scopeId: 'deck-an',

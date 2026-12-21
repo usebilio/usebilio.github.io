@@ -1,6 +1,6 @@
 import { state } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
-import { getDeckCardCategories, getDeckCardPrints } from '../../../services/decklist-storage.service.js';
+import { getDeckCardCategories, getDeckCardPrints, parseCardTagsValue } from '../../../services/decklist-storage.service.js';
 import { esc, scryfallCardUrl } from '../../../lib/utils/formatters.js';
 import { renderBilioSpinner } from '../../ui/bilio-loader.view.js';
 
@@ -22,27 +22,32 @@ export function ddIcon(name, size = 14) {
 }
 
 export function ddRenderCardCategoryPicker(deckKey, card, customCats, currentCustom) {
+  const activeTags = parseCardTagsValue(currentCustom);
+  const activeLow = new Set(activeTags.map(t => t.toLowerCase()));
   return `
     <div class="p-2 rounded-lg bg-[#F3ECE0] border border-[#4E3626] space-y-1.5 text-[11px]">
       <div class="flex items-center justify-between gap-1">
-        <span class="font-black">${esc(tr('Mover para categoria:', 'Move to category:'))}</span>
+        <span class="font-black">${esc(tr('Tags / Categorias (múltiplas):', 'Tags / Categories (multi-tag):'))}</span>
         <button type="button" data-dl-close-assign="1" class="text-xs font-black cursor-pointer">×</button>
       </div>
       <div class="flex items-center gap-1 flex-wrap">
         <button type="button" data-dl-set-card-cat="${esc(card.name)}" data-cat-val=""
-          class="px-1.5 py-0.5 rounded border border-[#4E3626] font-extrabold cursor-pointer ${!currentCustom ? 'bg-[#F1D27A]' : 'bg-[#FCF8F0]'}">
-          ${esc(tr('Auto (Tipo)', 'Auto (Type)'))}
+          class="px-1.5 py-0.5 rounded border border-[#4E3626] font-extrabold cursor-pointer ${activeTags.length === 0 ? 'bg-[#F1D27A]' : 'bg-[#FCF8F0]'}">
+          ${esc(tr('Limpar (Auto)', 'Clear (Auto)'))}
         </button>
-        ${customCats.map(cat => `
-          <button type="button" data-dl-set-card-cat="${esc(card.name)}" data-cat-val="${esc(cat)}"
-            class="px-1.5 py-0.5 rounded border border-[#4E3626] font-extrabold cursor-pointer ${currentCustom === cat ? 'bg-[#F1D27A]' : 'bg-[#FCF8F0]'}">
-            ${esc(cat)}
-          </button>
-        `).join('')}
+        ${customCats.map(cat => {
+          const isOn = activeLow.has(cat.toLowerCase());
+          return `
+            <button type="button" data-dl-toggle-card-tag="${esc(card.name)}" data-tag-val="${esc(cat)}"
+              class="px-1.5 py-0.5 rounded border border-[#4E3626] font-extrabold cursor-pointer ${isOn ? 'bg-[#C8CF7A] text-[#263117]' : 'bg-[#FCF8F0]'}">
+              ${isOn ? '✓ ' : ''}${esc(cat)}
+            </button>
+          `;
+        }).join('')}
       </div>
       <div class="flex items-center gap-1 pt-0.5">
         <input type="text" data-dl-inline-cat-input="${esc(card.name)}" maxlength="32"
-          placeholder="${esc(tr('Nova categoria...', 'New category...'))}"
+          placeholder="${esc(tr('Nova tag / categoria...', 'New tag / category...'))}"
           class="flex-1 min-w-0 px-2 py-1 text-[11px] bg-[#FCF8F0]" />
         <button type="button" data-dl-create-and-assign="${esc(card.name)}" class="nb-btn nb-btn-yellow px-2 py-1 text-[10px] shrink-0">+</button>
       </div>

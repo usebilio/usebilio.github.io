@@ -2,7 +2,21 @@ import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { parseDecklistText } from '../../../lib/deck-analysis/decklist-parser.js';
 import { getDeckCommanderInfo } from '../../../lib/decks/deck-style.service.js';
-import { getSavedDecklistText, getDeckCardsCacheEntry, getDeckCardCategories, getDeckTargetBracket, getDeckOperationalThreshold } from '../../../services/decklist-storage.service.js';
+import {
+  getSavedDecklistText,
+  getDeckCardsCacheEntry,
+  getDeckCardCategories,
+  getDeckTargetBracket,
+  getDeckOperationalThreshold,
+  getDeckOwnedMap,
+  getDeckUndoRedoCounts,
+  parseCardTagsValue
+} from '../../../services/decklist-storage.service.js';
+import {
+  ddRenderDeckPriceAndOwnedBar,
+  ddRenderSampleHandWidget,
+  ddRenderPrimerAndChangelogSection
+} from './deck-builder-tools.view.js';
 import { getCommanderPreviewCards, isCommanderPreviewLoading } from '../../../services/scryfall-collection.service.js';
 import {
   GC_CATEGORY_DEFS,
@@ -317,6 +331,10 @@ function getCommanderActionMeta(c, { isCmdFormat, formatKey, commanders, showCmd
 
 function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport = null, forceCommanderBadge = false, forceCompanionBadge = false, formatKey = 'commander', isCmdFormat = true, commanders = [], hasExplicitCmd = false, zoneKey = 'main' }) {
   const customCat = catMap[c.name.toLowerCase()] || '';
+  const customTags = parseCardTagsValue(customCat);
+  const ownedMap = getDeckOwnedMap(deckKey);
+  const isOwned = Boolean(ownedMap[c.name.toLowerCase()]);
+  const ownedMode = Boolean(state.decklistOwnedMode);
   const isAssigning = state.decklistAssignCard === c.name;
   const isMenuOpen = state.decklistMenuCard === c.name;
   const showCmd = forceCommanderBadge || isDeckCommanderCard(c, deckKey, formatKey, hasExplicitCmd);
@@ -342,6 +360,15 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
           ${issueBadge}
         </div>
         ${renderGcCornerBadge(c)}
+        ${c.priceUsd ? `
+          <span class="absolute bottom-1.5 right-1.5 z-10 px-1.5 py-0.2 rounded bg-[#161823]/85 text-[#F1D27A] text-[10px] font-black tabular-nums pointer-events-none">$${esc(c.priceUsd)}</span>
+        ` : ''}
+        ${ownedMode && zoneKey !== 'wishlist' ? `
+          <button type="button" data-dl-toggle-owned="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+            class="absolute bottom-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded-md text-[10px] font-black border border-[#4E3626] cursor-pointer shadow-sm ${isOwned ? 'bg-[#C8CF7A] text-[#263117]' : 'bg-[#FCF8F0] text-[#D7653A]'}">
+            ${esc(isOwned ? tr('✓ Tenho', '✓ Owned') : tr('+ Comprar', '+ Buy'))}
+          </button>
+        ` : ''}
         <button type="button" data-dl-card-menu="${esc(c.name)}"
           aria-label="${esc(tr(`Opções e arte de ${c.name}`, `Art & options for ${c.name}`))}"
           data-tip="${esc(tr('Editar carta (Comandante / Mover / Arte / Remover)', 'Edit card (Commander / Move / Art / Remove)'))}"
@@ -385,9 +412,29 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
               ${ddIcon('eye', 12)}
               <span>${esc(tr('Ampliar carta', 'Zoom card'))}</span>
             </button>
+            ${canAdjustQty ? `
+              <div class="pt-1 mt-1 border-t border-[#DCCBAE] px-1.5 py-1 space-y-1">
+                <div class="text-[10px] font-black uppercase text-muted">${esc(tr('Quantidade no deck', 'Quantity in deck'))}</div>
+                <div class="flex items-center gap-1">
+                  <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+                    class="w-6 h-6 rounded border border-[#4E3626] bg-[#F3ECE0] hover:bg-[#F6DFD7] text-xs font-black inline-flex items-center justify-center cursor-pointer">−</button>
+                  <input type="number" min="0" max="99" step="1" value="${c.qty}"
+                    data-dl-qty-input="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+                    class="w-12 h-6 px-1 text-center text-xs font-black tabular-nums bg-[#FCF8F0] border border-[#4E3626] rounded" />
+                  <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+                    class="w-6 h-6 rounded border border-[#4E3626] bg-[#F3ECE0] hover:bg-[#C8CF7A] text-xs font-black inline-flex items-center justify-center cursor-pointer">+</button>
+                  <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="5" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+                    class="px-1.5 h-6 rounded border border-[#4E3626]/70 bg-[#F1D27A] text-[10px] font-black inline-flex items-center justify-center cursor-pointer">+5</button>
+                </div>
+              </div>
+            ` : ''}
             ${zoneKey === 'main' ? `
               <div class="pt-1 mt-1 border-t border-[#DCCBAE] space-y-1">
                 ${!showCmd && !showComp ? `
+                  <button type="button" data-dl-swap-card="${esc(c.inputName || c.name)}" data-deck-key="${esc(deckKey)}"
+                    class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
+                    <span>⇄ ${esc(tr('Substituir carta (Swap)', 'Swap card'))}</span>
+                  </button>
                   <button type="button" data-dl-move-zone="main" data-to-zone="${isCmdFormat ? 'wishlist' : 'sideboard'}" data-card-name="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-deck-key="${esc(deckKey)}"
                     class="w-full px-2 py-1.5 rounded-md text-left text-[11px] font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F1D27A]/40 cursor-pointer">
                     <span>→ ${esc(isCmdFormat ? tr('Mover para Wishlist', 'Move to Wishlist') : tr('Mover para Sideboard', 'Move to Sideboard'))}</span>
@@ -411,16 +458,19 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
           ${canAdjustQty ? `
             <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
               aria-label="${esc(tr('Diminuir quantidade', 'Decrease quantity'))}"
-              class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/60 bg-[#FCF8F0] hover:bg-[#F6DFD7] inline-flex items-center justify-center cursor-pointer">−</button>
-            <span class="text-[10px] font-black tabular-nums">${c.qty}</span>
+              class="w-5 h-5 rounded text-[11px] font-black border border-[#4E3626] bg-[#FCF8F0] hover:bg-[#F6DFD7] inline-flex items-center justify-center cursor-pointer">−</button>
+            <input type="number" min="0" max="99" step="1" value="${c.qty}"
+              data-dl-qty-input="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+              aria-label="${esc(tr('Editar quantidade', 'Edit quantity'))}"
+              class="w-9 h-5 px-0.5 text-center text-[10px] font-black tabular-nums bg-[#FCF8F0] border border-[#4E3626] rounded" />
             <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
               aria-label="${esc(tr('Aumentar quantidade', 'Increase quantity'))}"
-              class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/60 bg-[#FCF8F0] hover:bg-[#C8CF7A] inline-flex items-center justify-center cursor-pointer">+</button>
+              class="w-5 h-5 rounded text-[11px] font-black border border-[#4E3626] bg-[#FCF8F0] hover:bg-[#C8CF7A] inline-flex items-center justify-center cursor-pointer">+</button>
           ` : ''}
           <button type="button" data-dl-assign-card="${esc(c.name)}"
-            data-tip="${esc(tr('Categorizar esta carta', 'Assign category to this card'))}"
-            class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/60 shrink-0 cursor-pointer ${customCat ? 'badge-pop-purple' : 'bg-[#FCF8F0] text-muted hover:bg-[#F1D27A]'}">
-            ${customCat ? esc(customCat) : ddIcon('tag', 10)}
+            data-tip="${esc(customTags.length ? customTags.join(', ') : tr('Categorizar / adicionar tags', 'Assign tags to this card'))}"
+            class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/60 shrink-0 cursor-pointer ${customTags.length ? 'badge-pop-purple' : 'bg-[#FCF8F0] text-muted hover:bg-[#F1D27A]'}">
+            ${customTags.length ? esc(customTags.length > 1 ? `${customTags[0]} +${customTags.length - 1}` : customTags[0]) : ddIcon('tag', 10)}
           </button>
         </div>
       </div>
@@ -431,6 +481,10 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
 
 function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = null, forceCommanderBadge = false, forceCompanionBadge = false, formatKey = 'commander', isCmdFormat = true, commanders = [], hasExplicitCmd = false, zoneKey = 'main' }) {
   const customCat = catMap[c.name.toLowerCase()] || '';
+  const customTags = parseCardTagsValue(customCat);
+  const ownedMap = getDeckOwnedMap(deckKey);
+  const isOwned = Boolean(ownedMap[c.name.toLowerCase()]);
+  const ownedMode = Boolean(state.decklistOwnedMode);
   const isAssigning = state.decklistAssignCard === c.name;
   const showCmd = forceCommanderBadge || isDeckCommanderCard(c, deckKey, formatKey, hasExplicitCmd);
   const showComp = !showCmd && (forceCompanionBadge || isDeckCompanionCard(c, deckKey));
@@ -453,12 +507,23 @@ function renderTextCardRow(c, { deckKey, catMap, customCats, legalityReport = nu
         </button>
         <div class="flex items-center gap-1 shrink-0">
           ${issueBadge}
+          ${ownedMode && zoneKey !== 'wishlist' ? `
+            <button type="button" data-dl-toggle-owned="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
+              class="px-1.5 py-0.2 rounded text-[10px] font-black border border-[#4E3626]/60 cursor-pointer ${isOwned ? 'bg-[#C8CF7A] text-[#263117]' : 'bg-[#FCF8F0] text-[#D7653A]'}">
+              ${esc(isOwned ? tr('✓ Tenho', '✓ Owned') : tr('Comprar', 'Buy'))}
+            </button>
+          ` : ''}
+          ${c.priceUsd ? `<span class="text-[10px] font-mono font-bold text-muted">$${esc(c.priceUsd)}</span>` : ''}
           ${c.manaCost ? `<span class="text-[10px] font-mono font-bold text-muted">${esc(c.manaCost.replace(/[{}]/g, ''))}</span>` : ''}
           ${canAdjustQty ? `
             <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="-1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
-              class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] hover:bg-[#F6DFD7] inline-flex items-center justify-center cursor-pointer">−</button>
+              class="w-5 h-5 rounded text-[11px] font-black border border-[#4E3626]/60 bg-[#F3ECE0] hover:bg-[#F6DFD7] inline-flex items-center justify-center cursor-pointer">−</button>
+            <input type="number" min="0" max="99" step="1" value="${c.qty}"
+              data-dl-qty-input="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+              aria-label="${esc(tr('Editar quantidade', 'Edit quantity'))}"
+              class="w-9 h-5 px-0.5 text-center text-[10px] font-black tabular-nums bg-[#FCF8F0] border border-[#4E3626]/70 rounded" />
             <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
-              class="w-4 h-4 rounded text-[10px] font-black border border-[#4E3626]/50 bg-[#F3ECE0] hover:bg-[#C8CF7A] inline-flex items-center justify-center cursor-pointer">+</button>
+              class="w-5 h-5 rounded text-[11px] font-black border border-[#4E3626]/60 bg-[#F3ECE0] hover:bg-[#C8CF7A] inline-flex items-center justify-center cursor-pointer">+</button>
           ` : ''}
           ${cmdAction ? (cmdAction.kind === 'remove' ? `
             <button type="button" data-dl-remove-commander="${esc(c.name)}" data-deck-key="${esc(deckKey)}"
@@ -827,6 +892,17 @@ export function ddRenderDecklistTab(deckKey) {
             <button type="button" data-deck-toggle-analyzer="${esc(deckKey)}" class="nb-btn px-2.5 py-1.5 text-xs">
               ${esc(state.showDeckXrayAnalyzer ? tr('Fechar texto', 'Close text') : tr('Editar texto', 'Edit text'))}
             </button>
+            ${(() => {
+              const hist = getDeckUndoRedoCounts(deckKey);
+              return `
+                <button type="button" data-dl-undo-step="${esc(deckKey)}" ${hist.undo === 0 ? 'disabled' : ''}
+                  data-tip="${esc(tr(`Desfazer última edição (${hist.undo}) · Ctrl+Z`, `Undo last edit (${hist.undo}) · Ctrl+Z`))}"
+                  class="nb-btn px-2 py-1.5 text-xs ${hist.undo === 0 ? 'opacity-45' : ''}">↶</button>
+                <button type="button" data-dl-redo-step="${esc(deckKey)}" ${hist.redo === 0 ? 'disabled' : ''}
+                  data-tip="${esc(tr(`Refazer edição (${hist.redo}) · Ctrl+Y`, `Redo edit (${hist.redo}) · Ctrl+Y`))}"
+                  class="nb-btn px-2 py-1.5 text-xs ${hist.redo === 0 ? 'opacity-45' : ''}">↷</button>
+              `;
+            })()}
             <button type="button" data-dl-reload="${esc(deckKey)}" ${isLoading ? 'disabled' : ''}
               data-tip="${esc(tr('Recarregar cartas e imagens do Scryfall', 'Reload cards and images from Scryfall'))}"
               class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
@@ -834,6 +910,8 @@ export function ddRenderDecklistTab(deckKey) {
             </button>
           </div>
         </div>
+
+        ${ddRenderDeckPriceAndOwnedBar(deckKey, cards)}
 
         ${ddRenderDecklistFiltersBar(deckKey, cards, legalityReport)}
 
@@ -1046,6 +1124,9 @@ export function ddRenderDecklistTab(deckKey) {
           allowPromote: true
         }) : ''}
       `) : ''}
+
+      ${!isLoading && cards.length ? ddRenderSampleHandWidget(deckKey, cards) : ''}
+      ${ddRenderPrimerAndChangelogSection(deckKey)}
 
       ${ddRenderCardPreviewModal(deckKey, cards)}
       ${ddRenderArtPickerModal(deckKey, cards)}
