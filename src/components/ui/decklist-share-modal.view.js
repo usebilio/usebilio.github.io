@@ -8,11 +8,13 @@ import {
   deckMeta,
   saveDeckMeta,
   registerDeck,
+  resolveUniqueNewDeckKey,
   deckDisplayName,
   getDeckCommanderInfo,
   getDeckColorIdentity
 } from '../../lib/decks/deck-style.service.js';
 import {
+  getAllSavedDecklists,
   getSavedDecklistText,
   saveDecklistText,
   getDeckCardsCacheEntry,
@@ -1419,10 +1421,16 @@ export function handleDecklistShareClick(e, ctx) {
 
   if (e.target.closest('#btn-dls-import-deck')) {
     const targetFmt = dlsState.formatKey || 'commander';
-    const deckKey = dlsState.deckName || 'Deck Compartilhado';
+    const rawImportName = String(dlsState.deckName || '').trim() || 'Deck Compartilhado';
     if (state.format !== targetFmt) {
       setActiveFormat(targetFmt);
     }
+    const existingKeys = [
+      ...Object.keys(getAllSavedDecklists()),
+      ...getMatches().map(m => m && m.deck).filter(Boolean)
+    ];
+    const uniqueRes = resolveUniqueNewDeckKey(rawImportName, existingKeys);
+    const deckKey = uniqueRes.deckKey;
     registerDeck(deckKey, targetFmt);
     saveDecklistText(deckKey, dlsState.rawText);
     if (dlsState.companion) {
@@ -1433,7 +1441,7 @@ export function handleDecklistShareClick(e, ctx) {
     if (cards.length) {
       const hasExplicit = cards.some(c => !c.isWishlist && !c.isSideboard && Boolean(c.isCommander));
       const cmds = cards.filter(c => !c.isWishlist && !c.isSideboard && isDeckCommanderCard(c, deckKey, targetFmt, hasExplicit));
-      const nextMeta = { ...(deckMeta[deckKey] || {}), customName: deckKey };
+      const nextMeta = { customName: deckKey };
       if (cmds.length) {
         nextMeta.cmdCustom = true;
         nextMeta.cmd1 = cmds[0].name;

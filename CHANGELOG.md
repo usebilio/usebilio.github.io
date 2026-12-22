@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.30.0` (`usebilio/usebilio.github.io` · `103` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.31.0` (`usebilio/usebilio.github.io` · `103` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,14 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-22 — `v3.31.0`: Blindagem Anti-Sobrescrita de Decks + Backup Automático de Segurança
+- **Proteção contra colisão de nomes/comandantes (`deck-style.service.js`, `decks.handlers.js`, `decks.view.js`, `decklist-share-modal.view.js`):**
+  - Adicionados helpers `resolveUniqueNewDeckKey` e `findCollidingDeckKey` checando todos os decks existentes (registrados, metadados, decklists salvas e partidas, case-insensitive).
+  - Cadastrar um novo deck (ou importar um deck compartilhado) com o mesmo comandante/nome de um deck existente **nunca mais sobrescreve o original**: o Bilio aloca automaticamente uma chave única (`Nome #2`, `#3`, etc.), mantém o comandante real no deck e preserva a lista e metadados do original intactos.
+  - Sugestão automática de nome único ao selecionar comandante repetido no Scryfall + aviso inline ao vivo no formulário **Novo Deck** quando há colisão de nome.
+- **Backup automático de segurança (`decklist-storage.service.js`, `storage.service.js`):**
+  - Antes de qualquer substituição brusca de uma decklist existente, o Bilio salva automaticamente um snapshot local (`cmt_decklist_safety_v1`, ring buffer dos últimos 8 snapshots).
 
 ### 2026-12-20 — `v3.30.0`: Deckbuilder Pro (Pacotes 1, 2 & 3) + Vitória Automática em 1v1
 - **Pacote 1 — Controle Total de Edição (`deck-builder-tools.view.js`, `deck-detail-builder.view.js`, `deck-detail-cards.view.js`, `deck-card-browser-modal.view.js`, `decks.handlers.js`, `decklist-storage.service.js`):**

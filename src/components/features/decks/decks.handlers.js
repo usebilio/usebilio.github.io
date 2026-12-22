@@ -1,6 +1,6 @@
 import { state, getActiveFormat, createEmptyDecklistFilters } from '../../../lib/state/store.js';
 import { isEn, tr } from '../../../services/i18n.service.js';
-import { getFilteredMatches, reassignDeckMatches } from '../../../lib/data/matches.repository.js';
+import { getMatches, getFilteredMatches, reassignDeckMatches } from '../../../lib/data/matches.repository.js';
 import { MANA_ORDER } from '../../../lib/constants/mana-identity.data.js';
 import {
   favoriteDecks,
@@ -11,6 +11,7 @@ import {
   saveDeckMeta,
   registerDeck,
   unregisterDeck,
+  resolveUniqueNewDeckKey,
   getDeckCommanderInfo,
   getDeckColorIdentity,
   getEnemyCmdColorIdentity,
@@ -29,6 +30,7 @@ import {
   selectDeckForAnalyzer
 } from '../../../lib/deck-analysis/deck-analysis-meta.js';
 import {
+  getAllSavedDecklists,
   getSavedDecklistText,
   saveDecklistText,
   getDeckCardsCacheEntry,
@@ -1397,7 +1399,12 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
           ? `${state.newDeckDraft.cmd1} // ${state.newDeckDraft.cmd2}`
           : (state.newDeckDraft.cmd1 || state.newDeckDraft.cmd2 || '');
         if (autoName) {
-          state.newDeckDraft.name = autoName;
+          const existingKeys = [
+            ...Object.keys(getAllSavedDecklists()),
+            ...getMatches().map(m => m && m.deck).filter(Boolean)
+          ];
+          const uniqueAuto = resolveUniqueNewDeckKey(autoName, existingKeys);
+          state.newDeckDraft.name = uniqueAuto.deckKey || autoName;
           state.newDeckDraft.nameAutoFilled = true;
         }
       }
@@ -1476,7 +1483,14 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 
     const borrowed = Boolean(d.borrowed) || /\(emprestado\)/i.test(rawName);
     const baseName = rawName.replace(/\s*\((?:emprestado|borrowed)\)/gi, '').trim();
-    const deckKey = borrowed ? `${baseName} (emprestado)` : baseName;
+    const desiredDeckKey = borrowed ? `${baseName} (emprestado)` : baseName;
+    const existingKeys = [
+      ...Object.keys(getAllSavedDecklists()),
+      ...getMatches().map(m => m && m.deck).filter(Boolean)
+    ];
+    const uniqueRes = resolveUniqueNewDeckKey(desiredDeckKey, existingKeys);
+    const deckKey = uniqueRes.deckKey;
+    const finalBaseName = deckKey.replace(/\s*\((?:emprestado|borrowed)\)/gi, '').trim();
 
     // Resolve colors: user-picked OR Scryfall commander card OR known lookup
     let colors = MANA_ORDER.filter(c => (d.colors || []).includes(c));
@@ -1501,7 +1515,8 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 
     registerDeck(deckKey, state.format);
 
-    const nextMeta = { ...(deckMeta[deckKey] || {}), customName: baseName };
+    // Always initialize fresh metadata for a new deck so an existing deck is never overwritten
+    const nextMeta = { customName: finalBaseName };
     if (cmd1 || partner) {
       nextMeta.cmdCustom = true;
       nextMeta.partner = partner;
@@ -1538,12 +1553,19 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckXrayDecklistDraftDeck = '';
     state.deckXrayError = '';
 
+    const collisionSuffix = uniqueRes.renamed
+      ? tr(` (salvo como "${finalBaseName}" para preservar seu deck original "${baseName}")`, ` (saved as "${finalBaseName}" to protect your original "${baseName}")`)
+      : '';
+
     if (startMode === 'paste') {
       saveDecklistText(deckKey, rawPasteList);
       state.deckDetailTab = 'decklist';
       state.decklistGroupBy = 'template';
       state.deckBuilderOpen = false;
       onDataChange();
+      if (uniqueRes.renamed) {
+        showToast(tr(`Novo deck criado como "${finalBaseName}"! Seu deck original "${baseName}" foi mantido intacto.`, `New deck created as "${finalBaseName}"! Your original "${baseName}" was kept intact.`));
+      }
       runDeckXrayAnalysis(deckKey, render, { fromSaved: true });
       return true;
     }
@@ -1577,14 +1599,14 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
         }
       }
       onDataChange();
-      showToast(tr(`Deck "${baseName}" criado! Bancada de Construção pronta.`, `Deck "${baseName}" created! Deck Blueprint ready.`));
+      showToast(tr(`Deck "${finalBaseName}" criado! Bancada de Construção pronta.${collisionSuffix}`, `Deck "${finalBaseName}" created! Deck Blueprint ready.${collisionSuffix}`));
       return true;
     }
 
     state.deckDetailTab = 'summary';
     state.deckBuilderOpen = false;
     onDataChange();
-    showToast(tr(`Deck "${baseName}" adicionado à sua garagem!`, `Deck "${baseName}" added to your shelf!`));
+    showToast(tr(`Deck "${finalBaseName}" adicionado à sua garagem!${collisionSuffix}`, `Deck "${finalBaseName}" added to your shelf!${collisionSuffix}`));
     return true;
   }
 

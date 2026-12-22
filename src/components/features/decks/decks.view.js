@@ -8,8 +8,12 @@ import {
   deckDisplayName,
   getColorComboLabel,
   getDeckFolders,
-  getDeckFolder
+  getDeckFolder,
+  findCollidingDeckKey,
+  resolveUniqueNewDeckKey
 } from '../../../lib/decks/deck-style.service.js';
+import { getMatches } from '../../../lib/data/matches.repository.js';
+import { getAllSavedDecklists } from '../../../services/decklist-storage.service.js';
 import { canPairAsCommanders } from '../../../lib/deck-analysis/deck-legality.js';
 import { getBracketDef } from '../../../lib/deck-analysis/commander-brackets.data.js';
 import { esc, fmtPct, wrClass, wrBarColor } from '../../../lib/utils/formatters.js';
@@ -129,6 +133,27 @@ function renderNewDeckPanel() {
     ? canPairAsCommanders(draft.cmd1Card, draft.cmd2Card)
     : null;
 
+  const fallbackName = draft.cmd1
+    ? (draft.partner && draft.cmd2 ? `${draft.cmd1} // ${draft.cmd2}` : draft.cmd1)
+    : '';
+  const candidateRawName = String(draft.name || '').trim() || String(fallbackName || '').trim();
+  const candidateBorrowed = Boolean(draft.borrowed) || /\(emprestado\)/i.test(candidateRawName);
+  const candidateBase = candidateRawName.replace(/\s*\((?:emprestado|borrowed)\)/gi, '').trim();
+  const candidateKey = candidateBase ? (candidateBorrowed ? `${candidateBase} (emprestado)` : candidateBase) : '';
+  const existingKeys = candidateKey
+    ? [...Object.keys(getAllSavedDecklists()), ...getMatches().map(m => m && m.deck).filter(Boolean)]
+    : [];
+  const collidingKey = candidateKey ? findCollidingDeckKey(candidateKey, existingKeys) : '';
+  const uniquePreview = collidingKey ? resolveUniqueNewDeckKey(candidateKey, existingKeys) : null;
+  const collisionNoticeHtml = (collidingKey && uniquePreview && uniquePreview.renamed) ? `
+    <div class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-[#F1D27A]/55 border border-[#4E3626] text-[11px] font-bold leading-snug">
+      ${esc(tr(
+        `Você já tem um deck chamado "${collidingKey}". Seu deck original nunca será substituído — dê outro apelido ou o Bilio criará automaticamente como "${uniquePreview.deckKey}".`,
+        `You already have a deck named "${collidingKey}". Your original deck will never be overwritten — pick another nickname or Bilio will create it as "${uniquePreview.deckKey}".`
+      ))}
+    </div>
+  ` : '';
+
   const submitLabel = startMode === 'paste'
     ? tr('Salvar e Analisar Decklist →', 'Save & Analyze Decklist →')
     : (startMode === 'builder'
@@ -211,6 +236,7 @@ function renderNewDeckPanel() {
               <input id="new-deck-name" type="text" value="${esc(draft.name)}"
                 placeholder="${esc(activeFmt.cmdFormat ? tr('Preenchido pelo comandante ou dê um apelido', 'Auto-filled from commander or enter a nickname') : tr('Ex.: Mono Red Burn, Dimir Tempo...', 'e.g. Mono Red Burn, Dimir Tempo...'))}"
                 class="w-full px-3 py-2 text-xs" />
+              ${collisionNoticeHtml}
             </div>
           `}
 
@@ -226,6 +252,7 @@ function renderNewDeckPanel() {
               <input id="new-deck-name" type="text" value="${esc(draft.name)}"
                 placeholder="${esc(tr('Preenchido pelos comandantes ou dê um apelido', 'Auto-filled from commanders or enter a nickname'))}"
                 class="w-full px-3 py-2 text-xs" />
+              ${collisionNoticeHtml}
             </div>
           ` : ''}
 

@@ -40,10 +40,46 @@ export function getSavedDecklistText(deckKey) {
   return typeof map[clean] === 'string' ? map[clean] : '';
 }
 
+const DECKLIST_SAFETY_MAX = 8;
+
+function pushDecklistSafetyBackup(deckKey, prevText) {
+  const prev = String(prevText || '').trim();
+  if (!deckKey || deckKey === DA_DRAFT_KEY || !prev) return;
+  const prevLines = prev.split(/\r?\n/).filter(l => l.trim()).length;
+  if (prevLines < 3) return;
+  const list = readJson(STORAGE_KEYS.DECKLIST_SAFETY_BACKUP, []);
+  const arr = Array.isArray(list) ? list.slice() : [];
+  if (arr.length && arr[0].deckKey === deckKey && arr[0].rawText === prev) return;
+  arr.unshift({
+    deckKey,
+    savedAt: new Date().toISOString(),
+    lineCount: prevLines,
+    rawText: prev.slice(0, 24000)
+  });
+  writeJson(STORAGE_KEYS.DECKLIST_SAFETY_BACKUP, arr.slice(0, DECKLIST_SAFETY_MAX), { silent: true });
+}
+
+export function getDecklistSafetyBackups(deckKey = '') {
+  const list = readJson(STORAGE_KEYS.DECKLIST_SAFETY_BACKUP, []);
+  const arr = Array.isArray(list) ? list : [];
+  const clean = String(deckKey || '').trim().toLowerCase();
+  return clean ? arr.filter(x => String(x?.deckKey || '').toLowerCase() === clean) : arr;
+}
+
 export function saveDecklistText(deckKey, rawText, { silent = false } = {}) {
   const clean = String(deckKey || '').trim() || DA_DRAFT_KEY;
   const map = daLoadSavedDecklists();
-  if (String(rawText || '').trim()) {
+  const prevRaw = typeof map[clean] === 'string' ? map[clean].trim() : '';
+  const nextRaw = String(rawText || '').trim();
+  if (clean !== DA_DRAFT_KEY && prevRaw && prevRaw !== nextRaw) {
+    const prevLines = prevRaw.split(/\r?\n/).filter(l => l.trim()).length;
+    const nextLines = nextRaw ? nextRaw.split(/\r?\n/).filter(l => l.trim()).length : 0;
+    // Automatically snapshot before any major wipe/replacement so a decklist is never silently lost
+    if (prevLines >= 3 && (nextLines === 0 || nextLines <= Math.floor(prevLines * 0.6))) {
+      pushDecklistSafetyBackup(clean, prevRaw);
+    }
+  }
+  if (nextRaw) {
     map[clean] = String(rawText).slice(0, 24000);
   } else {
     delete map[clean];

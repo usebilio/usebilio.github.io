@@ -27,6 +27,7 @@ export const STORAGE_KEYS = Object.freeze({
   FRIENDS_PREFS: 'cmt_friends_prefs_v1',
   SOUND_ENABLED: 'cmt_sound_enabled_v1',
   DECKLISTS: 'cmt_decklists_v1',
+  DECKLIST_SAFETY_BACKUP: 'cmt_decklist_safety_v1',
   WHATS_NEW_SEEN: 'cmt_whats_new_seen_v1'
 });
 
@@ -46,6 +47,7 @@ function notifyMutation(key) {
     || key === STORAGE_KEYS.SOUND_ENABLED
     || key === STORAGE_KEYS.THEME_EXPLICIT
     || key === STORAGE_KEYS.CLOUD_SYNC_DIRTY
+    || key === STORAGE_KEYS.DECKLIST_SAFETY_BACKUP
     || key === STORAGE_KEYS.WHATS_NEW_SEEN
   ) return;
   mutationListeners.forEach(fn => {

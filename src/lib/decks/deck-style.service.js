@@ -225,6 +225,48 @@ export function isRegisteredDeck(deckKey, fmtKey = 'commander') {
   return registeredDecks.some(x => x.deck === deckKey && (x.format || 'commander') === fmtKey);
 }
 
+function buildOccupiedDeckKeyMap(extraExistingKeys = []) {
+  const occupied = new Map(); // lower -> original key
+  const add = (k) => {
+    const clean = String(k || '').trim();
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    if (!occupied.has(low)) occupied.set(low, clean);
+  };
+  registeredDecks.forEach(x => add(x && x.deck));
+  Object.keys(deckMeta).forEach(add);
+  if (Array.isArray(extraExistingKeys)) extraExistingKeys.forEach(add);
+  return occupied;
+}
+
+export function findCollidingDeckKey(candidateKey, extraExistingKeys = []) {
+  const clean = String(candidateKey || '').trim();
+  if (!clean) return '';
+  const occupied = buildOccupiedDeckKeyMap(extraExistingKeys);
+  return occupied.get(clean.toLowerCase()) || '';
+}
+
+export function resolveUniqueNewDeckKey(desiredKey, extraExistingKeys = []) {
+  const clean = String(desiredKey || '').trim();
+  if (!clean) return { deckKey: '', renamed: false, collidedWith: '' };
+  const occupied = buildOccupiedDeckKeyMap(extraExistingKeys);
+  const exactHit = occupied.get(clean.toLowerCase());
+  if (!exactHit) {
+    return { deckKey: clean, renamed: false, collidedWith: '' };
+  }
+  const hasBorrowedSuffix = /\s*\((?:emprestado|borrowed)\)\s*$/i.test(clean);
+  const suffix = hasBorrowedSuffix ? ' (emprestado)' : '';
+  const withoutBorrowed = clean.replace(/\s*\((?:emprestado|borrowed)\)\s*$/i, '').trim();
+  const stem = withoutBorrowed.replace(/\s+#\d+$/i, '').trim() || withoutBorrowed;
+  let n = 2;
+  let candidate = `${stem} #${n}${suffix}`;
+  while (occupied.has(candidate.toLowerCase()) && n < 999) {
+    n += 1;
+    candidate = `${stem} #${n}${suffix}`;
+  }
+  return { deckKey: candidate, renamed: true, collidedWith: exactHit };
+}
+
 export function registerDeck(deckKey, fmtKey = 'commander') {
   const clean = String(deckKey || '').trim();
   if (!clean) return false;
