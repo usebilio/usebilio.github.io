@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.31.0` (`usebilio/usebilio.github.io` · `103` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.33.0` (`usebilio/usebilio.github.io` · `103` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,24 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-22 — `v3.33.0`: Títulos Alternativos (`flavor_name` UB/Secret Lair) + Arte Selecionada no Compartilhamento
+- **Busca e preservação de `flavor_name` em todo o Magic (`scryfall-autocomplete.service.js`, `scryfall-collection.service.js`, `decks.handlers.js`, `decks.view.js`):**
+  - Autocomplete do Contador de Vida e busca de comandantes em **Novo Deck** agora consultam `is:flavorname` em paralelo no Scryfall.
+  - Cartas *Universes Beyond* / *Secret Lair* (ex.: Miku, Skeletor, Godzilla, Marvel, Drácula) mantêm seu título alternativo (`flavor_name`) e arte oficial da edição no Contador de Vida, Reportar Partida, Histórico e Garagem de Decks em vez de serem sobrescritas pelo nome canônico.
+- **Arte selecionada do deck no compartilhamento e exportação (`decklist-share-modal.view.js`, `decklist-storage.service.js`, `scryfall-art.service.js`):**
+  - O **Card do Deck (PNG + QR)** prioriza a arte personalizada escolhida no deck (`cardPrints` / `artCrop`) em vez da arte padrão do Scryfall.
+  - Exportações (link interativo `#deck=`, página pública `?d=`, texto e `.txt`) preservam automaticamente `(SET) Nº` das artes selecionadas no deck.
+
+### 2026-12-22 — `v3.32.0`: Contador de Vida — UX de Mesa (Botões Maiores, Roleta de Sorteio, Menu Rotacionado & Segurar ±10)
+- **Botões maiores e mais fáceis de tocar à distância (`life-counter.view.js`, `components.css`):**
+  - Áreas de toque ampliadas para Dano de Comandante, Veneno, Passar Turno, Conceder, K.O., `−`/`+` (`48px–56px`) e `−5`/`+5`, além dos controles internos do painel do jogador.
+- **Roleta visual ao Sortear Jogador (`life-counter.handlers.js`, `life-counter.view.js`, `life-counter.service.js`, `components.css`):**
+  - Fecha o Hub automaticamente e percorre os quadrantes com destaque desacelerando até travar no jogador sorteado, exibindo o selo **"COMEÇA JOGANDO!"** na orientação dele.
+- **Menu de Dano de Comandante na orientação do jogador (`life-counter.view.js`, `components.css`):**
+  - O painel do jogador agora rotaciona (`0°`, `180°`, `+90°`, `-90°`) acompanhando o quadrante de quem abriu, com **Dano de Comandante** e **Veneno** movidos para o topo do menu.
+- **Segurar `−` ou `+` para `−10` / `+10` (`life-counter.handlers.js`, `components.css`):**
+  - Pressão longa (~420ms) em `−` ou `+` altera 10 de vida (com repetição contínua se mantido pressionado, supressão do clique `±1` ao soltar e bloqueio de seleção/menu de contexto no celular).
 
 ### 2026-12-22 — `v3.31.0`: Blindagem Anti-Sobrescrita de Decks + Backup Automático de Segurança
 - **Proteção contra colisão de nomes/comandantes (`deck-style.service.js`, `decks.handlers.js`, `decks.view.js`, `decklist-share-modal.view.js`):**

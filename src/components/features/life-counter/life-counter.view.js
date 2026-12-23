@@ -131,8 +131,11 @@ function lcRenderQuadrant(slot, lc) {
     player.ringLevel > 0 ? `<span class="px-1.5 py-0.5 rounded-md text-xs font-black bg-[#FCF8F0] text-[#4E3626] border border-[#4E3626] inline-flex items-center gap-0.5" title="${esc(tr('O Anel', 'The Ring'))}">${lcIcon('ring', 12)}<span>${player.ringLevel}</span></span>` : ''
   ].filter(Boolean).join('');
 
+  const isRouletteSpot = Boolean(lcUiState.rouletteActive && lcUiState.rouletteSeat === player.seat);
+  const isRouletteWinner = Boolean(!lcUiState.rouletteActive && lcUiState.rouletteWinnerSeat === player.seat);
+
   return `
-    <div class="lc-quadrant ${spanClass} ${isActive && !eliminated ? 'lc-active-seat' : ''} ${hasArt ? 'lc-has-art' : ''}"
+    <div class="lc-quadrant ${spanClass} ${isActive && !eliminated ? 'lc-active-seat' : ''} ${hasArt ? 'lc-has-art' : ''} ${isRouletteSpot ? 'lc-roulette-highlight' : ''} ${isRouletteWinner ? 'lc-roulette-winner' : ''}"
       style="background:${tileBg};color:${textColor};">
       <div class="lc-inner ${rotClass} p-2.5 sm:p-3">
         ${hasArt ? `
@@ -141,67 +144,67 @@ function lcRenderQuadrant(slot, lc) {
           </div>
           <div class="lc-art-scrim" aria-hidden="true"></div>
         ` : ''}
-        <!-- Top Utility Row: padded inward so center Hub button never overlaps corner badges -->
-        <div class="flex items-center justify-between gap-1.5 z-20 relative ${rotClass === 'lc-rot-90' || rotClass === 'lc-rot-neg90' ? 'lc-rot-safe' : 'px-1'}">
-          <div class="flex items-center gap-1 flex-wrap">
+        <!-- Top Utility Row: +30% enlarged tabletop touch targets across 1v1, 3P & 4P -->
+        <div class="flex items-center justify-between gap-2 z-20 relative ${rotClass === 'lc-rot-90' || rotClass === 'lc-rot-neg90' ? 'lc-rot-safe' : 'px-1'}">
+          <div class="flex items-center gap-1.5 flex-wrap">
             ${lc.commanderDamageEnabled ? `
               <button type="button" data-lc-open-sheet="${esc(player.id)}"
-                class="px-2 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1 cursor-pointer border-[1.5px] border-[#4E3626] ${maxCmd >= 21 ? 'bg-[#D7653A] text-[#FCF8F0]' : (maxCmd >= 14 ? 'bg-[#F1D27A] text-[#4E3626]' : (isBattery ? 'bg-[#26221D] text-[#F1D27A]' : 'bg-[#FCF8F0]/90 text-[#4E3626]'))}"
+                class="lc-util-btn px-3.5 sm:px-4 rounded-xl text-base sm:text-lg font-black inline-flex items-center gap-1.5 cursor-pointer border-2 border-[#4E3626] shadow-[2px_2px_0_#4E3626] active:scale-95 transition ${maxCmd >= 21 ? 'bg-[#D7653A] text-[#FCF8F0]' : (maxCmd >= 14 ? 'bg-[#F1D27A] text-[#4E3626]' : (isBattery ? 'bg-[#26221D] text-[#F1D27A]' : 'bg-[#FCF8F0]/95 text-[#4E3626]'))}"
                 aria-label="${esc(tr(`Dano de comandante em ${player.name}`, `Commander damage on ${player.name}`))}">
-                ${lcIcon('cmd', 13)}
+                ${lcIcon('cmd', 22)}
                 <span class="tabular-nums">${maxCmd}</span>
               </button>
             ` : ''}
             ${lc.poisonEnabled ? `
               <button type="button" data-lc-open-sheet="${esc(player.id)}"
-                class="px-2 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1 cursor-pointer border-[1.5px] border-[#4E3626] ${player.poison >= 10 ? 'bg-[#D7653A] text-[#FCF8F0]' : (isBattery ? 'bg-[#26221D] text-[#C8CF7A]' : 'bg-[#FCF8F0]/90 text-[#4E3626]')}">
-                ${lcIcon('poison', 13)}
+                class="lc-util-btn px-3.5 sm:px-4 rounded-xl text-base sm:text-lg font-black inline-flex items-center gap-1.5 cursor-pointer border-2 border-[#4E3626] shadow-[2px_2px_0_#4E3626] active:scale-95 transition ${player.poison >= 10 ? 'bg-[#D7653A] text-[#FCF8F0]' : (isBattery ? 'bg-[#26221D] text-[#C8CF7A]' : 'bg-[#FCF8F0]/95 text-[#4E3626]')}">
+                ${lcIcon('poison', 22)}
                 <span class="tabular-nums">${player.poison}</span>
               </button>
             ` : ''}
             ${emblemsHtml}
           </div>
 
-          <div class="flex items-center gap-1 shrink-0">
+          <div class="flex items-center gap-1.5 shrink-0">
             ${isActive && !eliminated ? `
               <button type="button" data-lc-toggle-concede="${esc(player.id)}"
                 title="${esc(tr('Eu concedo — sair da partida sem ser derrotado', 'I concede — leave the game without being defeated'))}"
                 aria-label="${esc(tr(`Eu concedo (${player.name})`, `I concede (${player.name})`))}"
-                class="px-2 py-1 rounded-lg text-xs font-extrabold cursor-pointer border border-[#4E3626]/70 ${isBattery ? 'bg-[#26221D] text-[#F29880]' : 'bg-[#FCF8F0]/80 text-[#D7653A]'} hover:bg-[#D7653A] hover:text-[#FCF8F0] inline-flex items-center gap-1">
-                ${lcIcon('flag', 12)}
+                class="lc-util-btn px-3 sm:px-3.5 rounded-xl text-sm sm:text-base font-black cursor-pointer border-2 border-[#4E3626]/80 shadow-[2px_2px_0_#4E3626] active:scale-95 transition ${isBattery ? 'bg-[#26221D] text-[#F29880]' : 'bg-[#FCF8F0]/90 text-[#D7653A]'} hover:bg-[#D7653A] hover:text-[#FCF8F0] inline-flex items-center justify-center gap-1">
+                ${lcIcon('flag', 21)}
               </button>
               <button type="button" data-lc-pass-turn="1"
-                class="px-2.5 py-1 rounded-lg text-xs font-black cursor-pointer border-2 border-[#4E3626] bg-[#F1D27A] text-[#4E3626] shadow-[2px_2px_0_#4E3626] inline-flex items-center gap-1">
+                class="lc-util-btn px-4 sm:px-5 rounded-xl text-sm sm:text-base font-black cursor-pointer border-2 border-[#4E3626] bg-[#F1D27A] text-[#4E3626] shadow-[2px_2px_0_#4E3626] active:scale-95 transition inline-flex items-center gap-1.5">
                 <span>${lc.turnTimerEnabled ? formatClockSeconds(lc.turnElapsedSec) : `T${lc.turnNumber}`}</span>
-                <span class="inline-flex items-center gap-0.5">${esc(tr('Passar', 'Pass'))}${lcIcon('arrowRight', 12)}</span>
+                <span class="inline-flex items-center gap-1">${esc(tr('Passar', 'Pass'))}${lcIcon('arrowRight', 20)}</span>
               </button>
             ` : (!eliminated ? `
               <button type="button" data-lc-toggle-concede="${esc(player.id)}"
                 title="${esc(tr('Eu concedo — sair da partida sem ser derrotado', 'I concede — leave the game without being defeated'))}"
-                class="px-2 py-1 rounded-lg text-xs font-extrabold cursor-pointer border border-[#4E3626]/65 ${isBattery ? 'bg-[#26221D] text-[#F29880]' : 'bg-[#FCF8F0]/80 text-[#D7653A]'} hover:bg-[#D7653A] hover:text-[#FCF8F0] inline-flex items-center gap-1">
-                ${lcIcon('flag', 11)}
-                <span>${esc(tr('Conceder', 'Concede'))}</span>
+                class="lc-util-btn px-3 sm:px-3.5 rounded-xl text-sm sm:text-base font-black cursor-pointer border-2 border-[#4E3626]/75 shadow-[2px_2px_0_#4E3626] active:scale-95 transition ${isBattery ? 'bg-[#26221D] text-[#F29880]' : 'bg-[#FCF8F0]/90 text-[#D7653A]'} hover:bg-[#D7653A] hover:text-[#FCF8F0] inline-flex items-center gap-1.5">
+                ${lcIcon('flag', 20)}
+                <span class="hidden sm:inline">${esc(tr('Conceder', 'Concede'))}</span>
               </button>
               <button type="button" data-lc-toggle-ko="${esc(player.id)}"
                 title="${esc(tr('Marcar jogador como Derrotado (K.O.)', 'Mark player as Defeated (K.O.)'))}"
-                class="px-2 py-1 rounded-lg text-xs font-extrabold cursor-pointer border border-[#4E3626]/60 ${isBattery ? 'bg-[#26221D] text-[#B5AC9B]' : 'bg-[#FCF8F0]/75 text-[#745A46]'} hover:bg-[#D7653A] hover:text-[#FCF8F0]">
+                class="lc-util-btn px-3.5 sm:px-4 rounded-xl text-sm sm:text-base font-black cursor-pointer border-2 border-[#4E3626]/75 shadow-[2px_2px_0_#4E3626] active:scale-95 transition ${isBattery ? 'bg-[#26221D] text-[#B5AC9B]' : 'bg-[#FCF8F0]/90 text-[#4E3626]'} hover:bg-[#D7653A] hover:text-[#FCF8F0]">
                 K.O.
               </button>
             ` : '')}
           </div>
         </div>
 
-        <!-- Center Tap Area: Left (-1 / -5) | Giant Life + Name | Right (+1 / +5) -->
+        <!-- Center Tap Area: Left (-1 / hold -10 / -5) | Giant Life + Name | Right (+1 / hold +10 / +5) -->
         <div class="flex-1 grid grid-cols-3 items-center relative my-1">
           <!-- Left Minus Half -->
-          <div class="h-full flex flex-col items-start justify-center gap-1.5 z-10">
+          <div class="h-full flex flex-col items-start justify-center gap-2 z-10">
             <button type="button" data-lc-life-player="${esc(player.id)}" data-lc-life-delta="-1"
-              class="w-full flex-1 flex items-center justify-start pl-1 cursor-pointer bg-transparent border-0"
-              aria-label="${esc(tr(`Tirar 1 de vida de ${player.name}`, `Subtract 1 life from ${player.name}`))}">
-              <span class="w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-[#4E3626] flex items-center justify-center text-xl font-black shadow-[2px_2px_0_#4E3626] active:scale-90 transition ${isBattery ? 'bg-[#26221D] text-[#F6F0E4]' : 'bg-[#FCF8F0]/90 text-[#4E3626]'}">−</span>
+              class="w-full flex-1 flex items-center justify-start pl-1 cursor-pointer bg-transparent border-0 select-none"
+              aria-label="${esc(tr(`Tirar 1 de vida de ${player.name} (segure para -10)`, `Subtract 1 life from ${player.name} (hold for -10)`))}">
+              <span class="lc-life-circle rounded-full border-2 border-[#4E3626] flex items-center justify-center font-black shadow-[3px_3px_0_#4E3626] active:scale-90 transition ${isBattery ? 'bg-[#26221D] text-[#F6F0E4]' : 'bg-[#FCF8F0]/95 text-[#4E3626]'}">−</span>
             </button>
             <button type="button" data-lc-life-player="${esc(player.id)}" data-lc-life-delta="-5"
-              class="px-2 py-0.5 rounded-md text-xs font-black border border-[#4E3626]/60 cursor-pointer ${isBattery ? 'bg-[#26221D] text-[#B5AC9B]' : 'bg-[#FCF8F0]/75 text-[#4E3626]'}">
+              class="lc-life-five px-4 rounded-xl text-base sm:text-lg font-black border-2 border-[#4E3626]/75 shadow-[2px_2px_0_#4E3626] active:scale-95 transition cursor-pointer ${isBattery ? 'bg-[#26221D] text-[#B5AC9B]' : 'bg-[#FCF8F0]/90 text-[#4E3626]'}">
               −5
             </button>
           </div>
@@ -209,7 +212,7 @@ function lcRenderQuadrant(slot, lc) {
           <!-- Center Life Number + Name -->
           <div class="flex flex-col items-center justify-center text-center relative z-10 pointer-events-none">
             ${deltaAmt !== 0 ? `
-              <span class="mb-0.5 px-2 py-0.5 rounded-full text-xs font-black border-[1.5px] border-[#4E3626] tabular-nums ${deltaAmt > 0 ? 'bg-[#C8CF7A] text-[#263117]' : 'bg-[#D7653A] text-[#FCF8F0]'}">
+              <span class="mb-0.5 px-2.5 py-0.5 rounded-full text-sm font-black border-2 border-[#4E3626] tabular-nums ${deltaAmt > 0 ? 'bg-[#C8CF7A] text-[#263117]' : 'bg-[#D7653A] text-[#FCF8F0]'}">
                 ${deltaAmt > 0 ? `+${deltaAmt}` : deltaAmt}
               </span>
             ` : ''}
@@ -217,7 +220,7 @@ function lcRenderQuadrant(slot, lc) {
               ${player.life}
             </span>
             <button type="button" data-lc-open-sheet="${esc(player.id)}"
-              class="pointer-events-auto mt-1 px-2 py-0.5 rounded-md text-xs sm:text-sm font-black inline-flex items-center gap-1 max-w-full cursor-pointer hover:underline ${hasArt ? 'bg-[#1D1510]/65 border border-[#FCF8F0]/30' : ''}"
+              class="pointer-events-auto mt-1 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-black inline-flex items-center gap-1 max-w-full cursor-pointer hover:underline ${hasArt ? 'bg-[#1D1510]/65 border border-[#FCF8F0]/30' : ''}"
               style="color:${mutedColor};">
               <span class="px-1 rounded text-xs font-black" style="background:${accent.badge};color:${accent.badgeText};font-size:10px;">${orderPos}º</span>
               ${isMe ? `<span class="px-1.5 py-0.2 rounded font-black inline-flex items-center gap-0.5 border border-[#4E3626] ${isBattery || hasArt ? 'bg-[#F1D27A] text-[#4E3626]' : 'bg-[#4E3626] text-[#F1D27A]'}" style="font-size:10px;">${lcIcon('user', 10)}<span>${esc(tr('Você', 'You'))}</span></span>` : ''}
@@ -225,23 +228,23 @@ function lcRenderQuadrant(slot, lc) {
               <span class="truncate max-w-[110px]">${esc(player.name)}</span>
             </button>
             <button type="button" data-lc-open-sheet="${esc(player.id)}"
-              class="pointer-events-auto mt-0.5 px-2 py-0.5 rounded-md font-bold inline-flex items-center gap-1 max-w-[170px] cursor-pointer ${cmdLabel ? (hasArt ? 'bg-[#1D1510]/70 text-[#F1D27A] border border-[#F1D27A]/40' : 'bg-[#FCF8F0]/80 text-[#4E3626] border border-[#4E3626]/40') : 'opacity-65 hover:opacity-100'}"
-              style="font-size:10.5px;${!cmdLabel ? `color:${mutedColor};` : ''}"
+              class="pointer-events-auto mt-0.5 px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1 max-w-[180px] cursor-pointer ${cmdLabel ? (hasArt ? 'bg-[#1D1510]/70 text-[#F1D27A] border border-[#F1D27A]/40' : 'bg-[#FCF8F0]/85 text-[#4E3626] border border-[#4E3626]/40') : 'opacity-70 hover:opacity-100'}"
+              style="font-size:11px;${!cmdLabel ? `color:${mutedColor};` : ''}"
               title="${esc(cmdLabel ? cmdLabel : tr('Definir comandante e arte da carta', 'Set commander & card art'))}">
-              ${lcIcon('card', 11)}
+              ${lcIcon('card', 12)}
               <span class="truncate">${esc(cmdLabel || tr('+ Comandante', '+ Commander'))}</span>
             </button>
           </div>
 
           <!-- Right Plus Half -->
-          <div class="h-full flex flex-col items-end justify-center gap-1.5 z-10">
+          <div class="h-full flex flex-col items-end justify-center gap-2 z-10">
             <button type="button" data-lc-life-player="${esc(player.id)}" data-lc-life-delta="1"
-              class="w-full flex-1 flex items-center justify-end pr-1 cursor-pointer bg-transparent border-0"
-              aria-label="${esc(tr(`Somar 1 de vida em ${player.name}`, `Add 1 life to ${player.name}`))}">
-              <span class="w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-[#4E3626] flex items-center justify-center text-xl font-black shadow-[2px_2px_0_#4E3626] active:scale-90 transition ${isBattery ? 'bg-[#26221D] text-[#C8CF7A]' : 'bg-[#FCF8F0]/90 text-[#4E3626]'}">+</span>
+              class="w-full flex-1 flex items-center justify-end pr-1 cursor-pointer bg-transparent border-0 select-none"
+              aria-label="${esc(tr(`Somar 1 de vida em ${player.name} (segure para +10)`, `Add 1 life to ${player.name} (hold for +10)`))}">
+              <span class="lc-life-circle rounded-full border-2 border-[#4E3626] flex items-center justify-center font-black shadow-[3px_3px_0_#4E3626] active:scale-90 transition ${isBattery ? 'bg-[#26221D] text-[#C8CF7A]' : 'bg-[#FCF8F0]/95 text-[#4E3626]'}">+</span>
             </button>
             <button type="button" data-lc-life-player="${esc(player.id)}" data-lc-life-delta="5"
-              class="px-2 py-0.5 rounded-md text-xs font-black border border-[#4E3626]/60 cursor-pointer ${isBattery ? 'bg-[#26221D] text-[#B5AC9B]' : 'bg-[#FCF8F0]/75 text-[#4E3626]'}">
+              class="lc-life-five px-4 rounded-xl text-base sm:text-lg font-black border-2 border-[#4E3626]/75 shadow-[2px_2px_0_#4E3626] active:scale-95 transition cursor-pointer ${isBattery ? 'bg-[#26221D] text-[#B5AC9B]' : 'bg-[#FCF8F0]/90 text-[#4E3626]'}">
               +5
             </button>
           </div>
@@ -249,6 +252,19 @@ function lcRenderQuadrant(slot, lc) {
 
         <!-- Subtle bottom spacer so rotated edge stays balanced -->
         <div class="h-1"></div>
+
+        <!-- Starting Player Roulette Winner Spotlight Banner (oriented to THIS player!) -->
+        ${isRouletteWinner && !eliminated ? `
+          <div class="absolute inset-0 z-30 pointer-events-none flex items-center justify-center p-3">
+            <div class="px-4 py-2.5 rounded-2xl bg-[#F1D27A] text-[#4E3626] border-2 border-[#4E3626] shadow-[4px_4px_0_#4E3626] text-center lc-roulette-badge">
+              <div class="text-sm sm:text-base font-black tracking-wide inline-flex items-center justify-center gap-1.5">
+                ${lcIcon('crown', 18)}
+                <span>${esc(tr('COMEÇA JOGANDO!', 'GOES FIRST!'))}</span>
+              </div>
+              <div class="text-xs font-extrabold opacity-90 mt-0.5">${esc(player.name)}</div>
+            </div>
+          </div>
+        ` : ''}
 
         <!-- Defeated / K.O. or Conceded Stamp Overlay -->
         ${eliminated ? `
@@ -279,7 +295,7 @@ function lcRenderQuadrant(slot, lc) {
   `;
 }
 
-function lcRenderPlayerSheet(lc) {
+function lcRenderPlayerSheet(lc, slots = []) {
   const pid = lcUiState.activePlayerSheetId;
   if (!pid) return '';
   const player = lc.players.find(p => p.id === pid);
@@ -291,17 +307,85 @@ function lcRenderPlayerSheet(lc) {
   const opponents = lc.players.filter(o => o.id !== player.id);
   const cmdRows = opponents.concat([player]);
 
+  const slot = slots.find(s => s && s.player && s.player.id === player.id);
+  const rotClass = slot ? slot.rotClass : '';
+  const sheetRotClass = rotClass === 'lc-rot-90'
+    ? 'lc-sheet-rot-90'
+    : (rotClass === 'lc-rot-neg90'
+      ? 'lc-sheet-rot-neg90'
+      : (rotClass === 'lc-rot-180' ? 'lc-sheet-rot-180' : ''));
+
+  const cmdDamageSectionHtml = lc.commanderDamageEnabled ? `
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <span class="text-xs font-black uppercase tracking-wide inline-flex items-center gap-1.5">${lcIcon('cmd', 15)}<span>${esc(tr('Dano de Comandante Individual', 'Individual Commander Damage'))}</span></span>
+        <button type="button" data-lc-toggle-flag="syncCmdToLife"
+          class="px-2.5 py-1 rounded-lg text-xs font-extrabold border-[1.5px] border-[#4E3626] cursor-pointer inline-flex items-center gap-1 ${lc.syncCmdToLife ? 'bg-[#C8CF7A] text-[#263117]' : 'bg-[#FCF8F0] text-muted'}">
+          ${lc.syncCmdToLife ? `${lcIcon('check', 13)}<span>${esc(tr('Desconta vida', 'Links to life'))}</span>` : esc(tr('Só marcador', 'Tracker only'))}
+        </button>
+      </div>
+      <div class="space-y-2">
+        ${cmdRows.map(src => {
+          const isSelf = src.id === player.id;
+          const sAcc = LC_SEAT_ACCENTS[src.seat % LC_SEAT_ACCENTS.length];
+          const dmg = getCommanderDamageFrom(player, src.id);
+          const pct = Math.min(100, Math.round((dmg / 21) * 100));
+          const lethal = dmg >= 21;
+          const warn = dmg >= 14 && dmg < 21;
+          const barCol = lethal ? '#D7653A' : (warn ? '#E2A64B' : '#4A5530');
+          return `
+            <div class="rounded-xl p-2.5 bg-[#F3ECE0] border-[1.5px] border-[#4E3626] ${isSelf ? 'opacity-85' : ''}">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0 flex items-center gap-1.5">
+                  <span class="w-3 h-3 rounded-full border border-[#4E3626] shrink-0" style="background:${sAcc.dot}"></span>
+                  <span class="text-xs sm:text-sm font-extrabold truncate">${esc(isSelf ? tr(`${src.name} (Próprio)`, `${src.name} (Self)`) : src.name)}</span>
+                </div>
+                <div class="inline-flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-lc-cmd-target="${esc(player.id)}" data-lc-cmd-source="${esc(src.id)}" data-lc-cmd-delta="-1" class="nb-btn px-4 py-2.5 min-h-[50px] text-base font-black">−1</button>
+                  <span class="min-w-[60px] text-center text-base font-black tabular-nums px-2.5 py-2 rounded-lg border-2 border-[#4E3626] ${lethal ? 'bg-[#D7653A] text-[#FCF8F0]' : (warn ? 'bg-[#F1D27A]' : 'bg-[#FCF8F0]')}">${dmg}/21</span>
+                  <button type="button" data-lc-cmd-target="${esc(player.id)}" data-lc-cmd-source="${esc(src.id)}" data-lc-cmd-delta="1" class="nb-btn nb-btn-yellow px-4 py-2.5 min-h-[50px] text-base font-black">+1</button>
+                  <button type="button" data-lc-cmd-target="${esc(player.id)}" data-lc-cmd-source="${esc(src.id)}" data-lc-cmd-delta="5" class="nb-btn px-3.5 py-2.5 min-h-[50px] text-base font-black">+5</button>
+                </div>
+              </div>
+              <div class="mt-1.5 h-1.5 rounded-full bg-[#FCF8F0] overflow-hidden border border-[#4E3626]/30">
+                <div class="h-full" style="width:${pct}%;background:${barCol};"></div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  const poisonSectionHtml = lc.poisonEnabled ? `
+    <div class="nb-subtle p-3 flex items-center justify-between gap-2">
+      <div>
+        <div class="text-xs sm:text-sm font-black inline-flex items-center gap-1.5">${lcIcon('poison', 15)}<span>${esc(tr('Marcadores de Veneno', 'Poison Counters'))}</span></div>
+        <div class="text-xs text-muted font-medium">${esc(tr('10+ veneno = Derrotado (K.O.)', '10+ poison = Defeated (K.O.)'))}</div>
+      </div>
+      <div class="inline-flex items-center gap-1.5">
+        <button type="button" data-lc-poison-player="${esc(player.id)}" data-lc-poison-delta="-1" class="nb-btn px-4 py-2.5 min-h-[50px] text-base font-black">−1</button>
+        <span class="min-w-[60px] text-center text-base font-black tabular-nums px-2.5 py-2 rounded-lg border-2 border-[#4E3626] ${player.poison >= 10 ? 'bg-[#D7653A] text-[#FCF8F0]' : 'bg-[#FCF8F0]'}">${player.poison}/10</span>
+        <button type="button" data-lc-poison-player="${esc(player.id)}" data-lc-poison-delta="1" class="nb-btn nb-btn-yellow px-4 py-2.5 min-h-[50px] text-base font-black">+1</button>
+      </div>
+    </div>
+  ` : '';
+
   return `
-    <div id="lc-player-sheet-backdrop" data-scroll-key="lc-sheet-bg-${esc(player.id)}" class="absolute inset-0 z-[90] bg-[#241610]/70 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div id="lc-player-sheet-card" data-scroll-key="lc-sheet-${esc(player.id)}" class="nb-card w-full max-w-md max-h-[90dvh] overflow-y-auto scroll-thin p-4 sm:p-5 space-y-4">
+    <div id="lc-player-sheet-backdrop" data-scroll-key="lc-sheet-bg-${esc(player.id)}" class="lc-sheet-backdrop bg-[#241610]/70">
+      <div id="lc-player-sheet-card" data-scroll-key="lc-sheet-${esc(player.id)}" class="nb-card w-full max-w-md max-h-[90dvh] overflow-y-auto scroll-thin p-4 sm:p-5 space-y-4 ${sheetRotClass}" data-lc-sheet-rot="${esc(rotClass || '0')}">
         <div class="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-[#4E3626]">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-4 h-4 rounded-full border-2 border-[#4E3626] shrink-0" style="background:${accent.dot}"></span>
             <span class="text-base font-black truncate">${esc(player.name)}</span>
-            <span class="px-2 py-0.5 rounded-md text-xs font-black bg-[#F1D27A] border border-[#4E3626] tabular-nums inline-flex items-center gap-1">${player.life} ${lcIcon('heart', 12)}</span>
+            <span class="px-2.5 py-0.5 rounded-md text-xs font-black bg-[#F1D27A] border border-[#4E3626] tabular-nums inline-flex items-center gap-1">${player.life} ${lcIcon('heart', 12)}</span>
           </div>
-          <button type="button" id="btn-lc-close-sheet" class="nb-btn px-2 py-1 text-xs inline-flex items-center justify-center" aria-label="${esc(tr('Fechar', 'Close'))}">${lcIcon('close', 14)}</button>
+          <button type="button" id="btn-lc-close-sheet" class="nb-btn px-3.5 py-2 min-h-[48px] text-base inline-flex items-center justify-center" aria-label="${esc(tr('Fechar', 'Close'))}">${lcIcon('close', 20)}</button>
         </div>
+
+        <!-- Commander Damage & Poison right at the top for fast tabletop tapping -->
+        ${cmdDamageSectionHtml}
+        ${poisonSectionHtml}
 
         <!-- Rename + Quick Actions (Starter & Manual K.O.) -->
         <div class="space-y-2.5">
@@ -485,63 +569,7 @@ function lcRenderPlayerSheet(lc) {
           `;
         })()}
 
-        <!-- Poison Counter (when enabled) -->
-        ${lc.poisonEnabled ? `
-          <div class="nb-subtle p-3 flex items-center justify-between gap-2">
-            <div>
-              <div class="text-xs font-black inline-flex items-center gap-1.5">${lcIcon('poison', 14)}<span>${esc(tr('Marcadores de Veneno', 'Poison Counters'))}</span></div>
-              <div class="text-xs text-muted font-medium">${esc(tr('10+ veneno = Derrotado (K.O.)', '10+ poison = Defeated (K.O.)'))}</div>
-            </div>
-            <div class="inline-flex items-center gap-1.5">
-              <button type="button" data-lc-poison-player="${esc(player.id)}" data-lc-poison-delta="-1" class="nb-btn px-2.5 py-1 text-xs">−1</button>
-              <span class="min-w-[48px] text-center text-xs font-black tabular-nums px-2 py-1 rounded-md border border-[#4E3626] ${player.poison >= 10 ? 'bg-[#D7653A] text-[#FCF8F0]' : 'bg-[#FCF8F0]'}">${player.poison}/10</span>
-              <button type="button" data-lc-poison-player="${esc(player.id)}" data-lc-poison-delta="1" class="nb-btn nb-btn-yellow px-2.5 py-1 text-xs">+1</button>
-            </div>
-          </div>
-        ` : ''}
-
-        <!-- Individual Commander Damage Matrix -->
-        ${lc.commanderDamageEnabled ? `
-          <div class="space-y-2">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="text-xs font-black uppercase tracking-wide inline-flex items-center gap-1.5">${lcIcon('cmd', 14)}<span>${esc(tr('Dano de Comandante Individual', 'Individual Commander Damage'))}</span></span>
-              <button type="button" data-lc-toggle-flag="syncCmdToLife"
-                class="px-2 py-0.5 rounded-md text-xs font-extrabold border-[1.5px] border-[#4E3626] cursor-pointer inline-flex items-center gap-1 ${lc.syncCmdToLife ? 'bg-[#C8CF7A] text-[#263117]' : 'bg-[#FCF8F0] text-muted'}">
-                ${lc.syncCmdToLife ? `${lcIcon('check', 12)}<span>${esc(tr('Desconta vida', 'Links to life'))}</span>` : esc(tr('Só marcador', 'Tracker only'))}
-              </button>
-            </div>
-            <div class="space-y-1.5">
-              ${cmdRows.map(src => {
-                const isSelf = src.id === player.id;
-                const sAcc = LC_SEAT_ACCENTS[src.seat % LC_SEAT_ACCENTS.length];
-                const dmg = getCommanderDamageFrom(player, src.id);
-                const pct = Math.min(100, Math.round((dmg / 21) * 100));
-                const lethal = dmg >= 21;
-                const warn = dmg >= 14 && dmg < 21;
-                const barCol = lethal ? '#D7653A' : (warn ? '#E2A64B' : '#4A5530');
-                return `
-                  <div class="rounded-xl p-2.5 bg-[#F3ECE0] border-[1.5px] border-[#4E3626] ${isSelf ? 'opacity-85' : ''}">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0 flex items-center gap-1.5">
-                        <span class="w-2.5 h-2.5 rounded-full border border-[#4E3626] shrink-0" style="background:${sAcc.dot}"></span>
-                        <span class="text-xs font-extrabold truncate">${esc(isSelf ? tr(`${src.name} (Próprio)`, `${src.name} (Self)`) : src.name)}</span>
-                      </div>
-                      <div class="inline-flex items-center gap-1 shrink-0">
-                        <button type="button" data-lc-cmd-target="${esc(player.id)}" data-lc-cmd-source="${esc(src.id)}" data-lc-cmd-delta="-1" class="nb-btn px-2 py-1 text-xs">−1</button>
-                        <span class="min-w-[46px] text-center text-xs font-black tabular-nums px-1.5 py-1 rounded-md border border-[#4E3626] ${lethal ? 'bg-[#D7653A] text-[#FCF8F0]' : (warn ? 'bg-[#F1D27A]' : 'bg-[#FCF8F0]')}">${dmg}/21</span>
-                        <button type="button" data-lc-cmd-target="${esc(player.id)}" data-lc-cmd-source="${esc(src.id)}" data-lc-cmd-delta="1" class="nb-btn nb-btn-yellow px-2 py-1 text-xs">+1</button>
-                        <button type="button" data-lc-cmd-target="${esc(player.id)}" data-lc-cmd-source="${esc(src.id)}" data-lc-cmd-delta="5" class="nb-btn px-1.5 py-1 text-xs">+5</button>
-                      </div>
-                    </div>
-                    <div class="mt-1.5 h-1.5 rounded-full bg-[#FCF8F0] overflow-hidden border border-[#4E3626]/30">
-                      <div class="h-full" style="width:${pct}%;background:${barCol};"></div>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        ` : ''}
+        <!-- (Commander Damage & Poison moved to top of sheet for instant tabletop access) -->
       </div>
     </div>
   `;
@@ -1070,7 +1098,7 @@ export function renderLifeCounter() {
       </button>
 
       ${lcRenderCenterHubModal(lc)}
-      ${lcRenderPlayerSheet(lc)}
+      ${lcRenderPlayerSheet(lc, slots)}
       ${lcRenderLossConfirmModal(lc, slots)}
       ${lcRenderVictoryReportModal(lc)}
     </div>

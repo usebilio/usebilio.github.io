@@ -171,6 +171,9 @@ export const lcUiState = {
   cmdSuggestions: [],
   cmdLoading: false,
   lastToolResult: null, // { type, labelPt, labelEn, value, playerIdx? }
+  rouletteActive: false,
+  rouletteSeat: -1,
+  rouletteWinnerSeat: -1,
   deltas: {} // { [playerId]: { amount, timerId } }
 };
 

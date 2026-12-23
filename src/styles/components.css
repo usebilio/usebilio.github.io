@@ -532,6 +532,32 @@ body[data-theme="midnight"] .bilio-brand-logo .logo-pill {
   justify-content: center;
   padding: 16px;
 }
+.lc-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow: hidden;
+}
+.lc-sheet-rot-90 {
+  transform: rotate(90deg);
+  width: min(460px, calc(100cqh - 24px));
+  max-height: calc(100cqw - 20px);
+  overflow-y: auto;
+}
+.lc-sheet-rot-neg90 {
+  transform: rotate(-90deg);
+  width: min(460px, calc(100cqh - 24px));
+  max-height: calc(100cqw - 20px);
+  overflow-y: auto;
+}
+.lc-sheet-rot-180 {
+  transform: rotate(180deg);
+}
 .lc-modal-rot-90 {
   transform: rotate(90deg);
   width: min(350px, calc(100cqh - 36px));
@@ -546,6 +572,61 @@ body[data-theme="midnight"] .bilio-brand-logo .logo-pill {
 }
 .lc-modal-rot-180 {
   transform: rotate(180deg);
+}
+.lc-quadrant.lc-roulette-highlight {
+  box-shadow: inset 0 0 0 6px #F1D27A, 0 0 0 3px #4E3626 !important;
+  filter: brightness(1.12);
+}
+.lc-quadrant.lc-roulette-winner {
+  box-shadow: inset 0 0 0 6px #F1D27A, 0 0 0 4px #D7653A !important;
+  animation: lcRouletteWinPulse 0.45s ease-in-out 3;
+}
+.lc-roulette-badge {
+  animation: lcRouletteBadgePop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes lcRouletteWinPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.16); }
+}
+@keyframes lcRouletteBadgePop {
+  0% { transform: scale(0.7); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.lc-fullscreen button {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.lc-util-btn {
+  min-height: clamp(46px, 24cqh, 58px);
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.lc-life-circle {
+  width: clamp(60px, 34cqh, 78px);
+  height: clamp(60px, 34cqh, 78px);
+  font-size: clamp(1.75rem, 15cqh, 2.5rem);
+  line-height: 1;
+}
+.lc-life-five {
+  min-height: clamp(42px, 21cqh, 52px);
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.lc-inner.lc-rot-90 .lc-util-btn,
+.lc-inner.lc-rot-neg90 .lc-util-btn {
+  min-height: clamp(42px, 23cqw, 54px);
+}
+.lc-inner.lc-rot-90 .lc-life-circle,
+.lc-inner.lc-rot-neg90 .lc-life-circle {
+  width: clamp(56px, 32cqw, 72px);
+  height: clamp(56px, 32cqw, 72px);
+  font-size: clamp(1.6rem, 14cqw, 2.25rem);
+}
+.lc-inner.lc-rot-90 .lc-life-five,
+.lc-inner.lc-rot-neg90 .lc-life-five {
+  min-height: clamp(38px, 20cqw, 48px);
 }
 .lc-grid-2 {
   grid-template-columns: 1fr;

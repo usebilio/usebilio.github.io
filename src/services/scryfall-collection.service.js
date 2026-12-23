@@ -70,6 +70,7 @@ function daSimplifyScryfallCard(sc) {
     printsSearchUri: sc.prints_search_uri || '',
     imageNormal: imgs ? (imgs.normal || imgs.small || '') : '',
     imageSmall: imgs ? (imgs.small || imgs.normal || '') : '',
+    artCrop: imgs ? (imgs.art_crop || imgs.normal || imgs.small || '') : '',
     priceUsd: sc && sc.prices ? String(sc.prices.usd || sc.prices.usd_foil || '') : '',
     edhrecRank: Number.isFinite(Number(sc.edhrec_rank)) ? Number(sc.edhrec_rank) : 999999,
     scryfallUri: sc.scryfall_uri || ''
@@ -533,7 +534,7 @@ export function cacheScryfallSimpleCard(simple) {
  * Searches Scryfall for the in-app Deck Builder, optionally enforcing format
  * legality and commander color identity directly in the Scryfall query.
  */
-export async function searchScryfallCardsForBuilder(rawQuery, { allowedColors = null, formatKey = 'commander', strictRules = true, limit = 16 } = {}) {
+export async function searchScryfallCardsForBuilder(rawQuery, { allowedColors = null, formatKey = 'commander', strictRules = true, limit = 16, includeFlavorPrints = false } = {}) {
   const q = String(rawQuery || '').trim();
   if (!q) return [];
 
@@ -551,20 +552,58 @@ export async function searchScryfallCardsForBuilder(rawQuery, { allowedColors = 
   }
   const fullQ = parts.join(' ');
   const url = `https://api.scryfall.com/cards/search?order=edhrec&q=${encodeURIComponent(fullQ)}`;
-  const resp = await fetch(url);
-  if (resp.status === 404) return [];
-  if (!resp.ok) {
-    throw new Error(`Scryfall Search HTTP ${resp.status}`);
+
+  const fetchList = async (targetUrl) => {
+    const r = await fetch(targetUrl);
+    if (r.status === 404) return [];
+    if (!r.ok) throw new Error(`Scryfall Search HTTP ${r.status}`);
+    const j = await r.json();
+    return Array.isArray(j.data) ? j.data : [];
+  };
+
+  let flavorList = [];
+  let mainList = [];
+  if (includeFlavorPrints) {
+    const cleanFlavorQ = q.replace(/\bis:commander\b/gi, '').trim();
+    const isCmd = /\bis:commander\b/i.test(q);
+    const flQuery = cleanFlavorQ ? `is:flavorname ${isCmd ? 'is:commander ' : ''}${cleanFlavorQ}` : '';
+    const [flRes, mnRes] = await Promise.all([
+      flQuery ? fetchList(`https://api.scryfall.com/cards/search?unique=prints&q=${encodeURIComponent(flQuery)}`).catch(() => []) : Promise.resolve([]),
+      fetchList(url).catch(() => [])
+    ]);
+    flavorList = flRes;
+    mainList = mnRes;
+  } else {
+    mainList = await fetchList(url);
   }
-  const json = await resp.json();
-  const list = Array.isArray(json.data) ? json.data : [];
+
   const results = [];
-  for (const sc of list) {
+  const seenKeys = new Set();
+  const pushCard = (sc) => {
     const simple = daSimplifyScryfallCard(sc);
-    if (!simple.name) continue;
+    if (!simple.name) return;
+    const dedupeKey = simple.flavorName
+      ? `fl:${simple.flavorName.toLowerCase()}`
+      : `nm:${simple.name.toLowerCase()}`;
+    if (seenKeys.has(dedupeKey)) return;
+    seenKeys.add(dedupeKey);
     daCacheScryfallCard(simple);
     results.push(simple);
+  };
+
+  for (const sc of flavorList) {
     if (results.length >= limit) break;
+    const simple = daSimplifyScryfallCard(sc);
+    if (!simple.name || !simple.flavorName) continue;
+    const dedupeKey = `fl:${simple.flavorName.toLowerCase()}`;
+    if (seenKeys.has(dedupeKey)) continue;
+    seenKeys.add(dedupeKey);
+    daCacheScryfallCard(simple);
+    results.push(simple);
+  }
+  for (const sc of mainList) {
+    if (results.length >= limit) break;
+    pushCard(sc);
   }
   return results;
 }

@@ -87,13 +87,14 @@ function renderNewCmdSearchDropdown(slot, draft) {
         <button type="button" data-pick-new-cmd="${esc(slot)}" data-pick-new-cmd-idx="${idx}"
           class="w-full text-left p-1.5 rounded-lg hover:bg-[#F1D27A]/55 flex items-center gap-2.5 cursor-pointer transition-colors">
           ${c.imageSmall
-            ? `<img src="${esc(c.imageSmall)}" alt="${esc(c.name)}" loading="lazy" class="w-9 h-12 rounded border border-[#4E3626] object-cover shrink-0 bg-[#F3ECE0]" />`
+            ? `<img src="${esc(c.imageSmall)}" alt="${esc(c.flavorName || c.name)}" loading="lazy" class="w-9 h-12 rounded border border-[#4E3626] object-cover shrink-0 bg-[#F3ECE0]" />`
             : `<div class="w-9 h-12 rounded border border-[#4E3626] bg-[#F3ECE0] shrink-0"></div>`}
           <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="text-xs font-black truncate">${esc(c.name)}</span>
+              <span class="text-xs font-black truncate">${esc(c.flavorName || c.name)}</span>
               ${Array.isArray(c.colorIdentity) && c.colorIdentity.length ? renderManaIdentityHtml(c.colorIdentity, { size: 'xs' }) : ''}
             </div>
+            ${c.flavorName ? `<div class="text-[10px] font-bold text-[#9A5B2A] truncate">${esc(c.name)}</div>` : ''}
             <div class="text-[10px] font-semibold text-muted truncate">${esc(c.typeLine || '')} ${c.manaCost ? `· ${esc(c.manaCost)}` : ''}</div>
           </div>
         </button>
@@ -104,14 +105,15 @@ function renderNewCmdSearchDropdown(slot, draft) {
 
 function renderSelectedCmdChip(card, slot) {
   if (!card || !card.name) return '';
+  const displayTitle = card.flavorName || card.name;
   return `
     <div class="mt-1.5 p-1.5 rounded-lg bg-[#F3ECE0] border border-[#4E3626] flex items-center gap-2">
       ${card.imageSmall
-        ? `<img src="${esc(card.imageSmall)}" alt="${esc(card.name)}" class="w-7 h-10 rounded border border-[#4E3626] object-cover shrink-0" />`
+        ? `<img src="${esc(card.imageSmall)}" alt="${esc(displayTitle)}" class="w-7 h-10 rounded border border-[#4E3626] object-cover shrink-0" />`
         : ''}
       <div class="min-w-0 flex-1">
-        <div class="text-[11px] font-black truncate">${esc(card.name)}</div>
-        <div class="text-[10px] font-semibold text-muted truncate">${esc(card.typeLine || 'Scryfall')}</div>
+        <div class="text-[11px] font-black truncate">${esc(displayTitle)}</div>
+        <div class="text-[10px] font-semibold text-muted truncate">${esc(card.flavorName ? `${card.name} · ${card.typeLine || 'Scryfall'}` : (card.typeLine || 'Scryfall'))}</div>
       </div>
       ${Array.isArray(card.colorIdentity) && card.colorIdentity.length ? renderManaIdentityHtml(card.colorIdentity, { size: 'xs' }) : ''}
       <button type="button" data-clear-new-cmd="${esc(slot)}" class="px-1.5 py-0.5 text-[10px] font-black rounded hover:bg-[#DCCBAE] cursor-pointer" aria-label="${esc(tr('Limpar comandante', 'Clear commander'))}">×</button>

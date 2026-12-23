@@ -19,12 +19,13 @@ import {
   saveDecklistText,
   getDeckCardsCacheEntry,
   setDeckCardsCacheEntry,
+  getDeckCardPrints,
   getDeckCompanionName,
   setDeckCompanionName
 } from '../../services/decklist-storage.service.js';
 import { parseDecklistText } from '../../lib/deck-analysis/decklist-parser.js';
 import { fetchDeckCardsFromScryfall } from '../../services/scryfall-collection.service.js';
-import { loadCommanderArtImages } from '../../services/scryfall-art.service.js';
+import { loadCommanderArtImages, loadCorsArtImage } from '../../services/scryfall-art.service.js';
 import { renderBilioSpinner } from './bilio-loader.view.js';
 import { isDeckCommanderCard, partitionDeckCardsForDisplay } from '../../lib/deck-analysis/deck-grouping.js';
 import { evaluateDeckLegality } from '../../lib/deck-analysis/deck-legality.js';
@@ -295,10 +296,98 @@ export function closeDecklistShareModal() {
   return true;
 }
 
+function dlsDeriveArtCropUrl(url) {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (clean.includes('/normal/')) return clean.replace('/normal/', '/art_crop/');
+  if (clean.includes('/small/')) return clean.replace('/small/', '/art_crop/');
+  return clean;
+}
+
+function dlsApplySelectedPrintsToRawText(rawText, cardPrints) {
+  const text = String(rawText || '').trim();
+  if (!text || !cardPrints || typeof cardPrints !== 'object' || !Object.keys(cardPrints).length) return text;
+  return text.split(/\r?\n/).map(line => {
+    const trimmed = line.trim();
+    const m = trimmed.match(/^(\d+x?)\s+(.+?)(?:\s+\(([A-Za-z0-9]{2,6})\)(?:\s+([A-Za-z0-9★-]+))?)?(\s+\*[^*]+\*)*$/);
+    if (!m) return line;
+    const qtyPart = m[1];
+    const namePart = m[2].trim();
+    const existingSet = m[3];
+    const flagsPart = m[5] || '';
+    if (existingSet) return line;
+    const pr = cardPrints[namePart.toLowerCase()];
+    if (!pr || !pr.set) return line;
+    const setTag = `(${String(pr.set).toUpperCase()})${pr.collectorNumber ? ` ${pr.collectorNumber}` : ''}`;
+    return `${qtyPart} ${namePart} ${setTag}${flagsPart}`;
+  }).join('\n');
+}
+
+async function dlsLoadDeckCommanderArtImages(deckKey, cmdNames) {
+  const cleanKey = String(deckKey || '').trim();
+  const names = (Array.isArray(cmdNames) ? cmdNames : []).map(n => String(n || '').trim()).filter(Boolean);
+  if (!names.length) return {};
+
+  const savedPrints = cleanKey ? getDeckCardPrints(cleanKey) : {};
+  const cacheEntry = cleanKey ? getDeckCardsCacheEntry(cleanKey) : null;
+  const cachedCards = (cacheEntry && Array.isArray(cacheEntry.cards)) ? cacheEntry.cards : [];
+
+  const overrides = {};
+  const needDefaultFetch = [];
+
+  for (const cmdName of names) {
+    const low = cmdName.toLowerCase();
+    // 1) Check explicit user-selected print in deckMeta.cardPrints
+    let printObj = savedPrints[low] || null;
+    // 2) Also match via resolved deck cards (handles flavorName -> oracle name & custom art)
+    const matchedCard = cachedCards.find(c => {
+      const cName = String(c?.name || '').toLowerCase();
+      const cFlavor = String(c?.flavorName || '').toLowerCase();
+      return cName === low || cFlavor === low;
+    });
+    if (!printObj && matchedCard) {
+      printObj = savedPrints[String(matchedCard.name || '').toLowerCase()]
+        || (matchedCard.flavorName ? savedPrints[String(matchedCard.flavorName).toLowerCase()] : null)
+        || null;
+    }
+
+    const customCropUrl = printObj
+      ? (printObj.artCrop || dlsDeriveArtCropUrl(printObj.imageNormal || printObj.imageSmall))
+      : (matchedCard && (matchedCard.isCustomArt || matchedCard.flavorName)
+          ? (matchedCard.artCrop || dlsDeriveArtCropUrl(matchedCard.imageNormal || matchedCard.imageSmall))
+          : '');
+
+    if (customCropUrl) {
+      overrides[low] = {
+        name: cmdName,
+        artCrop: customCropUrl,
+        normal: (printObj && printObj.imageNormal) || (matchedCard && matchedCard.imageNormal) || customCropUrl
+      };
+    } else {
+      needDefaultFetch.push(cmdName);
+    }
+  }
+
+  const [fetchedMap, loadedOverrides] = await Promise.all([
+    needDefaultFetch.length ? loadCommanderArtImages(needDefaultFetch).catch(() => ({})) : Promise.resolve({}),
+    Promise.all(Object.entries(overrides).map(async ([low, meta]) => {
+      const img = await loadCorsArtImage(meta.artCrop);
+      return [low, img ? { ...meta, img } : null];
+    }))
+  ]);
+
+  const finalMap = { ...(fetchedMap || {}) };
+  for (const [low, entry] of loadedOverrides) {
+    if (entry && entry.img) finalMap[low] = entry;
+  }
+  return finalMap;
+}
+
 export async function openDecklistShareModal(deckKey) {
   const cleanKey = String(deckKey || '').trim();
   if (!cleanKey) return;
-  const rawText = getSavedDecklistText(cleanKey).trim();
+  const savedPrints = getDeckCardPrints(cleanKey);
+  const rawText = dlsApplySelectedPrintsToRawText(getSavedDecklistText(cleanKey).trim(), savedPrints);
   const formatKey = state.format || 'commander';
   const model = buildDeckShareModel(cleanKey, rawText, formatKey);
   const pub = getDeckPublicInfo(cleanKey);
@@ -331,7 +420,7 @@ export async function openDecklistShareModal(deckKey) {
   dlsState.error = '';
   renderDecklistShareModal();
 
-  // Parallel: encode shareable #deck= link + fetch Scryfall art_crop for commander(s)
+  // Parallel: encode shareable #deck= link + fetch commander art (preferring user's selected printing!)
   const linkPromise = rawText
     ? encodeSharedDeckPayload({
         name: model.deckName,
@@ -344,7 +433,7 @@ export async function openDecklistShareModal(deckKey) {
   const cmdNames = [model.cmd1, model.cmd2].filter(Boolean);
   const artPromise = cmdNames.length
     ? Promise.race([
-        loadCommanderArtImages(cmdNames).catch(() => ({})),
+        dlsLoadDeckCommanderArtImages(cleanKey, cmdNames).catch(() => ({})),
         new Promise(resolve => setTimeout(() => resolve({}), 5000))
       ])
     : Promise.resolve({});

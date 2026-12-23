@@ -74,10 +74,29 @@ export async function fetchCommanderArtCrops(rawNames) {
     } catch (_) {}
   }
 
-  // Fuzzy fallback for short/partial commander names (e.g. "Edgar", "Koma", "Atraxa")
+  // Flavor-name & Fuzzy fallback (handles Secret Lair / UB titles like "Miku, ..." / "Skeletor, ..." & short names)
   const stillMissing = unique.filter(n => !sfArtMetaCache.has(n.toLowerCase())).slice(0, 6);
   if (stillMissing.length) {
     await Promise.all(stillMissing.map(async name => {
+      try {
+        const safeQ = name.replace(/"/g, '\\"');
+        const flResp = await fetch(`https://api.scryfall.com/cards/search?unique=prints&q=${encodeURIComponent(`is:flavorname "${safeQ}"`)}`);
+        if (flResp.ok) {
+          const flJson = await flResp.json();
+          const flList = Array.isArray(flJson && flJson.data) ? flJson.data : [];
+          const picked = flList.find(sc => {
+            const fl = (sc.flavor_name || (sc.card_faces && sc.card_faces[0] && sc.card_faces[0].flavor_name) || '').toLowerCase();
+            return fl && (fl === name.toLowerCase() || fl.includes(name.toLowerCase()));
+          }) || flList[0];
+          if (picked) {
+            const meta = sfExtractArtMeta(picked);
+            if (meta) {
+              sfArtMetaCache.set(name.toLowerCase(), meta);
+              return;
+            }
+          }
+        }
+      } catch (_) {}
       try {
         const resp = await fetch(`${SF_ART_NAMED_URL}${encodeURIComponent(name)}`);
         if (!resp.ok) {

@@ -746,12 +746,14 @@ async function runNewDeckCommanderSearch(slot, rawQuery, render, preserveInputId
     let results = await searchScryfallCardsForBuilder(isCmdFmt ? `${q} is:commander` : q, {
       formatKey: state.format || 'commander',
       strictRules: false,
+      includeFlavorPrints: true,
       limit: 8
     });
     if (isCmdFmt && !results.length) {
       results = await searchScryfallCardsForBuilder(q, {
         formatKey: state.format || 'commander',
         strictRules: false,
+        includeFlavorPrints: true,
         limit: 8
       });
     }
@@ -1387,11 +1389,12 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     const card = results[idx];
     if (card && card.name) {
       cacheScryfallSimpleCard(card);
+      const chosenTitle = (card.flavorName && card.flavorName.trim()) ? card.flavorName.trim() : card.name;
       if (slot === 'cmd2') {
-        state.newDeckDraft.cmd2 = card.name;
+        state.newDeckDraft.cmd2 = chosenTitle;
         state.newDeckDraft.cmd2Card = card;
       } else {
-        state.newDeckDraft.cmd1 = card.name;
+        state.newDeckDraft.cmd1 = chosenTitle;
         state.newDeckDraft.cmd1Card = card;
       }
       if (!state.newDeckDraft.name.trim() || state.newDeckDraft.nameAutoFilled) {
@@ -1540,6 +1543,15 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     const isCmdFmt = Boolean(activeFmt && activeFmt.cmdFormat);
     const pickedCmd1Card = d.cmd1Card || null;
     const pickedCmd2Card = partner ? (d.cmd2Card || null) : null;
+    // Preserve selected flavor_name / alternate printing art for commanders right on creation
+    if (pickedCmd1Card && pickedCmd1Card.imageNormal && (pickedCmd1Card.flavorName || pickedCmd1Card.set)) {
+      setDeckCardPrint(deckKey, pickedCmd1Card.name, pickedCmd1Card);
+      if (pickedCmd1Card.flavorName) setDeckCardPrint(deckKey, pickedCmd1Card.flavorName, pickedCmd1Card);
+    }
+    if (pickedCmd2Card && pickedCmd2Card.imageNormal && (pickedCmd2Card.flavorName || pickedCmd2Card.set)) {
+      setDeckCardPrint(deckKey, pickedCmd2Card.name, pickedCmd2Card);
+      if (pickedCmd2Card.flavorName) setDeckCardPrint(deckKey, pickedCmd2Card.flavorName, pickedCmd2Card);
+    }
 
     state.selectedDeck = deckKey;
     state.deckMinGames = 0;

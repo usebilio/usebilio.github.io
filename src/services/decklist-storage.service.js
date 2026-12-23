@@ -134,13 +134,16 @@ export function setDeckCardPrint(deckKey, cardName, printObj) {
   if (!deckMeta[clean].cardPrints || typeof deckMeta[clean].cardPrints !== 'object') {
     deckMeta[clean].cardPrints = {};
   }
+  const imgNorm = String(printObj.imageNormal);
+  const derivedArtCrop = String(printObj.artCrop || (imgNorm.includes('/normal/') ? imgNorm.replace('/normal/', '/art_crop/') : imgNorm));
   const saved = {
     set: String(printObj.set || '').toLowerCase(),
     setName: String(printObj.setName || '').slice(0, 64),
     collectorNumber: String(printObj.collectorNumber || '').slice(0, 20),
     artist: String(printObj.artist || '').slice(0, 64),
-    imageNormal: String(printObj.imageNormal),
-    imageSmall: String(printObj.imageSmall || printObj.imageNormal),
+    imageNormal: imgNorm,
+    imageSmall: String(printObj.imageSmall || imgNorm),
+    artCrop: derivedArtCrop,
     scryfallUri: String(printObj.scryfallUri || '')
   };
   deckMeta[clean].cardPrints[cKey] = saved;

@@ -49,6 +49,150 @@ let lcAnchorAngle = null;
 let lcScreenListenersBound = false;
 let lcCmdSearchTimer = null;
 let lcCmdSearchSeq = 0;
+let lcHoldListenersBound = false;
+let lcHoldRenderFn = null;
+let lcHoldDelayTimer = null;
+let lcHoldRepeatTimer = null;
+let lcHoldActivePid = null;
+let lcHoldActiveSign = 0;
+let lcSuppressClickUntil = 0;
+let lcRouletteTimers = [];
+
+function lcClearHoldTimers() {
+  if (lcHoldDelayTimer) {
+    clearTimeout(lcHoldDelayTimer);
+    lcHoldDelayTimer = null;
+  }
+  if (lcHoldRepeatTimer) {
+    clearInterval(lcHoldRepeatTimer);
+    lcHoldRepeatTimer = null;
+  }
+  lcHoldActivePid = null;
+  lcHoldActiveSign = 0;
+}
+
+function lcClearRouletteTimers() {
+  lcRouletteTimers.forEach(id => clearTimeout(id));
+  lcRouletteTimers = [];
+  lcUiState.rouletteActive = false;
+  lcUiState.rouletteSeat = -1;
+}
+
+function lcEnsureHoldListeners(render) {
+  if (typeof render === 'function') lcHoldRenderFn = render;
+  if (lcHoldListenersBound || typeof document === 'undefined') return;
+  lcHoldListenersBound = true;
+
+  const fireTen = () => {
+    if (!lcHoldActivePid || !lcHoldActiveSign) return;
+    lcSuppressClickUntil = Date.now() + 450;
+    lcUiState.confirmReset = false;
+    adjustPlayerLife(lcHoldActivePid, lcHoldActiveSign * 10, {
+      onDeltaExpire: () => { if (lcHoldRenderFn) lcHoldRenderFn(); }
+    });
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(22);
+      }
+    } catch (_) {}
+    if (lcHoldRenderFn) lcHoldRenderFn();
+  };
+
+  document.addEventListener('pointerdown', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('[data-lc-life-player]') : null;
+    if (!btn) return;
+    const rawDelta = Number(btn.dataset.lcLifeDelta);
+    if (rawDelta !== 1 && rawDelta !== -1) return;
+    lcClearHoldTimers();
+    lcHoldActivePid = btn.dataset.lcLifePlayer;
+    lcHoldActiveSign = rawDelta;
+    lcHoldDelayTimer = setTimeout(() => {
+      fireTen();
+      lcHoldRepeatTimer = setInterval(() => {
+        fireTen();
+      }, 550);
+    }, 420);
+  });
+
+  const stopHold = () => lcClearHoldTimers();
+  document.addEventListener('pointerup', stopHold);
+  document.addEventListener('pointercancel', stopHold);
+  document.addEventListener('pointerleave', stopHold);
+  document.addEventListener('contextmenu', (ev) => {
+    if (ev.target && ev.target.closest && ev.target.closest('[data-lc-life-player]')) {
+      ev.preventDefault();
+    }
+  });
+}
+
+function lcStartPlayerRoulette(render) {
+  lcClearRouletteTimers();
+  const lc = getLifeCounterState();
+  const count = Math.max(2, lc.playerCount || 4);
+  const winnerIdx = Math.floor(Math.random() * count);
+
+  // Close overlays so the entire table watches the spotlight roulette
+  lcUiState.hubOpen = false;
+  lcUiState.hubSubView = 'main';
+  lcUiState.activePlayerSheetId = null;
+  lcUiState.rouletteActive = true;
+  lcUiState.rouletteWinnerSeat = -1;
+
+  // Build decelerating spotlight sequence ending on winnerIdx
+  const totalSteps = count * 3 + ((winnerIdx + count) % count) + 1;
+  let currentSeat = (winnerIdx - (totalSteps % count) + count * 10) % count;
+  let elapsed = 0;
+
+  for (let step = 0; step < totalSteps; step++) {
+    const isLast = step === totalSteps - 1;
+    const seatForStep = isLast ? winnerIdx : ((currentSeat + step) % count);
+    const delay = Math.round(70 + Math.pow(step / Math.max(1, totalSteps - 1), 2.1) * 280);
+    elapsed += step === 0 ? 0 : delay;
+
+    const tid = setTimeout(() => {
+      if (!isLast) {
+        lcUiState.rouletteSeat = seatForStep;
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(10);
+          }
+        } catch (_) {}
+        render();
+        return;
+      }
+
+      // Final lock-in on the starting player
+      lcUiState.rouletteActive = false;
+      lcUiState.rouletteSeat = -1;
+      lcUiState.rouletteWinnerSeat = winnerIdx;
+      const chosen = setStartingPlayer(winnerIdx, { syncActive: true });
+      lcUiState.lastToolResult = {
+        type: 'player',
+        labelPt: 'Jogador Sorteado',
+        labelEn: 'Random Player',
+        value: chosen ? chosen.name : `Jogador ${winnerIdx + 1}`,
+        playerIdx: winnerIdx
+      };
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([35, 45, 70]);
+        }
+      } catch (_) {}
+      render();
+      if (chosen) showToast(tr(`${chosen.name} começa jogando!`, `${chosen.name} goes first!`));
+
+      const clearWinTid = setTimeout(() => {
+        if (lcUiState.rouletteWinnerSeat === winnerIdx) {
+          lcUiState.rouletteWinnerSeat = -1;
+          render();
+        }
+      }, 2600);
+      lcRouletteTimers.push(clearWinTid);
+    }, elapsed);
+
+    lcRouletteTimers.push(tid);
+  }
+}
 
 function lcRenderSuggestionsDom(playerId) {
   const box = document.getElementById('lc-cmd-suggestions-box');
@@ -301,6 +445,8 @@ function lcSyncScreenLocks(isLifeTabActive) {
 export function syncLifeCounterTimers(isLifeTabActive, render) {
   const lc = getLifeCounterState();
   lcSyncScreenLocks(isLifeTabActive);
+  if (isLifeTabActive) lcEnsureHoldListeners(render);
+  else lcClearHoldTimers();
   const shouldTick = Boolean(isLifeTabActive && !lc.timersPaused && (lc.turnTimerEnabled || lc.gameTimerEnabled));
   if (shouldTick && !lcTimerIntervalId) {
     lcTimerIntervalId = setInterval(() => {
@@ -531,10 +677,16 @@ export function handleLifeCounterClick(e, { render, onFinishLifeToReport, onExit
     return true;
   }
 
-  // Life adjustment (-1, +1, -5, +5)
+  // Life adjustment (-1, +1, -5, +5; hold -1/+1 for -10/+10)
   const lifeBtn = e.target.closest('[data-lc-life-player]');
   if (lifeBtn) {
+    lcEnsureHoldListeners(render);
+    if (Date.now() < lcSuppressClickUntil) {
+      lcSuppressClickUntil = 0;
+      return true;
+    }
     lcUiState.confirmReset = false;
+    if (lcUiState.rouletteWinnerSeat >= 0) lcUiState.rouletteWinnerSeat = -1;
     adjustPlayerLife(lifeBtn.dataset.lcLifePlayer, Number(lifeBtn.dataset.lcLifeDelta), {
       onDeltaExpire: () => render()
     });
@@ -640,9 +792,7 @@ export function handleLifeCounterClick(e, { render, onFinishLifeToReport, onExit
   }
 
   if (e.target.closest('#btn-lc-random-player')) {
-    const chosen = randomizeStartingPlayer();
-    render();
-    if (chosen) showToast(tr(`${chosen.name} começa jogando!`, `${chosen.name} goes first!`));
+    lcStartPlayerRoulette(render);
     return true;
   }
 
