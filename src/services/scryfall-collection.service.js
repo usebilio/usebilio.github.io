@@ -487,7 +487,9 @@ export async function loadDeckCardsForPage(deckKey, { force = false } = {}) {
   const entries = parseDecklistText(raw);
   if (!entries.length) return null;
 
-  const loadingEntry = { rawHash: raw.trim(), cards: existing ? existing.cards : [], notFound: [], loading: true, error: '' };
+  const prevCards = existing && Array.isArray(existing.cards) ? existing.cards : [];
+  const prevNotFound = existing && Array.isArray(existing.notFound) ? existing.notFound : [];
+  const loadingEntry = { rawHash: raw.trim(), cards: prevCards, notFound: prevNotFound, loading: true, error: '' };
   daDeckCardsCache.set(clean, loadingEntry);
 
   try {
@@ -496,10 +498,11 @@ export async function loadDeckCardsForPage(deckKey, { force = false } = {}) {
   } catch (_) {
     const errEntry = {
       rawHash: raw.trim(),
-      cards: existing ? existing.cards : [],
-      notFound: [],
+      cards: prevCards,
+      notFound: prevNotFound,
       loading: false,
-      error: tr('Não foi possível carregar imagens/cartas do Scryfall agora.', 'Could not load cards/images from Scryfall right now.')
+      // Never lock out already-loaded card images on a transient Scryfall error
+      error: prevCards.length ? '' : tr('Não foi possível carregar imagens/cartas do Scryfall agora.', 'Could not load cards/images from Scryfall right now.')
     };
     daDeckCardsCache.set(clean, errEntry);
     return errEntry;
@@ -787,41 +790,36 @@ let daOfficialGcCardsCache = null;
 let daOfficialGcFetchPromise = null;
 
 async function ensureOfficialGameChangersCatalog() {
-  if (Array.isArray(daOfficialGcCardsCache) && daOfficialGcCardsCache.length) {
+  if (Array.isArray(daOfficialGcCardsCache) && daOfficialGcCardsCache.length >= Math.floor(OFFICIAL_GAME_CHANGERS_LIST.length * 0.8)) {
     return daOfficialGcCardsCache;
   }
   if (daOfficialGcFetchPromise) return daOfficialGcFetchPromise;
 
   daOfficialGcFetchPromise = (async () => {
-    const identifiers = OFFICIAL_GAME_CHANGERS_LIST.map(entry => ({
-      name: entry.name.includes(' // ') ? entry.name.split(' // ')[0].trim() : entry.name
-    }));
-    const rawCards = await daFetchCollectionBatch(identifiers);
-    const byKey = new Map();
-    for (const sc of rawCards) {
-      const simple = daSimplifyScryfallCard(sc);
-      if (!simple.name) continue;
-      daCacheScryfallCard(simple);
-      const cat = getGameChangerCategory(simple.name);
-      const enriched = { ...simple, gcCategory: cat };
-      const fullKey = daNormKey(simple.name);
-      byKey.set(fullKey, enriched);
-      if (fullKey.includes(' // ')) {
-        byKey.set(daNormKey(fullKey.split(' // ')[0]), enriched);
+    const missingIdents = [];
+    for (const entry of OFFICIAL_GAME_CHANGERS_LIST) {
+      const fullKey = daNormKey(entry.name);
+      const frontName = entry.name.includes(' // ') ? entry.name.split(' // ')[0].trim() : entry.name;
+      const frontKey = daNormKey(frontName);
+      if (!daCardCache.has(fullKey) && !daCardCache.has(frontKey)) {
+        missingIdents.push({ name: frontName });
       }
+    }
+
+    // daFetchCollectionBatch populates daCardCache directly (and returns not_found!)
+    for (let i = 0; i < missingIdents.length; i += 75) {
+      await daFetchCollectionBatch(missingIdents.slice(i, i + 75));
     }
 
     const ordered = [];
     for (const entry of OFFICIAL_GAME_CHANGERS_LIST) {
       const fullKey = daNormKey(entry.name);
       const frontKey = entry.name.includes(' // ') ? daNormKey(entry.name.split(' // ')[0]) : fullKey;
-      let found = byKey.get(fullKey) || byKey.get(frontKey) || null;
+      let found = daCardCache.get(`canon:${fullKey}`) || daCardCache.get(fullKey) || daCardCache.get(`canon:${frontKey}`) || daCardCache.get(frontKey) || null;
       if (!found) {
         try {
           const fb = await daResolveMissingEntryFallback({ name: entry.name });
-          if (fb && fb.name) {
-            found = { ...fb, gcCategory: entry.category };
-          }
+          if (fb && fb.name) found = fb;
         } catch (_) {}
       }
       if (found) {
@@ -829,7 +827,9 @@ async function ensureOfficialGameChangersCatalog() {
       }
     }
 
-    if (ordered.length) daOfficialGcCardsCache = ordered;
+    if (ordered.length >= Math.floor(OFFICIAL_GAME_CHANGERS_LIST.length * 0.8)) {
+      daOfficialGcCardsCache = ordered;
+    }
     daOfficialGcFetchPromise = null;
     return ordered;
   })().catch(err => {

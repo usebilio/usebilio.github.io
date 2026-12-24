@@ -160,7 +160,14 @@ function rebuildLiveCardsFromRaw(deckKey, nextRawText, extraKnownCards = []) {
       indexCard(c);
     }
   }
+  const prevNotFoundSet = new Set(
+    (cache && Array.isArray(cache.notFound) ? cache.notFound : [])
+      .map(n => normalizeCardLookupName(n).toLowerCase())
+      .filter(Boolean)
+  );
   const resolved = [];
+  const stillNotFound = [];
+  const stillNotFoundLow = new Set();
   let hasMissing = false;
   for (const e of entries) {
     const eLow = normalizeCardLookupName(e.name).toLowerCase();
@@ -175,11 +182,17 @@ function rebuildLiveCardsFromRaw(deckKey, nextRawText, extraKnownCards = []) {
         isSideboard: Boolean(e.isSideboard),
         isWishlist: Boolean(e.isWishlist)
       });
+    } else if (prevNotFoundSet.has(eLow)) {
+      // Already known to be unresolved on Scryfall — preserve in notFound without re-fetching!
+      if (!stillNotFoundLow.has(eLow)) {
+        stillNotFoundLow.add(eLow);
+        stillNotFound.push(e.name);
+      }
     } else {
       hasMissing = true;
     }
   }
-  return { resolved, hasMissing };
+  return { resolved, hasMissing, stillNotFound };
 }
 
 function computeDecklistDiffSummary(prevRaw, nextRaw) {
@@ -239,9 +252,9 @@ function commitDecklistEdit(deckKey, nextRawText, render, { extraKnownCards = []
     saveDeckMeta();
   }
 
-  const { resolved, hasMissing } = rebuildLiveCardsFromRaw(cleanKey, nextRawText, extraKnownCards);
+  const { resolved, hasMissing, stillNotFound } = rebuildLiveCardsFromRaw(cleanKey, nextRawText, extraKnownCards);
   if (!hasMissing) {
-    setDeckCardsCacheEntry(cleanKey, nextRawText, resolved, []);
+    setDeckCardsCacheEntry(cleanKey, nextRawText, resolved, stillNotFound);
     if (resolved.length) {
       const dm = getFilteredMatches().filter(m => m.deck === cleanKey);
       const st = calcStats(dm);
@@ -261,7 +274,7 @@ function commitDecklistEdit(deckKey, nextRawText, render, { extraKnownCards = []
     }
     render();
   } else {
-    if (resolved.length) setDeckCardsCacheEntry(cleanKey, nextRawText, resolved, []);
+    if (resolved.length) setDeckCardsCacheEntry(cleanKey, nextRawText, resolved, stillNotFound);
     render();
     loadDeckCardsForPage(cleanKey, { force: true }).then(entry => {
       if (entry && Array.isArray(entry.cards) && entry.cards.length) {

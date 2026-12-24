@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.33.0` (`usebilio/usebilio.github.io` · `103` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.33.1` (`usebilio/usebilio.github.io` · `103` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,13 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-24 — `v3.33.1`: Hotfix Catálogo de Game Changers + Remoção de Cartas Não Encontradas
+- **Catálogo completo de 59 Game Changers (`scryfall-collection.service.js`):**
+  - Corrigido `ensureOfficialGameChangersCatalog` para ler as 59 Game Changers diretamente do `daCardCache` populado em 1 único batch `/cards/collection` (em vez de iterar o retorno `not_found`), eliminando o rate-limit (HTTP 429) e o cache incompleto com apenas 2 cartas.
+- **Remoção cirúrgica de cartas não encontradas (`decks.handlers.js`, `scryfall-collection.service.js`):**
+  - `rebuildLiveCardsFromRaw` agora preserva `stillNotFound` ao remover 1 carta não encontrada — removendo apenas aquela linha em 0ms sem apagar as demais nem disparar recarga travada do Scryfall.
+  - `loadDeckCardsForPage` nunca mais oculta as imagens já carregadas em caso de erro temporário do Scryfall.
 
 ### 2026-12-22 — `v3.33.0`: Títulos Alternativos (`flavor_name` UB/Secret Lair) + Arte Selecionada no Compartilhamento
 - **Busca e preservação de `flavor_name` em todo o Magic (`scryfall-autocomplete.service.js`, `scryfall-collection.service.js`, `decks.handlers.js`, `decks.view.js`):**
