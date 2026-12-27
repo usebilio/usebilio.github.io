@@ -129,6 +129,14 @@ export const state = {
   deckSearch: '',
   deckFolderFilter: 'all', // 'all' | '__none__' | folder name
   deckBracketFilter: 'all', // 'all' | '1'..'5' | 'none'
+  deckGarageFiltersOpen: false,
+  deckHeaderMenuOpen: false,
+  decklistToolsMenuOpen: false,
+  deckBlueprintCollapsed: false,
+  deckBlueprintActivePillar: 'themes', // 'themes' | 'utility' | 'lands' | 'gc'
+  deckGuideOpen: false,
+  deckGuideStep: 0,
+  deckGuideDismissedHint: false,
   showDeckFolderManager: false,
   deckFolderEditTarget: '', // folder name open for bulk add/remove deck checklist
   deckFolderCardMenu: '', // deckKey whose inline card folder picker is open

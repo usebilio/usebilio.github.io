@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.33.1` (`usebilio/usebilio.github.io` · `103` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.34.0` (`usebilio/usebilio.github.io` · `104` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,17 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-26 — `v3.34.0`: Repaginação Limpa da Aba de Decks (Progressive Disclosure) + Botão `Editar Deck` + Tutorial Interativo
+- **Garagem de Decks simplificada (`decks.view.js`, `store.js`, `decks.handlers.js`):**
+  - Barra principal reduzida para 4 controles (`+ Novo Deck`, Busca, `Filtros & Ordem` com contador de ativos e `? Como usar`), agrupando Ordenação, Visualização, Mín. jogos, Favoritos, Bracket e Pastas em uma gaveta limpa sob demanda.
+- **Cabeçalho do Deck & Barra da Decklist (`deck-detail.view.js`, `deck-detail-cards.view.js`, `deck-builder-tools.view.js`):**
+  - Cabeçalho enxuto com Regra 1-2-3 (`+ Registrar partida`, `Compartilhar`, `?` e menu `⋯` agrupando ações secundárias) + botão **`Editar Deck`** em destaque terracota (`#D7653A`) ao lado das abas para abrir o editor de texto/colagem em 1 clique.
+  - Barra da Decklist em linha única (`+ Adicionar cartas`, Busca, seletor compacto `Agrupar`, `Imagens | Texto`, `Filtros`, `↶/↷` condicionais e menu `Ferramentas ⋯` com Checklist, Lista de Compras, Mão Inicial, Primer, Changelog e Editar texto).
+- **Bancada de Construção 2.0 por pilares (`deck-detail-builder.view.js`):**
+  - Seletores compactos de `MV` e `Bracket`, botão `Recolher/Expandir` e 4 abas clicáveis de resumo (*Temas 8×8 · Utilidade · Base de Mana · Game Changers*) exibindo um pilar por vez.
+- **Tutorial Interativo de Navegação (`deck-guide-modal.view.js`):**
+  - Novo guia passo a passo em 5 etapas sempre acessível pelo botão `? Como usar` / `?` (e convite discreto dispensável em decks vazios).
 
 ### 2026-12-24 — `v3.33.1`: Hotfix Catálogo de Game Changers + Remoção de Cartas Não Encontradas
 - **Catálogo completo de 59 Game Changers (`scryfall-collection.service.js`):**

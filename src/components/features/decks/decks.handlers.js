@@ -787,6 +787,111 @@ async function runNewDeckCommanderSearch(slot, rawQuery, render, preserveInputId
 }
 
 export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
+  // --- Interactive Deck Navigation Guide Modal ---
+  const openGuideBtn = e.target.closest('[data-open-deck-guide]');
+  if (openGuideBtn) {
+    state.deckGuideOpen = true;
+    state.deckGuideStep = Math.max(0, Math.min(4, Number(openGuideBtn.dataset.openDeckGuide) || 0));
+    state.deckHeaderMenuOpen = false;
+    state.decklistToolsMenuOpen = false;
+    render();
+    return true;
+  }
+  const guideStepBtn = e.target.closest('[data-deck-guide-step]');
+  if (guideStepBtn) {
+    state.deckGuideStep = Math.max(0, Math.min(4, Number(guideStepBtn.dataset.deckGuideStep) || 0));
+    render();
+    return true;
+  }
+  const closeGuideBtn = e.target.closest('[data-close-deck-guide]');
+  if (closeGuideBtn && (closeGuideBtn.dataset.closeDeckGuide !== 'backdrop' || e.target === closeGuideBtn)) {
+    state.deckGuideOpen = false;
+    render();
+    return true;
+  }
+  if (e.target.closest('[data-dismiss-deck-guide-hint]')) {
+    state.deckGuideDismissedHint = true;
+    render();
+    return true;
+  }
+
+  // --- Progressive Disclosure UI Toggles (Garage Filters, Deck Header Menu, Decklist Tools, Blueprint Pillars) ---
+  if (e.target.closest('[data-toggle-garage-filters]')) {
+    state.deckGarageFiltersOpen = !state.deckGarageFiltersOpen;
+    render();
+    return true;
+  }
+  if (e.target.closest('[data-toggle-deck-header-menu]')) {
+    state.deckHeaderMenuOpen = !state.deckHeaderMenuOpen;
+    state.decklistToolsMenuOpen = false;
+    render();
+    return true;
+  }
+  if (e.target.closest('[data-toggle-dl-tools-menu]')) {
+    state.decklistToolsMenuOpen = !state.decklistToolsMenuOpen;
+    state.deckHeaderMenuOpen = false;
+    render();
+    return true;
+  }
+  if (e.target.closest('[data-dl-toggle-blueprint-collapse]')) {
+    state.deckBlueprintCollapsed = !state.deckBlueprintCollapsed;
+    render();
+    return true;
+  }
+  const pillarBtn = e.target.closest('[data-dl-blueprint-pillar]');
+  if (pillarBtn) {
+    state.deckBlueprintActivePillar = pillarBtn.dataset.dlBlueprintPillar || 'themes';
+    state.deckBlueprintCollapsed = false;
+    render();
+    return true;
+  }
+  const openSampleHandBtn = e.target.closest('[data-dl-open-sample-hand]');
+  if (openSampleHandBtn) {
+    state.decklistShowSampleHand = true;
+    state.decklistToolsMenuOpen = false;
+    render();
+    setTimeout(() => {
+      const el = document.getElementById('dl-sample-hand-widget') || document.querySelector('[data-dl-draw-hand]');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+    return true;
+  }
+
+  const quickEditDeckBtn = e.target.closest('[data-deck-quick-edit-list]');
+  if (quickEditDeckBtn) {
+    const dk = quickEditDeckBtn.dataset.deckQuickEditList || state.selectedDeck || '';
+    if (!dk) return true;
+    const alreadyOpenHere = state.deckDetailTab === 'decklist' && state.showDeckXrayAnalyzer;
+    state.deckDetailTab = 'decklist';
+    state.showDeckXrayAnalyzer = !alreadyOpenHere;
+    state.deckHeaderMenuOpen = false;
+    state.decklistToolsMenuOpen = false;
+    if (state.showDeckXrayAnalyzer) {
+      state.deckXrayDecklistDraft = getSavedDecklistText(dk) || '';
+      state.deckXrayDecklistDraftDeck = dk;
+      state.deckXrayError = '';
+    }
+    render();
+    if (state.showDeckXrayAnalyzer) {
+      setTimeout(() => {
+        const ta = document.getElementById('deck-xray-decklist-input');
+        if (ta) {
+          ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          ta.focus();
+        }
+      }, 60);
+    }
+    return true;
+  }
+
+  // Auto-close overflow menus when clicking an action inside them
+  if (state.deckHeaderMenuOpen && !e.target.closest('[data-deck-header-menu-box]')) {
+    state.deckHeaderMenuOpen = false;
+  }
+  if (state.decklistToolsMenuOpen && !e.target.closest('[data-dl-tools-menu-box]')) {
+    state.decklistToolsMenuOpen = false;
+  }
+
   // --- Bancada 2.0: Paginated Card Browser Modal ---
   if (e.target.closest('#btn-close-dcb') || e.target.id === 'dcb-backdrop') {
     state.deckBrowserOpen = false;
@@ -3350,6 +3455,35 @@ export function handleDecksChange(e, { render }) {
     showToast(saved
       ? tr(`Deck movido para a pasta "${saved}".`, `Deck moved to folder "${saved}".`)
       : tr('Deck removido da pasta.', 'Deck removed from folder.'));
+    return true;
+  }
+  if (e.target && e.target.id === 'dl-group-select') {
+    state.decklistGroupBy = e.target.value || 'template';
+    render();
+    return true;
+  }
+  if (e.target && e.target.id === 'dl-threshold-select') {
+    const dk = e.target.dataset.deckKey || state.selectedDeck || '';
+    const rawVal = String(e.target.value || '').trim();
+    const nextVal = rawVal ? Number(rawVal) : null;
+    state.deckBuilderThreshold = nextVal;
+    if (dk) {
+      setDeckOperationalThreshold(dk, nextVal);
+      const cache = getDeckCardsCacheEntry(dk);
+      if (cache && Array.isArray(cache.cards) && cache.cards.length) {
+        const analysis = analyzeResolvedDeck(cache.cards, { thresholdOverride: nextVal });
+        saveDeckAnalysisToMeta(dk, analysis);
+      }
+    }
+    render();
+    return true;
+  }
+  if (e.target && e.target.id === 'dl-bracket-select') {
+    const dk = e.target.dataset.deckKey || state.selectedDeck || '';
+    const rawVal = String(e.target.value || '').trim();
+    const nextVal = rawVal ? Number(rawVal) : null;
+    if (dk) setDeckTargetBracket(dk, nextVal);
+    render();
     return true;
   }
   return false;

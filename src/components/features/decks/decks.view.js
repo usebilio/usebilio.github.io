@@ -23,6 +23,7 @@ import { renderDeckFolderCard } from '../../ui/deck-folder-card.view.js';
 import { wrapHScroll } from '../../ui/hscroll-table.js';
 import { prepareDeckLists } from './decks.service.js';
 import { renderDeckDetailPage } from './deck-detail.view.js';
+import { renderDeckGuideModal, renderDeckGuideHintBanner } from './deck-guide-modal.view.js';
 
 function decksIcon(name, size = 13) {
   const paths = {
@@ -33,7 +34,8 @@ function decksIcon(name, size = 13) {
     list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
     layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
     trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
-    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>'
+    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>'
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.folder}</svg>`;
 }
@@ -643,7 +645,7 @@ export function renderDecks(filtered) {
 
   // Dedicated Deck Page view when a deck is opened!
   if (activeDeckObj) {
-    return renderDeckDetailPage(activeDeckObj);
+    return `${renderDeckDetailPage(activeDeckObj)}${renderDeckGuideModal()}`;
   }
 
   // Empty Deck Garage (only when user truly has 0 decks in this format)
@@ -655,6 +657,7 @@ export function renderDecks(filtered) {
   );
   if (!totalUnfilteredDecks && !hasDeckLevelFilter) {
     return `
+      ${renderDeckGuideHintBanner()}
       ${renderNewDeckPanel()}
       <div class="nb-card p-8 sm:p-10 text-center space-y-4 max-w-2xl mx-auto">
         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs badge-pop-purple">
@@ -676,6 +679,7 @@ export function renderDecks(filtered) {
           </button>
         </div>
       </div>
+      ${renderDeckGuideModal()}
     `;
   }
 
@@ -797,46 +801,98 @@ export function renderDecks(filtered) {
     : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>';
   const activeFolderEmpty = isOpenFolderView;
 
+  const activeGarageFiltersCount = (state.deckMinGames > 0 ? 1 : 0)
+    + (state.onlyFavorites ? 1 : 0)
+    + (state.deckBracketFilter && state.deckBracketFilter !== 'all' ? 1 : 0)
+    + (state.deckFolderFilter && state.deckFolderFilter !== 'all' ? 1 : 0);
+  const drawerOpen = Boolean(state.deckGarageFiltersOpen || state.showDeckFolderManager || state.deckFolderEditTarget);
+
   return `
-    <div class="nb-card-sm p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 overflow-hidden">
-      <div class="flex items-center gap-2 flex-wrap min-w-0">
-        <button type="button" data-toggle-new-deck="1" class="nb-btn ${state.showNewDeckForm ? 'nb-btn-black' : 'nb-btn-yellow'} px-3 py-1.5 text-xs shrink-0">
-          ${state.showNewDeckForm ? tr('Fechar ×', 'Close ×') : tr('+ Novo Deck', '+ New Deck')}
-        </button>
-        <input id="deck-search" type="search" value="${esc(state.deckSearch)}" placeholder="${esc(tr('Buscar deck ou comandante...', 'Search deck or commander...'))}" class="px-3 py-1.5 text-xs flex-1 min-w-[140px] sm:flex-initial sm:w-48 max-w-full" />
-        <div class="flex items-center gap-1 flex-wrap text-xs">
-          <span class="font-extrabold mr-1">${tr('Mín. jogos:', 'Min. games:')}</span>
-          ${[0, 1, 3, 5, 10].map(n => `
-            <button data-min-games="${n}" class="nb-pill px-2.5 py-1 text-xs ${state.deckMinGames === n ? 'nb-pill-active' : ''}">${n === 0 ? tr('Todos', 'All') : `${n}+`}</button>
-          `).join('')}
+    <!-- Clean 1-Row Primary Garage Bar (Rule 1-2-3: CTA + Search + Filters/Sort + Guide) -->
+    <div class="nb-card-sm p-3.5 space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+          <button type="button" data-toggle-new-deck="1" class="nb-btn ${state.showNewDeckForm ? 'nb-btn-black' : 'nb-btn-yellow'} px-3.5 py-1.5 text-xs shrink-0">
+            ${state.showNewDeckForm ? tr('Fechar ×', 'Close ×') : tr('+ Novo Deck', '+ New Deck')}
+          </button>
+          <input id="deck-search" type="search" value="${esc(state.deckSearch)}" placeholder="${esc(tr('Buscar deck ou comandante...', 'Search deck or commander...'))}" class="px-3 py-1.5 text-xs flex-1 min-w-[160px] sm:max-w-xs" />
         </div>
-        <button data-toggle-fav-filter="1" class="nb-pill px-2.5 py-1 text-xs ${state.onlyFavorites ? 'nb-pill-active' : ''}">★ ${tr('Só Favoritos', 'Favorites Only')} (${favInVisible})</button>
-      </div>
-      <div class="flex items-center gap-2 flex-wrap text-xs min-w-0">
-        <div class="flex items-center gap-1 flex-wrap">
-          <button data-deck-view="cards" class="nb-pill px-2.5 py-1.5 text-xs ${state.deckView === 'cards' ? 'nb-pill-active' : ''}">${tr('Cards', 'Cards')}</button>
-          <button data-deck-view="table" class="nb-pill px-2.5 py-1.5 text-xs ${state.deckView === 'table' ? 'nb-pill-active' : ''}">${tr('Tabela', 'Table')}</button>
-        </div>
-        <div class="flex items-center gap-1.5 flex-wrap w-full sm:w-auto min-w-0">
-          <select id="deck-sort" class="px-2.5 py-1.5 text-xs flex-1 sm:flex-initial min-w-0 max-w-full" aria-label="${esc(tr('Ordenar decks por', 'Sort decks by'))}">
-            <option value="games" ${state.deckSort === 'games' ? 'selected' : ''}>${tr('Volume de jogos', 'Match volume')}</option>
-            <option value="wr" ${state.deckSort === 'wr' ? 'selected' : ''}>${tr('Winrate (Taxa de Vitória)', 'Winrate')}</option>
-            <option value="name" ${state.deckSort === 'name' ? 'selected' : ''}>${tr('Ordem alfabética', 'Alphabetical')}</option>
-            <option value="weighted" ${state.deckSort === 'weighted' ? 'selected' : ''}>${tr('Desempenho Ponderado (Wilson)', 'Weighted Performance (Wilson)')}</option>
-            <option value="fav" ${state.deckSort === 'fav' ? 'selected' : ''}>${tr('★ Favoritos', '★ Favorites')}</option>
-            <option value="wins" ${state.deckSort === 'wins' ? 'selected' : ''}>${tr('Mais vitórias', 'Most wins')}</option>
-          </select>
-          <button type="button" data-toggle-deck-sort-dir="1"
-            data-tip="${esc(isAsc ? tr('Ordem crescente — clique para inverter para decrescente', 'Ascending order — click to switch to descending') : tr('Ordem decrescente — clique para inverter para crescente', 'Descending order — click to switch to ascending'))}"
-            class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1 shrink-0">
-            ${dirArrowSvg}
-            <span>${esc(dirLabel)}</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-toggle-garage-filters="1"
+            aria-expanded="${drawerOpen ? 'true' : 'false'}"
+            class="nb-btn ${(drawerOpen || activeGarageFiltersCount > 0) ? 'nb-btn-yellow' : ''} px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+            ${decksIcon('sliders', 13)}
+            <span>${esc(tr('Filtros & Ordem', 'Filters & Sort'))}</span>
+            ${activeGarageFiltersCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#4E3626] text-[#F1D27A] tabular-nums">${activeGarageFiltersCount}</span>` : ''}
+          </button>
+          <button type="button" data-open-deck-guide="0"
+            data-tip="${esc(tr('Abrir guia rápido de como criar e montar decks no Bilio', 'Open quick guide on creating and building decks in Bilio'))}"
+            class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+            ${decksIcon('help', 13)}
+            <span class="hidden sm:inline">${esc(tr('Como usar', 'How to use'))}</span>
           </button>
         </div>
       </div>
-    </div>
 
-    ${renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket, allProfileDecks })}
+      ${!drawerOpen && activeGarageFiltersCount > 0 ? `
+        <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-[#DCCBAE] text-[11px]">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="font-black text-muted">${esc(tr('Filtros ativos:', 'Active filters:'))}</span>
+            ${state.deckMinGames > 0 ? `<span class="px-2 py-0.5 rounded badge-pop-yellow font-black">${state.deckMinGames}+ ${esc(tr('jogos', 'games'))}</span>` : ''}
+            ${state.onlyFavorites ? `<span class="px-2 py-0.5 rounded badge-pop-yellow font-black">★ ${esc(tr('Favoritos', 'Favorites'))}</span>` : ''}
+            ${state.deckBracketFilter && state.deckBracketFilter !== 'all' ? `<span class="px-2 py-0.5 rounded badge-pop-purple font-black">${state.deckBracketFilter === 'none' ? esc(tr('Sem Bracket', 'No Bracket')) : `Bracket B${esc(state.deckBracketFilter)}`}</span>` : ''}
+            ${state.deckFolderFilter && state.deckFolderFilter !== 'all' ? `<span class="px-2 py-0.5 rounded badge-neutral font-black">${state.deckFolderFilter === '__flat__' ? esc(tr('Lista completa', 'All flat')) : esc(state.deckFolderFilter)}</span>` : ''}
+          </div>
+          <button type="button" data-reset-deck-filters="1" class="text-xs font-black underline text-[#D7653A] cursor-pointer">${esc(tr('Limpar filtros', 'Clear filters'))}</button>
+        </div>
+      ` : ''}
+
+      ${drawerOpen ? `
+        <div class="pt-3 border-t-2 border-[#DCCBAE] space-y-3">
+          <!-- Row A: View + Sort -->
+          <div class="flex items-center justify-between gap-2.5 flex-wrap text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-black text-muted">${esc(tr('Visualização:', 'View:'))}</span>
+              <button data-deck-view="cards" class="nb-pill px-2.5 py-1 text-xs ${state.deckView === 'cards' ? 'nb-pill-active' : ''}">${tr('Cards', 'Cards')}</button>
+              <button data-deck-view="table" class="nb-pill px-2.5 py-1 text-xs ${state.deckView === 'table' ? 'nb-pill-active' : ''}">${tr('Tabela', 'Table')}</button>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-black text-muted">${esc(tr('Ordenar:', 'Sort:'))}</span>
+              <select id="deck-sort" class="px-2.5 py-1 text-xs" aria-label="${esc(tr('Ordenar decks por', 'Sort decks by'))}">
+                <option value="games" ${state.deckSort === 'games' ? 'selected' : ''}>${tr('Volume de jogos', 'Match volume')}</option>
+                <option value="wr" ${state.deckSort === 'wr' ? 'selected' : ''}>${tr('Winrate (Taxa de Vitória)', 'Winrate')}</option>
+                <option value="name" ${state.deckSort === 'name' ? 'selected' : ''}>${tr('Ordem alfabética', 'Alphabetical')}</option>
+                <option value="weighted" ${state.deckSort === 'weighted' ? 'selected' : ''}>${tr('Desempenho Ponderado (Wilson)', 'Weighted Performance (Wilson)')}</option>
+                <option value="fav" ${state.deckSort === 'fav' ? 'selected' : ''}>${tr('★ Favoritos', '★ Favorites')}</option>
+                <option value="wins" ${state.deckSort === 'wins' ? 'selected' : ''}>${tr('Mais vitórias', 'Most wins')}</option>
+              </select>
+              <button type="button" data-toggle-deck-sort-dir="1"
+                data-tip="${esc(isAsc ? tr('Ordem crescente — clique para inverter para decrescente', 'Ascending order — click to switch to descending') : tr('Ordem decrescente — clique para inverter para crescente', 'Descending order — click to switch to ascending'))}"
+                class="nb-btn px-2.5 py-1 text-xs inline-flex items-center gap-1 shrink-0">
+                ${dirArrowSvg}
+                <span>${esc(dirLabel)}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row B: Min Games + Favorites -->
+          <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-[#DCCBAE] text-xs">
+            <div class="flex items-center gap-1 flex-wrap">
+              <span class="font-black text-muted mr-1">${tr('Mín. jogos:', 'Min. games:')}</span>
+              ${[0, 1, 3, 5, 10].map(n => `
+                <button data-min-games="${n}" class="nb-pill px-2.5 py-1 text-xs ${state.deckMinGames === n ? 'nb-pill-active' : ''}">${n === 0 ? tr('Todos', 'All') : `${n}+`}</button>
+              `).join('')}
+            </div>
+            <button data-toggle-fav-filter="1" class="nb-pill px-2.5 py-1 text-xs ${state.onlyFavorites ? 'nb-pill-active' : ''}">★ ${tr('Só Favoritos', 'Favorites Only')} (${favInVisible})</button>
+          </div>
+
+          <!-- Row C: Folders & Bracket Filters -->
+          <div class="pt-2 border-t border-[#DCCBAE]">
+            ${renderFoldersAndBracketBar({ folderList, folderCounts, bracketCounts, hasAnyBracket, allProfileDecks })}
+          </div>
+        </div>
+      ` : ''}
+    </div>
 
     ${renderNewDeckPanel()}
 
@@ -934,5 +990,6 @@ export function renderDecks(filtered) {
         </svg>
       </div>
     ` : ''}
+    ${renderDeckGuideModal()}
   `;
 }

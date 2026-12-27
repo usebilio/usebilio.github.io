@@ -136,39 +136,36 @@ export function ddRenderDeckPriceAndOwnedBar(deckKey, cards = []) {
   const ownedPct = totalCopies > 0 ? Math.round((ownedCopies / totalCopies) * 100) : 0;
 
   return `
-    <div id="dl-economy-bar" class="rounded-xl p-2.5 bg-[#F3ECE0] border border-[#4E3626]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FCF8F0] border border-[#4E3626] font-black tabular-nums"
+    <div id="dl-economy-bar" class="flex items-center justify-between gap-2 flex-wrap text-xs pt-2 border-t border-[#DCCBAE]/70">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F3ECE0] border border-[#4E3626]/60 font-black tabular-nums"
           data-tip="${esc(tr(`Soma estimada via Scryfall USD (${pricedCopies} de ${totalCopies} cartas com preço).`, `Estimated Scryfall USD total (${pricedCopies} of ${totalCopies} cards priced).`))}">
-          ${toolIcon('dollar', 12)}
+          ${toolIcon('dollar', 11)}
           <span>$${totalUsd.toFixed(2)} USD</span>
         </span>
-        <span class="inline-flex items-center gap-1 font-extrabold tabular-nums">
-          <span class="px-1.5 py-0.2 rounded ${ownedPct === 100 ? 'badge-win' : 'badge-neutral'} text-[10px] font-black">${ownedCopies}/${totalCopies} ${esc(tr('tenho', 'owned'))} (${ownedPct}%)</span>
-          ${missingUnique > 0 && missingUsd > 0 ? `<span class="text-[11px] font-bold text-muted">· ${esc(tr('Faltam', 'Missing'))} ~$${missingUsd.toFixed(2)}</span>` : ''}
+        <span class="inline-flex items-center gap-1.5 font-extrabold tabular-nums">
+          <span class="px-1.5 py-0.2 rounded ${ownedPct === 100 ? 'badge-win' : 'badge-neutral'} text-[10px] font-black">${ownedCopies}/${totalCopies} ${esc(tr('tenho', 'owned'))}</span>
+          ${missingUnique > 0 && missingUsd > 0 ? `<span class="text-[11px] font-bold text-muted">${esc(tr('Faltam', 'Missing'))} ~$${missingUsd.toFixed(2)}</span>` : ''}
         </span>
       </div>
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <button type="button" data-dl-toggle-owned-mode="1"
-          class="nb-btn px-2.5 py-1 text-[11px] inline-flex items-center gap-1 ${ownedMode ? 'nb-btn-yellow' : ''}">
-          ${toolIcon('checkSq', 11)}
-          <span>${esc(ownedMode ? tr('Checklist: ON', 'Checklist: ON') : tr('Marcar Tenho/Comprar', 'Owned Checklist'))}</span>
-        </button>
-        ${ownedMode ? `
+      ${ownedMode ? `
+        <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" data-dl-owned-all="${ownedPct === 100 ? '0' : '1'}" data-deck-key="${esc(deckKey)}"
             class="nb-pill px-2 py-0.5 text-[10px] font-black">
             ${esc(ownedPct === 100 ? tr('Desmarcar todas', 'Uncheck all') : tr('Marcar todas como tenho', 'Mark all owned'))}
           </button>
-        ` : ''}
-        ${missingUnique > 0 ? `
-          <button type="button" data-dl-export-shopping="${esc(deckKey)}"
-            data-tip="${esc(tr('Copia/exporta apenas as cartas que você ainda não marcou como "Tenho" (formato LigaMagic / loja).', 'Exports only cards not yet marked as "Owned" (shop / LigaMagic format).'))}"
-            class="nb-btn nb-btn-green px-2.5 py-1 text-[11px] inline-flex items-center gap-1">
-            ${toolIcon('cart', 11)}
-            <span>${esc(tr(`Lista de Compras (${missingUnique})`, `Shopping List (${missingUnique})`))}</span>
+          ${missingUnique > 0 ? `
+            <button type="button" data-dl-export-shopping="${esc(deckKey)}"
+              class="nb-btn nb-btn-green px-2.5 py-0.5 text-[11px] inline-flex items-center gap-1">
+              ${toolIcon('cart', 11)}
+              <span>${esc(tr(`Lista de Compras (${missingUnique})`, `Shopping List (${missingUnique})`))}</span>
+            </button>
+          ` : ''}
+          <button type="button" data-dl-toggle-owned-mode="1" class="nb-btn nb-btn-yellow px-2.5 py-0.5 text-[11px]">
+            ${esc(tr('Concluir Checklist', 'Done Checklist'))}
           </button>
-        ` : ''}
-      </div>
+        </div>
+      ` : ''}
     </div>
   `;
 }

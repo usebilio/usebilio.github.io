@@ -96,58 +96,95 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
   const gcBarCol = gcStatus.isOverLimit ? '#D7653A' : (gcStatus.gcCount > 0 ? '#9B4D96' : '#4A5530');
 
   const undoSnap = (state.deckUndoSnapshot && state.deckUndoSnapshot.deckKey === deckKey) ? state.deckUndoSnapshot : null;
+  const bpCollapsed = Boolean(state.deckBlueprintCollapsed);
+  const activePillar = ['themes', 'utility', 'lands', 'gc'].includes(state.deckBlueprintActivePillar)
+    ? state.deckBlueprintActivePillar
+    : 'themes';
+  const utilityTotal = utilitySlots.reduce((a, s) => a + (Number(s.count) || 0), 0);
+  const utilityTargetTotal = utilitySlots.reduce((a, s) => a + (Number(s.target) || 0), 0);
 
   return `
     <section id="dl-template-blueprint" class="nb-folder space-y-0">
       <div class="nb-folder-tab" style="background:#C8CF7A"></div>
-      <div class="nb-folder-body p-4 space-y-4">
-        <!-- Header + Operational Threshold + Cut to 100 -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b-2 border-[#DCCBAE]">
-          <div class="space-y-0.5">
-            <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-sm font-black uppercase tracking-wide">${esc(tr('Bancada de Construção 2.0', 'Deck Blueprint 2.0'))}</h3>
-              <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${deckCount}/100</span>
-              <span class="px-2 py-0.2 rounded-md text-[10px] font-black badge-pop-purple" data-tip="${esc(tr('Operational Threshold: quantidade de mana que seu deck precisa para começar a operar o plano de jogo (padrão = MV do comandante). Ajusta automaticamente as metas de Terrenos, Ramp e Draw.', 'Operational Threshold: mana needed for your deck to execute its gameplan (defaults to commander MV). Automatically adjusts Land, Ramp, and Draw targets.'))}" data-tip-fast="1">
-                ${esc(tr(`Threshold MV ${bp.threshold}`, `Threshold MV ${bp.threshold}`))}
-              </span>
-            </div>
-            <p class="text-[11px] font-semibold text-muted">
-              ${esc(tr('Monte seus pacotes de tema (8×8), navegue por todas as páginas do Scryfall e use Preencher para acelerar a construção.', 'Build custom theme packages (8×8), browse all Scryfall pages, and Auto-Fill packages while keeping Bilio rules enforced.'))}
-            </p>
-          </div>
+      <div class="nb-folder-body p-4 space-y-3.5">
+        <!-- Compact Header: Title + 2 Compact Selects (MV & Bracket) + Collapse -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${bpCollapsed ? '' : 'pb-3 border-b-2 border-[#DCCBAE]'}">
           <div class="flex items-center gap-2 flex-wrap">
-            <div class="inline-flex items-center gap-1 text-[11px] flex-wrap">
-              <span class="font-extrabold text-muted mr-0.5">MV:</span>
-              <button type="button" data-dl-template-threshold="" data-deck-key="${esc(deckKey)}"
-                class="nb-pill px-2 py-0.5 text-[11px] ${bp.isAutoThreshold ? 'nb-pill-active' : ''}">${esc(tr('Auto', 'Auto'))}</button>
-              ${[2, 3, 4, 5, 6].map(n => `
-                <button type="button" data-dl-template-threshold="${n}" data-deck-key="${esc(deckKey)}"
-                  class="nb-pill px-2 py-0.5 text-[11px] tabular-nums ${!bp.isAutoThreshold && bp.threshold === n ? 'nb-pill-active' : ''}">${n}</button>
-              `).join('')}
-            </div>
-            <div class="inline-flex items-center gap-1 text-[11px] flex-wrap">
-              <span class="font-extrabold text-muted mr-0.5" data-tip="${esc(tr('Bracket alvo (regras oficiais dez/2026): ajusta o limite de Game Changers e Fast Mana exibido na Bancada.', 'Target Bracket (official Dec 2026 rules): sets the Game Changers & Fast Mana cap shown in the Blueprint.'))}" data-tip-fast="1">Bracket:</span>
-              <button type="button" data-dl-target-bracket="" data-deck-key="${esc(deckKey)}"
-                class="nb-pill px-2 py-0.5 text-[11px] ${!targetBracket ? 'nb-pill-active' : ''}">${esc(tr('Auto', 'Auto'))}</button>
-              ${[1, 2, 3, 4, 5].map(b => {
-                const bd = BRACKET_DEFS[b];
-                return `
-                  <button type="button" data-dl-target-bracket="${b}" data-deck-key="${esc(deckKey)}"
-                    data-tip="${esc(`B${b} — ${isEn() ? bd.nameEn : bd.namePt}: ${isEn() ? bd.summaryEn : bd.summaryPt}`)}" data-tip-fast="1"
-                    class="nb-pill px-2 py-0.5 text-[11px] tabular-nums ${targetBracket === b ? 'nb-pill-active' : ''}">B${b}</button>
-                `;
-              }).join('')}
-            </div>
+            <h3 class="text-sm font-black uppercase tracking-wide">${esc(tr('Bancada de Construção 2.0', 'Deck Blueprint 2.0'))}</h3>
+            <span class="px-2 py-0.2 rounded-md text-[11px] badge-pop-yellow tabular-nums">${deckCount}/100</span>
             ${excess > 0 ? `
               <button type="button" data-dl-cut-to-100="${esc(deckKey)}"
-                class="nb-btn nb-btn-yellow px-2.5 py-1 text-xs">
-                ${esc(tr(`Cortar para 100 (−${excess})`, `Cut to 100 (−${excess})`))}
+                class="nb-btn nb-btn-yellow px-2 py-0.5 text-[11px]">
+                ${esc(tr(`Cortar (−${excess})`, `Cut (−${excess})`))}
               </button>
             ` : ''}
           </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <select id="dl-threshold-select" data-deck-key="${esc(deckKey)}"
+              aria-label="${esc(tr('Threshold MV do deck', 'Deck MV threshold'))}"
+              class="px-2 py-1 text-[11px] font-extrabold rounded-lg bg-[#F3ECE0] border border-[#4E3626] cursor-pointer">
+              <option value="" ${bp.isAutoThreshold ? 'selected' : ''}>${esc(tr(`MV: Auto (${bp.threshold})`, `MV: Auto (${bp.threshold})`))}</option>
+              ${[2, 3, 4, 5, 6].map(n => `<option value="${n}" ${!bp.isAutoThreshold && bp.threshold === n ? 'selected' : ''}>MV: ${n}</option>`).join('')}
+            </select>
+            <select id="dl-bracket-select" data-deck-key="${esc(deckKey)}"
+              aria-label="${esc(tr('Bracket alvo', 'Target Bracket'))}"
+              class="px-2 py-1 text-[11px] font-extrabold rounded-lg bg-[#F3ECE0] border border-[#4E3626] cursor-pointer">
+              <option value="" ${!targetBracket ? 'selected' : ''}>${esc(tr('Bracket: Auto', 'Bracket: Auto'))}</option>
+              ${[1, 2, 3, 4, 5].map(b => {
+                const bd = BRACKET_DEFS[b];
+                return `<option value="${b}" ${targetBracket === b ? 'selected' : ''}>B${b} · ${esc(isEn() ? bd.nameEn : bd.namePt)}</option>`;
+              }).join('')}
+            </select>
+            <button type="button" data-open-deck-guide="1"
+              data-tip="${esc(tr('Como usar a Bancada de Construção', 'How to use Deck Blueprint'))}"
+              aria-label="${esc(tr('Guia da Bancada', 'Blueprint guide'))}"
+              class="nb-btn px-2 py-1 text-[11px] font-black">?</button>
+            <button type="button" data-dl-toggle-blueprint-collapse="1"
+              class="nb-btn px-2.5 py-1 text-[11px]">
+              ${esc(bpCollapsed ? tr('Expandir', 'Expand') : tr('Recolher', 'Collapse'))}
+            </button>
+          </div>
         </div>
 
-        ${isEmptyDeck && cmdDisplayLabel ? `
+        ${bpCollapsed ? '' : `
+          <!-- 4-Pillar Interactive Summary Tabs (only active pillar expands below) -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <button type="button" data-dl-blueprint-pillar="themes"
+              class="text-left p-2.5 rounded-xl border-2 border-[#4E3626] cursor-pointer transition-all ${activePillar === 'themes' ? 'bg-[#F1D27A] shadow-[2px_2px_0_#4E3626]' : 'bg-[#F3ECE0] hover:bg-[#F1D27A]/40'}">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-black truncate">${esc(tr('1. Temas (8×8)', '1. Themes (8×8)'))}</span>
+                <span class="text-[10px] font-black tabular-nums px-1.5 rounded bg-[#FCF8F0] border border-[#4E3626]/50">${totalThemeCards}/${totalThemeTarget}</span>
+              </div>
+              <div class="text-[10px] font-semibold text-muted truncate mt-0.5">${esc(tr(`${themePkgs.length} pacote(s) ativo(s)`, `${themePkgs.length} active package(s)`))}</div>
+            </button>
+            <button type="button" data-dl-blueprint-pillar="utility"
+              class="text-left p-2.5 rounded-xl border-2 border-[#4E3626] cursor-pointer transition-all ${activePillar === 'utility' ? 'bg-[#F1D27A] shadow-[2px_2px_0_#4E3626]' : 'bg-[#F3ECE0] hover:bg-[#F1D27A]/40'}">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-black truncate">${esc(tr('2. Utilidade', '2. Utility'))}</span>
+                <span class="text-[10px] font-black tabular-nums px-1.5 rounded bg-[#FCF8F0] border border-[#4E3626]/50">${utilityTotal}/${utilityTargetTotal}</span>
+              </div>
+              <div class="text-[10px] font-semibold text-muted truncate mt-0.5">${esc(tr('Ramp · Draw · Interação', 'Ramp · Draw · Interaction'))}</div>
+            </button>
+            <button type="button" data-dl-blueprint-pillar="lands"
+              class="text-left p-2.5 rounded-xl border-2 border-[#4E3626] cursor-pointer transition-all ${activePillar === 'lands' ? 'bg-[#F1D27A] shadow-[2px_2px_0_#4E3626]' : 'bg-[#F3ECE0] hover:bg-[#F1D27A]/40'}">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-black truncate">${esc(tr('3. Base de Mana', '3. Landbase'))}</span>
+                <span class="text-[10px] font-black tabular-nums px-1.5 rounded bg-[#FCF8F0] border border-[#4E3626]/50">${landSlot.count}/${landSlot.target}</span>
+              </div>
+              <div class="text-[10px] font-semibold text-muted truncate mt-0.5">${esc(tr('Terrenos & Básicos', 'Lands & Basics'))}</div>
+            </button>
+            <button type="button" data-dl-blueprint-pillar="gc"
+              class="text-left p-2.5 rounded-xl border-2 border-[#4E3626] cursor-pointer transition-all ${activePillar === 'gc' ? 'bg-[#F1D27A] shadow-[2px_2px_0_#4E3626]' : 'bg-[#F3ECE0] hover:bg-[#F1D27A]/40'}">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-black truncate">${esc(tr('4. Game Changers', '4. Game Changers'))}</span>
+                <span class="text-[10px] font-black tabular-nums px-1.5 rounded ${gcStatus.isOverLimit ? 'bg-[#D7653A] text-[#FCF8F0]' : 'bg-[#FCF8F0]'} border border-[#4E3626]/50">${esc(gcStatus.counterText)}</span>
+              </div>
+              <div class="text-[10px] font-semibold text-muted truncate mt-0.5">B${gcStatus.effectiveBracket} · ${esc(isEn() ? gcStatus.bracketDef.nameEn : gcStatus.bracketDef.namePt)}</div>
+            </button>
+          </div>
+        `}
+
+        ${bpCollapsed ? '' : (isEmptyDeck && cmdDisplayLabel ? `
           <div class="p-3 rounded-xl bg-[#F3ECE0] border-[1.5px] border-[#4E3626] flex items-center justify-between gap-3 flex-wrap">
             <div class="flex items-center gap-2.5 min-w-0">
               ${commanders[0] && commanders[0].imageSmall
@@ -167,10 +204,10 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
               ${esc(tr('+ Iniciar com Comandante', '+ Start with Commander'))}
             </button>
           </div>
-        ` : ''}
+        ` : '')}
 
         <!-- SECTION 1: THEME PACKAGES (8×8) -->
-        <div class="space-y-2.5">
+        ${!bpCollapsed && activePillar === 'themes' ? `<div class="space-y-2.5">` : '<div class="hidden">'}
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2">
               <span class="text-xs font-black uppercase tracking-wider">${esc(tr('1. Pacotes de Tema (8×8)', '1. Theme Packages (8×8)'))}</span>
@@ -332,7 +369,7 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
         </div>
 
         <!-- SECTION 2: UTILITY PACKAGES (Ramp, Card Draw, Interaction) -->
-        <div class="space-y-2 pt-2 border-t border-[#DCCBAE]">
+        ${!bpCollapsed && activePillar === 'utility' ? '<div class="space-y-2">' : '<div class="hidden">'}
           <span class="text-xs font-black uppercase tracking-wider">${esc(tr('2. Utilidade (Motor do Deck)', '2. Utility (Deck Engine)'))}</span>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             ${utilitySlots.map(slot => {
@@ -371,7 +408,7 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
         </div>
 
         <!-- SECTION 3: LANDBASE (Auto Basics + Smart Land Shortcuts) -->
-        <div class="space-y-2 pt-2 border-t border-[#DCCBAE]">
+        ${!bpCollapsed && activePillar === 'lands' ? '<div class="space-y-2">' : '<div class="hidden">'}
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2">
               <span class="text-xs font-black uppercase tracking-wider">${esc(tr('3. Base de Mana (Terrenos)', '3. Landbase'))}</span>
@@ -406,7 +443,7 @@ export function ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { c
         </div>
 
         <!-- SECTION 4: GAME CHANGERS (Official Dec 2026 Brackets — 5 Categories) -->
-        <div class="space-y-2 pt-2 border-t border-[#DCCBAE]">
+        ${!bpCollapsed && activePillar === 'gc' ? '<div class="space-y-2">' : '<div class="hidden">'}
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-xs font-black uppercase tracking-wider">${esc(tr('4. Game Changers (Brackets)', '4. Game Changers (Brackets)'))}</span>

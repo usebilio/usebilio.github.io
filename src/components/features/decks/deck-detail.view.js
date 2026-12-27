@@ -102,13 +102,13 @@ export function renderDeckDetailPage(activeDeckObj) {
       <section class="nb-folder">
         <div class="nb-folder-tab" style="background:${acc.color}"></div>
         <div class="nb-folder-body p-4 sm:p-5 space-y-4">
-          <!-- Back bar + quick actions -->
+          <!-- Back bar + clean 1-2-3 actions + overflow menu -->
           <div class="flex items-center justify-between gap-2 flex-wrap pb-3 border-b-2 border-[#DCCBAE]">
             <button type="button" data-close-deck-detail="1" class="nb-btn px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
               ${ddIcon('back', 14)}
               <span>${esc(tr('Voltar para Decks', 'Back to Decks'))}</span>
             </button>
-            <div class="flex items-center gap-1.5 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap relative">
               <button type="button" data-report-with-deck="${esc(deckKey)}" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">
                 ${esc(tr('+ Registrar partida', '+ Log match'))}
               </button>
@@ -116,29 +116,66 @@ export function renderDeckDetailPage(activeDeckObj) {
                 data-tip="${esc(tr('Gerar Card visual (PNG + QR Code) ou compartilhar decklist por link/.txt', 'Generate visual Deck Card (PNG + QR Code) or share decklist via link/.txt'))}"
                 class="nb-btn nb-btn-green px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                <span>${esc(tr('Compartilhar Deck', 'Share Deck'))}</span>
+                <span>${esc(tr('Compartilhar', 'Share'))}</span>
               </button>
-              <button type="button" data-toggle-fav="${esc(deckKey)}"
-                data-tip="${esc(isFavDeck(deckKey) ? tr('Remover dos favoritos', 'Remove from favorites') : tr('Favoritar deck', 'Favorite deck'))}"
-                class="nb-btn ${isFavDeck(deckKey) ? 'nb-btn-yellow' : ''} px-2.5 py-1.5 text-xs">
-                ${isFavDeck(deckKey) ? '★' : '☆'}
+              <button type="button" data-open-deck-guide="1"
+                data-tip="${esc(tr('Abrir guia rápido de como montar e usar decks', 'Open quick guide on building and using decks'))}"
+                aria-label="${esc(tr('Guia de ajuda', 'Help guide'))}"
+                class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center justify-center">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               </button>
-              ${activeDeckObj.games > 0 ? `
-                <button type="button" data-filter-deck="${esc(deckKey)}"
-                  data-tip="${esc(tr('Filtra todo o painel para mostrar apenas partidas deste deck.', 'Filters the dashboard to this deck only.'))}"
-                  class="nb-btn px-2.5 py-1.5 text-xs">${esc(tr('Filtrar', 'Filter'))}</button>
-              ` : ''}
-              ${canMergeOrMove ? `
-                <button type="button" data-toggle-deck-merge="1"
-                  data-tip="${esc(tr('Mover todas as partidas deste deck para outro deck seu (ou marcar como emprestado) e remover este registro duplicado.', 'Move all matches from this deck into another deck (or mark as borrowed) and remove this duplicate entry.'))}"
-                  class="nb-btn ${state.showDeckMergePanel ? 'nb-btn-yellow' : ''} px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
-                  <span>${esc(tr('Mesclar / Mover', 'Merge / Move'))}</span>
+              <div class="relative" data-deck-header-menu-box="1">
+                <button type="button" data-toggle-deck-header-menu="1"
+                  aria-expanded="${state.deckHeaderMenuOpen ? 'true' : 'false'}"
+                  aria-label="${esc(tr('Mais ações do deck', 'More deck actions'))}"
+                  class="nb-btn ${state.deckHeaderMenuOpen ? 'nb-btn-black' : ''} px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/><circle cx="5" cy="12" r="1.3"/></svg>
                 </button>
-              ` : ''}
-              ${canDeleteUnused ? `
-                <button type="button" data-remove-registered-deck="${esc(deckKey)}" class="nb-btn nb-btn-pink px-2.5 py-1.5 text-xs">${esc(tr('Remover', 'Remove'))}</button>
-              ` : ''}
+                ${state.deckHeaderMenuOpen ? `
+                  <div class="absolute right-0 top-full mt-1.5 z-40 w-60 rounded-xl bg-[#FCF8F0] border-2 border-[#4E3626] shadow-[4px_4px_0_#4E3626] p-2 space-y-1">
+                    <button type="button" data-toggle-fav="${esc(deckKey)}"
+                      class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold flex items-center justify-between gap-2 cursor-pointer">
+                      <span>${esc(isFavDeck(deckKey) ? tr('Remover dos favoritos', 'Remove favorite') : tr('Favoritar deck', 'Favorite deck'))}</span>
+                      <span>${isFavDeck(deckKey) ? '★' : '☆'}</span>
+                    </button>
+                    <button type="button" data-toggle-deck-rename="1"
+                      class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                      ${esc(tr('Renomear / apelido do deck', 'Rename / nickname deck'))}
+                    </button>
+                    <button type="button" data-toggle-customizer="1"
+                      class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                      ${esc(tr('Personalizar ícone e cor', 'Customize icon & color'))}
+                    </button>
+                    <div class="px-2.5 py-1.5 space-y-1 border-t border-b border-[#DCCBAE] my-1">
+                      <label class="block text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Pasta do deck', 'Deck folder'))}</label>
+                      <select data-set-deck-folder="${esc(deckKey)}" aria-label="${esc(tr('Pasta do deck', 'Deck folder'))}"
+                        class="w-full px-2 py-1 text-xs font-extrabold rounded-md bg-[#F3ECE0] border border-[#4E3626] cursor-pointer">
+                        <option value="" ${!currentFolder ? 'selected' : ''}>${esc(tr('Sem pasta', 'No folder'))}</option>
+                        ${allFolders.map(f => `<option value="${esc(f)}" ${currentFolder.toLowerCase() === f.toLowerCase() ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+                        <option value="__create_new__">${esc(tr('+ Criar nova pasta...', '+ Create new folder...'))}</option>
+                      </select>
+                    </div>
+                    ${activeDeckObj.games > 0 ? `
+                      <button type="button" data-filter-deck="${esc(deckKey)}"
+                        class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                        ${esc(tr('Filtrar painel por este deck', 'Filter dashboard to this deck'))}
+                      </button>
+                    ` : ''}
+                    ${canMergeOrMove ? `
+                      <button type="button" data-toggle-deck-merge="1"
+                        class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                        ${esc(tr('Mesclar / Mover partidas', 'Merge / Move matches'))}
+                      </button>
+                    ` : ''}
+                    ${canDeleteUnused ? `
+                      <button type="button" data-remove-registered-deck="${esc(deckKey)}"
+                        class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F6DFD7] text-[#D7653A] text-xs font-black cursor-pointer border-t border-[#DCCBAE] mt-1 pt-2">
+                        ${esc(tr('Remover deck da garagem', 'Remove deck from garage'))}
+                      </button>
+                    ` : ''}
+                  </div>
+                ` : ''}
+              </div>
             </div>
           </div>
 
@@ -154,11 +191,9 @@ export function renderDeckDetailPage(activeDeckObj) {
               <div class="min-w-0 space-y-1">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h2 class="text-xl sm:text-2xl font-black leading-tight break-words">${esc(deckDisplayName(deckKey))}</h2>
-                  <button type="button" data-toggle-deck-rename="1"
-                    data-tip="${esc(tr('Renomear ou dar um apelido para este deck.', 'Rename or nickname this deck.'))}"
-                    class="w-6 h-6 rounded-md border-[1.5px] border-[#4E3626] bg-[#F3ECE0] hover:bg-[#F1D27A] inline-flex items-center justify-center text-xs font-black shrink-0 cursor-pointer"
-                    aria-label="${esc(tr('Renomear deck', 'Rename deck'))}">✎</button>
+                  ${isFavDeck(deckKey) ? `<span class="text-sm font-black text-[#E2A64B]" title="${esc(tr('Favorito', 'Favorite'))}">★</span>` : ''}
                   ${renderDeckBracketPill(deckKey)}
+                  ${currentFolder ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-[#F3ECE0] border border-[#4E3626]/60">${esc(currentFolder)}</span>` : ''}
                   ${publicInfo.isPublic ? `
                     <button type="button" data-dl-share-deck="${esc(deckKey)}"
                       data-tip="${esc(tr('Página pública ativa! Clique para copiar o link curto ou gerenciar.', 'Public page active! Click to copy the short link or manage.'))}"
@@ -170,15 +205,6 @@ export function renderDeckDetailPage(activeDeckObj) {
                 </div>
                 <div class="flex items-center gap-2 flex-wrap text-xs">
                   ${deckColors.length ? `<span class="inline-flex items-center gap-1">${renderManaIdentityHtml(deckColors)}${colorCombo ? `<span class="font-bold text-muted">${esc(colorCombo)}</span>` : ''}</span>` : ''}
-                  <label class="inline-flex items-center gap-1 text-[11px] font-extrabold text-muted" title="${esc(tr('Mover deck para uma pasta', 'Move deck into a folder'))}">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                    <select data-set-deck-folder="${esc(deckKey)}" aria-label="${esc(tr('Pasta do deck', 'Deck folder'))}"
-                      class="px-2 py-0.5 text-[11px] font-extrabold rounded-md bg-[#F3ECE0] border border-[#4E3626] cursor-pointer">
-                      <option value="" ${!currentFolder ? 'selected' : ''}>${esc(tr('Sem pasta', 'No folder'))}</option>
-                      ${allFolders.map(f => `<option value="${esc(f)}" ${currentFolder.toLowerCase() === f.toLowerCase() ? 'selected' : ''}>${esc(f)}</option>`).join('')}
-                      <option value="__create_new__">${esc(tr('+ Criar nova pasta...', '+ Create new folder...'))}</option>
-                    </select>
-                  </label>
                   ${activeBadges.length ? `<span class="inline-flex items-center gap-1 flex-wrap">${renderBadgesHtml(activeBadges)}</span>` : ''}
                 </div>
               </div>
@@ -284,6 +310,13 @@ export function renderDeckDetailPage(activeDeckObj) {
                 <span>${esc(tr('Análise & Goldfish', 'Analysis & Goldfish'))}</span>
               </button>
             ` : ''}
+            <button type="button" data-deck-quick-edit-list="${esc(deckKey)}"
+              data-tip="${esc(tr('Abrir editor para colar ou editar sua decklist em texto', 'Open editor to paste or edit your decklist text'))}"
+              class="nb-btn px-4 py-2 text-xs font-black inline-flex items-center gap-1.5 sm:ml-auto"
+              style="background:#D7653A;color:#FCF8F0;border-color:#4E3626;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              <span>${esc(state.showDeckXrayAnalyzer && subTab === 'decklist' ? tr('Fechar Edição', 'Close Editor') : tr('Editar Deck', 'Edit Deck'))}</span>
+            </button>
           </div>
         </div>
       </section>

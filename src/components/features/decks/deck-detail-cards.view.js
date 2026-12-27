@@ -17,6 +17,7 @@ import {
   ddRenderSampleHandWidget,
   ddRenderPrimerAndChangelogSection
 } from './deck-builder-tools.view.js';
+import { renderDeckGuideHintBanner } from './deck-guide-modal.view.js';
 import { getCommanderPreviewCards, isCommanderPreviewLoading } from '../../../services/scryfall-collection.service.js';
 import {
   GC_CATEGORY_DEFS,
@@ -797,6 +798,7 @@ export function ddRenderDecklistTab(deckKey) {
     const previewLoading = isCmdFormat ? isCommanderPreviewLoading(deckKey) : false;
     return `
       <div class="space-y-4">
+        ${renderDeckGuideHintBanner()}
         ${isCmdFormat ? ddRenderTemplateBlueprintBar(deckKey, previewCmds, null, { commanders: previewCmds, formatKey, isEmptyDeck: true, cmdInfo, previewLoading }) : ''}
         ${ddRenderDeckBuilderPanel(deckKey, previewCmds, null, { isCmdFormat, formatKey, commanders: previewCmds })}
         ${editorBox}
@@ -836,78 +838,106 @@ export function ddRenderDecklistTab(deckKey) {
     <div class="space-y-4">
       ${editorBox}
 
-      <!-- Decklist Controls Bar -->
-      <div class="nb-card-sm p-3.5 space-y-3">
+      <!-- Clean 1-Row Decklist Controls Bar (Progressive Disclosure) -->
+      <div class="nb-card-sm p-3.5 space-y-2.5">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <!-- Visual vs Text toggle -->
-            <div class="inline-flex items-center gap-1 mr-1">
-              <button type="button" data-dl-view="visual" class="nb-pill px-2.5 py-1.5 text-xs inline-flex items-center gap-1 ${viewMode === 'visual' ? 'nb-pill-active' : ''}">
-                ${ddIcon('grid', 13)}
-                <span>${esc(tr('Imagens', 'Images'))}</span>
-              </button>
-              <button type="button" data-dl-view="text" class="nb-pill px-2.5 py-1.5 text-xs inline-flex items-center gap-1 ${viewMode === 'text' ? 'nb-pill-active' : ''}">
-                ${ddIcon('list', 13)}
-                <span>${esc(tr('Texto', 'Text'))}</span>
-              </button>
-            </div>
-
-            <!-- Grouping mode -->
-            <div class="inline-flex items-center gap-1 flex-wrap">
-              <span class="text-[11px] font-extrabold text-muted mr-0.5">${esc(tr('Agrupar:', 'Group:'))}</span>
-              ${isCmdFormat ? `
-                <button type="button" data-dl-group="template" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'template' ? 'nb-pill-active' : ''}">${esc(tr('Bancada', 'Blueprint'))}</button>
-              ` : ''}
-              <button type="button" data-dl-group="type" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'type' ? 'nb-pill-active' : ''}">${esc(tr('Tipo (Scryfall)', 'Type (Scryfall)'))}</button>
-              <button type="button" data-dl-group="role" class="nb-pill px-2.5 py-1 text-xs ${effectiveGroupBy === 'role' ? 'nb-pill-active' : ''}">${esc(tr('Função', 'Role'))}</button>
-              <button type="button" data-dl-group="custom" class="nb-pill px-2.5 py-1 text-xs inline-flex items-center gap-1 ${effectiveGroupBy === 'custom' ? 'nb-pill-active' : ''}">
-                ${ddIcon('tag', 11)}
-                <span>${esc(tr('Minhas Categorias', 'Custom Categories'))}${customCats.length ? ` (${customCats.length})` : ''}</span>
-              </button>
-            </div>
+          <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+            <button type="button" data-dl-toggle-builder="1"
+              class="nb-btn ${state.deckBuilderOpen ? 'nb-btn-black' : 'nb-btn-yellow'} px-3 py-1.5 text-xs shrink-0">
+              ${esc(state.deckBuilderOpen ? tr('Fechar busca', 'Close search') : tr('+ Adicionar cartas', '+ Add cards'))}
+            </button>
+            <input id="dl-card-search" type="search" value="${esc(state.decklistSearch || '')}"
+              placeholder="${esc(tr('Buscar na lista (ou t:vampire mv<=2)...', 'Search in deck (or t:vampire mv<=2)...'))}"
+              class="px-2.5 py-1.5 text-xs flex-1 min-w-[150px] sm:flex-initial sm:w-56" />
           </div>
 
-          <div class="flex items-center gap-1.5 flex-wrap w-full lg:w-auto min-w-0">
-            <input id="dl-card-search" type="search" value="${esc(state.decklistSearch || '')}"
-              placeholder="${esc(tr('Buscar ou t:vampire mv<=2 o:draw...', 'Search or t:vampire mv<=2 o:draw...'))}"
-              class="px-2.5 py-1.5 text-xs w-full sm:w-56 min-w-0" />
-            <button type="button" data-dl-toggle-builder="1"
-              class="nb-btn px-2.5 py-1.5 text-xs ${state.deckBuilderOpen ? 'nb-btn-yellow' : ''}">
-              ${esc(state.deckBuilderOpen ? tr('Fechar construtor', 'Close builder') : tr('+ Adicionar cartas', '+ Add cards'))}
-            </button>
+          <div class="flex items-center gap-1.5 flex-wrap relative">
+            <select id="dl-group-select" aria-label="${esc(tr('Agrupar cartas por', 'Group cards by'))}"
+              class="px-2.5 py-1.5 text-xs font-extrabold rounded-lg bg-[#F3ECE0] border-[1.5px] border-[#4E3626] cursor-pointer">
+              ${isCmdFormat ? `<option value="template" ${effectiveGroupBy === 'template' ? 'selected' : ''}>${esc(tr('Agrupar: Bancada', 'Group: Blueprint'))}</option>` : ''}
+              <option value="type" ${effectiveGroupBy === 'type' ? 'selected' : ''}>${esc(tr('Agrupar: Tipo', 'Group: Type'))}</option>
+              <option value="role" ${effectiveGroupBy === 'role' ? 'selected' : ''}>${esc(tr('Agrupar: Função', 'Group: Role'))}</option>
+              <option value="custom" ${effectiveGroupBy === 'custom' ? 'selected' : ''}>${esc(tr('Agrupar: Categorias', 'Group: Categories'))}${customCats.length ? ` (${customCats.length})` : ''}</option>
+            </select>
+
+            <div class="inline-flex items-center gap-0.5">
+              <button type="button" data-dl-view="visual" data-tip="${esc(tr('Ver imagens das cartas', 'Visual card grid'))}"
+                class="nb-pill px-2.5 py-1.5 text-xs inline-flex items-center gap-1 ${viewMode === 'visual' ? 'nb-pill-active' : ''}">
+                ${ddIcon('grid', 13)}
+                <span class="hidden sm:inline">${esc(tr('Imagens', 'Images'))}</span>
+              </button>
+              <button type="button" data-dl-view="text" data-tip="${esc(tr('Ver em formato de lista', 'Compact text list'))}"
+                class="nb-pill px-2.5 py-1.5 text-xs inline-flex items-center gap-1 ${viewMode === 'text' ? 'nb-pill-active' : ''}">
+                ${ddIcon('list', 13)}
+                <span class="hidden sm:inline">${esc(tr('Texto', 'Text'))}</span>
+              </button>
+            </div>
+
             <button type="button" id="btn-dl-toggle-filters"
               aria-expanded="${state.decklistFiltersOpen ? 'true' : 'false'}"
-              data-tip="${esc(tr('Filtrar cartas por tipo, função, custo de mana, cor, legalidade ou categoria', 'Filter cards by type, role, mana value, color, legality, or category'))}"
               class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1.5 ${(state.decklistFiltersOpen || activeFilterCount > 0) ? 'nb-btn-yellow' : ''}">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
               <span>${esc(tr('Filtros', 'Filters'))}</span>
               ${activeFilterCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#4E3626] text-[#F1D27A] tabular-nums">${activeFilterCount}</span>` : ''}
             </button>
-            <button type="button" data-dl-share-deck="${esc(deckKey)}"
-              data-tip="${esc(tr('Compartilhar decklist por link interativo Bilio, texto ou .txt', 'Share decklist via interactive Bilio link, text, or .txt'))}"
-              class="nb-btn nb-btn-green px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-              <span>${esc(tr('Compartilhar', 'Share'))}</span>
-            </button>
-            <button type="button" data-deck-toggle-analyzer="${esc(deckKey)}" class="nb-btn px-2.5 py-1.5 text-xs">
-              ${esc(state.showDeckXrayAnalyzer ? tr('Fechar texto', 'Close text') : tr('Editar texto', 'Edit text'))}
-            </button>
+
             ${(() => {
               const hist = getDeckUndoRedoCounts(deckKey);
+              if (hist.undo === 0 && hist.redo === 0) return '';
               return `
                 <button type="button" data-dl-undo-step="${esc(deckKey)}" ${hist.undo === 0 ? 'disabled' : ''}
-                  data-tip="${esc(tr(`Desfazer última edição (${hist.undo}) · Ctrl+Z`, `Undo last edit (${hist.undo}) · Ctrl+Z`))}"
-                  class="nb-btn px-2 py-1.5 text-xs ${hist.undo === 0 ? 'opacity-45' : ''}">↶</button>
+                  data-tip="${esc(tr(`Desfazer (${hist.undo}) · Ctrl+Z`, `Undo (${hist.undo}) · Ctrl+Z`))}"
+                  class="nb-btn px-2 py-1.5 text-xs ${hist.undo === 0 ? 'opacity-40' : ''}">↶</button>
                 <button type="button" data-dl-redo-step="${esc(deckKey)}" ${hist.redo === 0 ? 'disabled' : ''}
-                  data-tip="${esc(tr(`Refazer edição (${hist.redo}) · Ctrl+Y`, `Redo edit (${hist.redo}) · Ctrl+Y`))}"
-                  class="nb-btn px-2 py-1.5 text-xs ${hist.redo === 0 ? 'opacity-45' : ''}">↷</button>
+                  data-tip="${esc(tr(`Refazer (${hist.redo}) · Ctrl+Y`, `Redo (${hist.redo}) · Ctrl+Y`))}"
+                  class="nb-btn px-2 py-1.5 text-xs ${hist.redo === 0 ? 'opacity-40' : ''}">↷</button>
               `;
             })()}
-            <button type="button" data-dl-reload="${esc(deckKey)}" ${isLoading ? 'disabled' : ''}
-              data-tip="${esc(tr('Recarregar cartas e imagens do Scryfall', 'Reload cards and images from Scryfall'))}"
-              class="nb-btn px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
-              ${ddIcon('refresh', 12)}
-            </button>
+
+            <div class="relative" data-dl-tools-menu-box="1">
+              <button type="button" data-toggle-dl-tools-menu="1"
+                aria-expanded="${state.decklistToolsMenuOpen ? 'true' : 'false'}"
+                class="nb-btn ${state.decklistToolsMenuOpen ? 'nb-btn-black' : ''} px-2.5 py-1.5 text-xs inline-flex items-center gap-1">
+                <span>${esc(tr('Ferramentas', 'Tools'))}</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/><circle cx="5" cy="12" r="1.3"/></svg>
+              </button>
+              ${state.decklistToolsMenuOpen ? `
+                <div class="absolute right-0 top-full mt-1.5 z-40 w-60 rounded-xl bg-[#FCF8F0] border-2 border-[#4E3626] shadow-[4px_4px_0_#4E3626] p-2 space-y-1">
+                  <div class="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Coleção & Compras', 'Collection & Buying'))}</div>
+                  <button type="button" data-dl-toggle-owned-mode="1"
+                    class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold flex items-center justify-between gap-2 cursor-pointer">
+                    <span>${esc(state.decklistOwnedMode ? tr('Desativar Checklist Tenho/Comprar', 'Exit Owned Checklist') : tr('Checklist Tenho / Comprar', 'Owned / Buy Checklist'))}</span>
+                    ${state.decklistOwnedMode ? '<span class="text-[10px] badge-win px-1.5 rounded">ON</span>' : ''}
+                  </button>
+                  <button type="button" data-dl-export-shopping="${esc(deckKey)}"
+                    class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                    ${esc(tr('Exportar Lista de Compras (.txt)', 'Export Shopping List (.txt)'))}
+                  </button>
+                  <div class="px-2 pt-1.5 pb-0.5 border-t border-[#DCCBAE] text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Playtest & Notas', 'Playtest & Notes'))}</div>
+                  <button type="button" data-dl-open-sample-hand="${esc(deckKey)}"
+                    class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                    ${esc(tr('Testar Mão Inicial (Mulligan)', 'Test Opening Hand (Mulligan)'))}
+                  </button>
+                  <button type="button" data-dl-toggle-primer="1"
+                    class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                    ${esc(tr('Primer & Notas do Deck', 'Deck Primer & Notes'))}
+                  </button>
+                  <button type="button" data-dl-toggle-changelog="1"
+                    class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                    ${esc(tr('Histórico de Alterações', 'Deck Changelog'))}
+                  </button>
+                  <div class="px-2 pt-1.5 pb-0.5 border-t border-[#DCCBAE] text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Decklist', 'Decklist'))}</div>
+                  <button type="button" data-deck-toggle-analyzer="${esc(deckKey)}"
+                    class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                    ${esc(state.showDeckXrayAnalyzer ? tr('Fechar editor de texto', 'Close text editor') : tr('Editar lista em texto', 'Edit decklist text'))}
+                  </button>
+                  <button type="button" data-dl-reload="${esc(deckKey)}" ${isLoading ? 'disabled' : ''}
+                    class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F1D27A]/60 text-xs font-extrabold cursor-pointer">
+                    ${esc(tr('Recarregar imagens do Scryfall', 'Reload Scryfall images'))}
+                  </button>
+                </div>
+              ` : ''}
+            </div>
           </div>
         </div>
 
