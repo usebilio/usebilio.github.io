@@ -418,30 +418,68 @@ export async function fetchDeckCardsFromScryfall(entries, { deckKey = '' } = {})
 }
 
 // ============================================================================
-// Scryfall All-Prints Art Picker Fetcher (cached per card name)
+// Scryfall All-Prints Art Picker Fetcher (with Scryfall filters + pagination!)
 // ============================================================================
 const daPrintsCache = new Map();
+let daScryfallSetsCache = null;
+let daScryfallSetsPromise = null;
 
-export async function fetchCardPrintsFromScryfall(cardName, printsSearchUri = '') {
-  const cleanName = String(cardName || '').trim();
-  const key = cleanName.toLowerCase();
-  if (!cleanName) return [];
-  if (daPrintsCache.has(key)) return daPrintsCache.get(key);
+async function ensureScryfallSetsLookup() {
+  if (Array.isArray(daScryfallSetsCache)) return daScryfallSetsCache;
+  if (daScryfallSetsPromise) return daScryfallSetsPromise;
+  daScryfallSetsPromise = fetch('https://api.scryfall.com/sets')
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      const list = Array.isArray(j && j.data) ? j.data : [];
+      daScryfallSetsCache = list.map(s => ({
+        code: String(s.code || '').toLowerCase(),
+        name: String(s.name || '').toLowerCase()
+      })).filter(s => s.code && s.name);
+      daScryfallSetsPromise = null;
+      return daScryfallSetsCache;
+    })
+    .catch(() => {
+      daScryfallSetsPromise = null;
+      return [];
+    });
+  return daScryfallSetsPromise;
+}
 
-  const url = printsSearchUri
-    ? printsSearchUri
-    : `https://api.scryfall.com/cards/search?order=released&q=${encodeURIComponent(`!"${cleanName}"`)}&unique=prints`;
+const ART_STYLE_FILTER_MAP = Object.freeze({
+  fullart: 'is:fullart',
+  borderless: 'is:borderless',
+  retro: 'frame:old',
+  showcase: 'is:showcase',
+  sld: 'e:sld'
+});
 
-  const resp = await fetch(url);
-  if (!resp.ok) {
-    throw new Error(`Scryfall Prints HTTP ${resp.status}`);
+async function buildPrintsFilterClause(rawQuery) {
+  const q = String(rawQuery || '').trim();
+  if (!q) return '';
+  // Raw Scryfall syntax (e.g. e:neo, s:sld, a:"John Avon", year:2024, is:fullart, cn:296)
+  if (q.includes(':')) return q;
+  // Collector number (e.g. #296 or 296)
+  const cnMatch = q.match(/^#?(\d+[a-z]?)$/i);
+  if (cnMatch) return `cn:${cnMatch[1]}`;
+  // Lookup against official Scryfall sets (exact set code OR partial set name like "Kamigawa", "Unstable", "Secret Lair")
+  const low = q.toLowerCase();
+  const sets = await ensureScryfallSetsLookup();
+  const exactCode = sets.find(s => s.code === low);
+  if (exactCode) return `e:${exactCode.code}`;
+  if (/^[a-z0-9]{3,5}$/i.test(q) && !sets.length) {
+    return `e:${low}`;
   }
-  const json = await resp.json();
-  const rawList = Array.isArray(json.data) ? json.data : [];
+  const nameMatches = sets.filter(s => s.name.includes(low)).slice(0, 12);
+  if (nameMatches.length === 1) return `e:${nameMatches[0].code}`;
+  if (nameMatches.length > 1) return `(${nameMatches.map(s => `e:${s.code}`).join(' or ')})`;
+  // Fallback: artist search (e.g. "John Avon", "Rebecca Guay")
+  const safe = q.replace(/"/g, '\\"');
+  return `a:"${safe}"`;
+}
 
+function simplifyPrintList(rawList) {
   const enOnly = rawList.filter(sc => sc && sc.lang === 'en');
   const source = enOnly.length ? enOnly : rawList;
-
   const prints = [];
   const seenSetNum = new Set();
   for (const sc of source) {
@@ -462,13 +500,62 @@ export async function fetchCardPrintsFromScryfall(cardName, printsSearchUri = ''
       releasedAt: sc.released_at || '',
       imageNormal: imgNormal,
       imageSmall: imgs ? (imgs.small || imgs.normal || imgNormal) : imgNormal,
+      artCrop: imgs ? (imgs.art_crop || imgNormal) : imgNormal,
       scryfallUri: sc.scryfall_uri || ''
     });
-    if (prints.length >= 60) break;
+  }
+  return prints;
+}
+
+export async function fetchCardPrintsFromScryfall(cardName, opts = {}) {
+  const cleanName = String(cardName || '').trim();
+  const options = typeof opts === 'string' ? { printsSearchUri: opts } : (opts || {});
+  const rawQuery = String(options.query || '').trim();
+  const styleKey = String(options.styleFilter || '').trim().toLowerCase();
+  const nextPageUrl = String(options.nextPageUrl || '').trim();
+  if (!cleanName && !nextPageUrl) {
+    return { prints: [], totalCards: 0, hasMore: false, nextPageUrl: '' };
   }
 
-  daPrintsCache.set(key, prints);
-  return prints;
+  let url = nextPageUrl;
+  let cacheKey = '';
+  if (!url) {
+    const parts = [`!"${cleanName.replace(/"/g, '\\"')}"`];
+    if (styleKey && ART_STYLE_FILTER_MAP[styleKey]) {
+      parts.push(ART_STYLE_FILTER_MAP[styleKey]);
+    }
+    if (rawQuery) {
+      const clause = await buildPrintsFilterClause(rawQuery);
+      if (clause) parts.push(clause);
+    }
+    const fullQ = parts.join(' ');
+    cacheKey = fullQ.toLowerCase();
+    if (daPrintsCache.has(cacheKey)) {
+      return daPrintsCache.get(cacheKey);
+    }
+    url = `https://api.scryfall.com/cards/search?order=released&unique=prints&q=${encodeURIComponent(fullQ)}`;
+  }
+
+  const resp = await fetch(url);
+  if (resp.status === 404) {
+    const empty = { prints: [], totalCards: 0, hasMore: false, nextPageUrl: '' };
+    if (cacheKey) daPrintsCache.set(cacheKey, empty);
+    return empty;
+  }
+  if (!resp.ok) {
+    throw new Error(`Scryfall Prints HTTP ${resp.status}`);
+  }
+  const json = await resp.json();
+  const rawList = Array.isArray(json.data) ? json.data : [];
+  const prints = simplifyPrintList(rawList);
+  const result = {
+    prints,
+    totalCards: Number(json.total_cards) || prints.length,
+    hasMore: Boolean(json.has_more && json.next_page),
+    nextPageUrl: (json.has_more && typeof json.next_page === 'string') ? json.next_page : ''
+  };
+  if (cacheKey) daPrintsCache.set(cacheKey, result);
+  return result;
 }
 
 export async function loadDeckCardsForPage(deckKey, { force = false } = {}) {

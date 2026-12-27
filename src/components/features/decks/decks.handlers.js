@@ -2822,28 +2822,49 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     return true;
   }
 
-  const openArtBtn = e.target.closest('[data-dl-open-art]');
-  if (openArtBtn) {
-    const cname = openArtBtn.dataset.dlOpenArt || '';
-    const dk = state.selectedDeck || '';
-    if (!cname) return true;
-    state.decklistMenuCard = '';
-    state.decklistPreviewCard = '';
-    state.decklistArtPickerCard = cname;
+  const runArtPickerFetch = (cname, { append = false } = {}) => {
+    if (!cname) return;
+    if (append) {
+      if (!state.decklistArtPickerNextPage || state.decklistArtPickerLoadingMore) return;
+      state.decklistArtPickerLoadingMore = true;
+      render();
+      fetchCardPrintsFromScryfall(cname, { nextPageUrl: state.decklistArtPickerNextPage })
+        .then(res => {
+          if (state.decklistArtPickerCard !== cname) return;
+          const prev = Array.isArray(state.decklistArtPickerPrints) ? state.decklistArtPickerPrints : [];
+          const seen = new Set(prev.map(p => `${p.set}:${p.collectorNumber}`));
+          const extra = (res.prints || []).filter(p => !seen.has(`${p.set}:${p.collectorNumber}`));
+          state.decklistArtPickerPrints = prev.concat(extra);
+          state.decklistArtPickerTotal = res.totalCards || state.decklistArtPickerPrints.length;
+          state.decklistArtPickerNextPage = res.nextPageUrl || '';
+          state.decklistArtPickerLoadingMore = false;
+          render();
+        })
+        .catch(() => {
+          if (state.decklistArtPickerCard !== cname) return;
+          state.decklistArtPickerLoadingMore = false;
+          showToast(tr('Não foi possível carregar mais artes agora.', 'Could not load more printings right now.'), 'error');
+          render();
+        });
+      return;
+    }
+
     state.decklistArtPickerLoading = true;
+    state.decklistArtPickerLoadingMore = false;
     state.decklistArtPickerError = '';
     state.decklistArtPickerPrints = [];
+    state.decklistArtPickerNextPage = '';
     render();
 
-    const cache = dk ? getDeckCardsCacheEntry(dk) : null;
-    const cardObj = (cache && Array.isArray(cache.cards))
-      ? cache.cards.find(c => String(c.name || '').toLowerCase() === cname.toLowerCase())
-      : null;
-
-    fetchCardPrintsFromScryfall(cname, cardObj?.printsSearchUri || '')
-      .then(prints => {
+    fetchCardPrintsFromScryfall(cname, {
+      query: state.decklistArtPickerQuery || '',
+      styleFilter: state.decklistArtPickerFilter || ''
+    })
+      .then(res => {
         if (state.decklistArtPickerCard !== cname) return;
-        state.decklistArtPickerPrints = prints;
+        state.decklistArtPickerPrints = Array.isArray(res.prints) ? res.prints : [];
+        state.decklistArtPickerTotal = Number(res.totalCards) || state.decklistArtPickerPrints.length;
+        state.decklistArtPickerNextPage = res.nextPageUrl || '';
         state.decklistArtPickerLoading = false;
         render();
       })
@@ -2856,6 +2877,47 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
         );
         render();
       });
+  };
+
+  const openArtBtn = e.target.closest('[data-dl-open-art]');
+  if (openArtBtn) {
+    const cname = openArtBtn.dataset.dlOpenArt || '';
+    if (!cname) return true;
+    state.decklistMenuCard = '';
+    state.decklistPreviewCard = '';
+    state.decklistArtPickerCard = cname;
+    state.decklistArtPickerQuery = '';
+    state.decklistArtPickerFilter = '';
+    state.decklistArtPickerTotal = 0;
+    runArtPickerFetch(cname, { append: false });
+    return true;
+  }
+
+  if (e.target.closest('#btn-dl-art-search') && state.decklistArtPickerCard) {
+    const inp = document.getElementById('dl-art-picker-query');
+    if (inp) state.decklistArtPickerQuery = inp.value;
+    runArtPickerFetch(state.decklistArtPickerCard, { append: false });
+    return true;
+  }
+
+  const artFilterBtn = e.target.closest('[data-dl-art-filter]');
+  if (artFilterBtn && state.decklistArtPickerCard) {
+    const inp = document.getElementById('dl-art-picker-query');
+    if (inp) state.decklistArtPickerQuery = inp.value;
+    state.decklistArtPickerFilter = artFilterBtn.dataset.dlArtFilter || '';
+    runArtPickerFetch(state.decklistArtPickerCard, { append: false });
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-art-clear-filter]') && state.decklistArtPickerCard) {
+    state.decklistArtPickerQuery = '';
+    state.decklistArtPickerFilter = '';
+    runArtPickerFetch(state.decklistArtPickerCard, { append: false });
+    return true;
+  }
+
+  if (e.target.closest('[data-dl-art-load-more]') && state.decklistArtPickerCard) {
+    runArtPickerFetch(state.decklistArtPickerCard, { append: true });
     return true;
   }
 
@@ -3281,6 +3343,7 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 
 export function handleDecksInput(e, { render }) {
   if (e.target.id === 'dcb-query-input') { state.deckBrowserQuery = e.target.value; return true; }
+  if (e.target.id === 'dl-art-picker-query') { state.decklistArtPickerQuery = e.target.value; return true; }
   if (e.target.id === 'dl-new-pkg-name') { state.deckNewPkgName = e.target.value; return true; }
   if (e.target.id === 'dl-new-pkg-target') { state.deckNewPkgTarget = e.target.value; return true; }
   if (e.target.id === 'dl-new-pkg-query') { state.deckNewPkgQuery = e.target.value; return true; }
@@ -3524,6 +3587,12 @@ export function handleDecksKeydown(e, { render }) {
     e.preventDefault();
     state.deckBrowserQuery = e.target.value;
     fetchDeckCardBrowserPage(1, render);
+    return true;
+  }
+  if (e.target && e.target.id === 'dl-art-picker-query') {
+    e.preventDefault();
+    state.decklistArtPickerQuery = e.target.value;
+    document.getElementById('btn-dl-art-search')?.click();
     return true;
   }
   if (e.target && (e.target.id === 'dl-new-pkg-name' || e.target.id === 'dl-new-pkg-target' || e.target.id === 'dl-new-pkg-query')) {

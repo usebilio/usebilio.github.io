@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.34.0` (`usebilio/usebilio.github.io` · `104` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.35.0` (`usebilio/usebilio.github.io` · `104` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,12 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-26 — `v3.35.0`: Seletor de Artes Pro (Filtros Scryfall por Coleção/Artista/Estilo + Paginação Completa)
+- **Busca & filtros nativos do Scryfall em "Escolher arte" (`scryfall-collection.service.js`, `deck-detail-modals.view.js`, `decks.handlers.js`, `store.js`):**
+  - Removido o limite fixo de 60 impressões e adicionada paginação real via `next_page` do Scryfall (`Carregar mais artes` + contador `X de Y impressões`).
+  - Adicionada barra de busca inteligente por código ou nome da coleção (ex.: `NEO`, `SLD`, `Kamigawa`, `Unfinity`), artista (`John Avon`), número (`#296`) ou sintaxe Scryfall direta (`year:2024`, `e:mh3`).
+  - Adicionados atalhos rápidos de 1 clique: `Todas` · `Full Art` · `Borderless` · `Retro` · `Showcase` · `Secret Lair`.
 
 ### 2026-12-26 — `v3.34.0`: Repaginação Limpa da Aba de Decks (Progressive Disclosure) + Botão `Editar Deck` + Tutorial Interativo
 - **Garagem de Decks simplificada (`decks.view.js`, `store.js`, `decks.handlers.js`):**

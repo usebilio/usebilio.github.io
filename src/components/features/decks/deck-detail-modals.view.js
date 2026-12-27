@@ -111,20 +111,40 @@ export function ddRenderArtPickerModal(deckKey, cards) {
   const hasCustomPrint = Boolean(printsMap[cardName.toLowerCase()]);
   const prints = Array.isArray(state.decklistArtPickerPrints) ? state.decklistArtPickerPrints : [];
   const curSig = `${String(target.set || '').toLowerCase()}:${String(target.collectorNumber || '').toLowerCase()}`;
+  const artQuery = String(state.decklistArtPickerQuery || '');
+  const artFilter = String(state.decklistArtPickerFilter || '');
+  const totalPrints = Number(state.decklistArtPickerTotal) || prints.length;
+  const hasMore = Boolean(state.decklistArtPickerNextPage);
+  const hasFilter = Boolean(artQuery.trim() || artFilter);
+  const styleFilters = [
+    { key: '', label: tr('Todas', 'All') },
+    { key: 'fullart', label: 'Full Art' },
+    { key: 'borderless', label: 'Borderless' },
+    { key: 'retro', label: 'Retro' },
+    { key: 'showcase', label: 'Showcase' },
+    { key: 'sld', label: 'Secret Lair' }
+  ];
 
   return `
     <div data-dl-close-art="backdrop" class="fixed inset-0 z-50 bg-[#0D0F17]/80 flex items-center justify-center p-4">
-      <div class="nb-card max-w-4xl w-full p-4 sm:p-5 space-y-4 max-h-[90dvh] flex flex-col">
+      <div class="nb-card max-w-4xl w-full p-4 sm:p-5 space-y-3.5 max-h-[92dvh] flex flex-col">
         <div class="flex items-start justify-between gap-2 flex-wrap">
           <div>
-            <h4 class="text-base font-black leading-snug inline-flex items-center gap-2">
-              ${ddIcon('image', 16)}
-              <span>${esc(tr(`Escolher arte — ${target.name}`, `Choose art — ${target.name}`))}</span>
-            </h4>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h4 class="text-base font-black leading-snug inline-flex items-center gap-2">
+                ${ddIcon('image', 16)}
+                <span>${esc(tr(`Escolher arte — ${target.name}`, `Choose art — ${target.name}`))}</span>
+              </h4>
+              ${!state.decklistArtPickerLoading && totalPrints > 0 ? `
+                <span class="px-2 py-0.5 rounded text-[11px] badge-pop-yellow tabular-nums">
+                  ${esc(tr(`${prints.length} de ${totalPrints} impressões`, `${prints.length} of ${totalPrints} printings`))}
+                </span>
+              ` : ''}
+            </div>
             <p class="text-xs font-semibold text-muted mt-0.5">
               ${esc(tr(
-                'Selecione qualquer impressão oficial do Scryfall. Fica salva neste deck e sincronizada na Nuvem Google.',
-                'Pick any official Scryfall printing. Saved on this deck and synced to Google Cloud.'
+                'Filtre por coleção (ex.: NEO, SLD, Kamigawa), artista, número (#296) ou estilo oficial do Scryfall.',
+                'Filter by set (e.g. NEO, SLD, Kamigawa), artist, collector number (#296), or Scryfall frame style.'
               ))}
             </p>
           </div>
@@ -138,7 +158,32 @@ export function ddRenderArtPickerModal(deckKey, cards) {
           </div>
         </div>
 
-        <div class="overflow-y-auto scroll-thin pr-1 flex-1">
+        <!-- Scryfall Collection / Artist / Style Filter Bar -->
+        <div class="nb-subtle p-2.5 space-y-2">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <input id="dl-art-picker-query" type="search" value="${esc(artQuery)}"
+              placeholder="${esc(tr('Coleção (NEO, SLD, Kamigawa), artista (John Avon), #296 ou e:mh3...', 'Set (NEO, SLD, Kamigawa), artist (John Avon), #296 or e:mh3...'))}"
+              class="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs bg-[#FCF8F0]" />
+            <button type="button" id="btn-dl-art-search" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs shrink-0">
+              ${esc(tr('Buscar', 'Search'))}
+            </button>
+            ${hasFilter ? `
+              <button type="button" data-dl-art-clear-filter="1" class="nb-btn px-2.5 py-1.5 text-xs shrink-0">
+                ${esc(tr('Limpar', 'Clear'))}
+              </button>
+            ` : ''}
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${styleFilters.map(sf => `
+              <button type="button" data-dl-art-filter="${esc(sf.key)}"
+                class="nb-pill px-2.5 py-0.5 text-[11px] ${artFilter === sf.key ? 'nb-pill-active' : ''}">
+                ${esc(sf.label)}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="overflow-y-auto scroll-thin pr-1 flex-1 space-y-4">
           ${state.decklistArtPickerLoading ? `
             <div class="py-12 text-center">
               ${renderBilioSpinner({
@@ -150,7 +195,7 @@ export function ddRenderArtPickerModal(deckKey, cards) {
           ` : (state.decklistArtPickerError ? `
             <div class="py-8 text-center space-y-2">
               <div class="text-sm font-black text-[#D7653A]">${esc(state.decklistArtPickerError)}</div>
-              <button type="button" data-dl-open-art="${esc(target.name)}" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">${esc(tr('Tentar novamente', 'Retry'))}</button>
+              <button type="button" id="btn-dl-art-search" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">${esc(tr('Tentar novamente', 'Retry'))}</button>
             </div>
           ` : (prints.length ? `
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -168,13 +213,29 @@ export function ddRenderArtPickerModal(deckKey, cards) {
                     <div class="px-0.5">
                       <div class="text-[11px] font-black truncate">${esc(p.set.toUpperCase())} <span class="font-mono text-muted">#${esc(p.collectorNumber)}</span></div>
                       <div class="text-[10px] font-semibold text-muted truncate" title="${esc(p.setName)}">${esc(p.setName)}</div>
+                      ${p.artist ? `<div class="text-[9px] font-semibold text-muted/80 truncate">${esc(p.artist)}</div>` : ''}
                     </div>
                   </button>
                 `;
               }).join('')}
             </div>
+            ${hasMore ? `
+              <div class="pt-2 pb-1 text-center">
+                <button type="button" data-dl-art-load-more="1" ${state.decklistArtPickerLoadingMore ? 'disabled' : ''}
+                  class="nb-btn nb-btn-yellow px-4 py-2 text-xs">
+                  ${esc(state.decklistArtPickerLoadingMore
+                    ? tr('Carregando mais artes do Scryfall...', 'Loading more printings from Scryfall...')
+                    : tr(`Carregar mais artes (${prints.length} de ${totalPrints})`, `Load more printings (${prints.length} of ${totalPrints})`))}
+                </button>
+              </div>
+            ` : ''}
           ` : `
-            <div class="py-8 text-center text-xs font-bold text-muted">${esc(tr('Nenhuma outra arte encontrada para esta carta.', 'No alternate printings found for this card.'))}</div>
+            <div class="py-8 text-center space-y-2">
+              <div class="text-xs font-bold text-muted">${esc(hasFilter
+                ? tr('Nenhuma impressão encontrada para esse filtro no Scryfall.', 'No printings found for this filter on Scryfall.')
+                : tr('Nenhuma outra arte encontrada para esta carta.', 'No alternate printings found for this card.'))}</div>
+              ${hasFilter ? `<button type="button" data-dl-art-clear-filter="1" class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs">${esc(tr('Mostrar todas as artes', 'Show all printings'))}</button>` : ''}
+            </div>
           `))}
         </div>
       </div>
