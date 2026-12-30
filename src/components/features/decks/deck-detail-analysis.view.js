@@ -1,4 +1,4 @@
-import { state } from '../../../lib/state/store.js';
+import { state, getActiveFormat } from '../../../lib/state/store.js';
 import { tr } from '../../../services/i18n.service.js';
 import { canAccessProFeatures } from '../../../services/cloud/firebase.service.js';
 import { daUiState, hydrateSavedAnalysisForView } from '../../../lib/deck-analysis/deck-analysis-meta.js';
@@ -7,10 +7,46 @@ import { esc } from '../../../lib/utils/formatters.js';
 import { getDeckCardsCacheEntry } from '../../../services/decklist-storage.service.js';
 import { renderDeckAnalysisResultsHtml } from '../../ui/deck-analysis-results.view.js';
 import { ddRenderSampleHandWidget } from './deck-builder-tools.view.js';
+import { ddRenderConstructed60AnalysisSection } from './deck-constructed-60.view.js';
 
 export function ddRenderAnalysisTab(deckKey) {
   if (!canAccessProFeatures()) return '';
+  const activeFmt = getActiveFormat();
+  const isCmdFormat = Boolean(activeFmt && activeFmt.cmdFormat);
+  const formatKey = state.format || 'commander';
   const savedTxt = getSavedDecklistText(deckKey);
+  const cache = getDeckCardsCacheEntry(deckKey);
+  const resolvedCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
+
+  // Competitive 1v1 / 60-card formats (Modern, Pauper, Standard, Pioneer, Legacy, Vintage, Premodern)
+  if (!isCmdFormat) {
+    if (!savedTxt) {
+      return `
+        <div class="nb-card p-6 sm:p-8 text-center space-y-3 max-w-xl mx-auto">
+          <span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-[#53589A] text-[#FCF8F0]">${esc(activeFmt.badge)} · 60 + 15</span>
+          <h3 class="text-base font-black">${esc(tr('Adicione cartas para destravar o Raio-X Competitivo 1v1', 'Add cards to unlock 1v1 Competitive X-Ray'))}</h3>
+          <p class="text-xs font-semibold text-muted leading-relaxed">
+            ${esc(tr(
+              'Calcula consistência de 60 cartas, fontes coloridas por turno (Frank Karsten), curva MV 1–5+, Guia de Sideboard In/Out e Simulador de Mão Inicial.',
+              'Computes 60-card consistency, Frank Karsten colored sources on curve, MV 1–5+ curve, In/Out Sideboard Guide, and Opening Hand Simulator.'
+            ))}
+          </p>
+          <div class="pt-1">
+            <button type="button" data-deck-subtab="decklist" class="nb-btn nb-btn-yellow px-4 py-2 text-xs">
+              ${esc(tr('+ Ir para Decklist e Montar Deck →', '+ Go to Decklist & Build Deck →'))}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="space-y-4">
+        ${ddRenderConstructed60AnalysisSection(deckKey, resolvedCards, { formatKey })}
+        ${ddRenderSampleHandWidget(deckKey, resolvedCards)}
+      </div>
+    `;
+  }
+
   const liveMatch = (daUiState.selectedDeckKey === deckKey && daUiState.analysis) ? daUiState.analysis : null;
   const analysis = liveMatch || hydrateSavedAnalysisForView(deckKey);
 
@@ -47,9 +83,6 @@ export function ddRenderAnalysisTab(deckKey) {
     daUiState.analysis = analysis;
     daUiState.goldfish = null;
   }
-
-  const cache = getDeckCardsCacheEntry(deckKey);
-  const resolvedCards = (cache && Array.isArray(cache.cards)) ? cache.cards : [];
 
   return `
     <div class="space-y-4">

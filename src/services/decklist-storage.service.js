@@ -633,3 +633,56 @@ export function getDeckUndoRedoCounts(deckKey) {
   const b = deckHistoryStacks.get(String(deckKey || '').trim());
   return { undo: b ? b.undo.length : 0, redo: b ? b.redo.length : 0 };
 }
+
+export function getDeckConstructedArchetype(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const meta = clean && deckMeta[clean] ? deckMeta[clean] : null;
+  return (meta && typeof meta.constructedArchetype === 'string') ? meta.constructedArchetype : 'auto';
+}
+
+export function setDeckConstructedArchetype(deckKey, archKey) {
+  const clean = String(deckKey || '').trim();
+  if (!clean) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  const val = String(archKey || 'auto').trim().toLowerCase();
+  if (!val || val === 'auto') delete deckMeta[clean].constructedArchetype;
+  else deckMeta[clean].constructedArchetype = val;
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}
+
+export function getDeckSideboardGuide(deckKey) {
+  const clean = String(deckKey || '').trim();
+  const meta = clean && deckMeta[clean] ? deckMeta[clean] : null;
+  return (meta && Array.isArray(meta.sideboardGuide)) ? meta.sideboardGuide.slice() : [];
+}
+
+export function saveDeckSideboardGuideEntry(deckKey, entry) {
+  const clean = String(deckKey || '').trim();
+  const matchup = String(entry && entry.matchup || '').trim().slice(0, 60);
+  if (!clean || !matchup) return false;
+  if (!deckMeta[clean] || typeof deckMeta[clean] !== 'object') deckMeta[clean] = {};
+  const list = Array.isArray(deckMeta[clean].sideboardGuide) ? deckMeta[clean].sideboardGuide.slice() : [];
+  const rec = {
+    id: `sb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    matchup,
+    inText: String(entry && entry.inText || '').trim().slice(0, 200),
+    outText: String(entry && entry.outText || '').trim().slice(0, 200),
+    notes: String(entry && entry.notes || '').trim().slice(0, 200)
+  };
+  list.unshift(rec);
+  deckMeta[clean].sideboardGuide = list.slice(0, 20);
+  saveDeckMeta();
+  return true;
+}
+
+export function deleteDeckSideboardGuideEntry(deckKey, entryId) {
+  const clean = String(deckKey || '').trim();
+  if (!clean || !entryId || !deckMeta[clean] || !Array.isArray(deckMeta[clean].sideboardGuide)) return false;
+  deckMeta[clean].sideboardGuide = deckMeta[clean].sideboardGuide.filter(x => x && x.id !== entryId);
+  if (!deckMeta[clean].sideboardGuide.length) delete deckMeta[clean].sideboardGuide;
+  pruneDeckMetaEntry(clean);
+  saveDeckMeta();
+  return true;
+}

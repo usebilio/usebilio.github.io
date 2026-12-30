@@ -134,6 +134,12 @@ export const state = {
   decklistToolsMenuOpen: false,
   deckBlueprintCollapsed: false,
   deckBlueprintActivePillar: 'themes', // 'themes' | 'utility' | 'lands' | 'gc'
+  c60ActivePillar: 'motor', // 'motor' | 'lands' | 'sideboard'
+  c60ShowSbGuideForm: false,
+  c60SbMatchup: '',
+  c60SbIn: '',
+  c60SbOut: '',
+  c60SbNotes: '',
   deckGuideOpen: false,
   deckGuideStep: 0,
   deckGuideDismissedHint: false,

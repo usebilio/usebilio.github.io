@@ -60,7 +60,10 @@ import {
   recordDeckChangelogDiff,
   pushDeckHistorySnapshot,
   popDeckUndoSnapshot,
-  popDeckRedoSnapshot
+  popDeckRedoSnapshot,
+  setDeckConstructedArchetype,
+  saveDeckSideboardGuideEntry,
+  deleteDeckSideboardGuideEntry
 } from '../../../services/decklist-storage.service.js';
 import {
   parseDecklistText,
@@ -843,6 +846,70 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
     state.deckBlueprintActivePillar = pillarBtn.dataset.dlBlueprintPillar || 'themes';
     state.deckBlueprintCollapsed = false;
     render();
+    return true;
+  }
+  const c60PillarBtn = e.target.closest('[data-c60-pillar]');
+  if (c60PillarBtn) {
+    state.c60ActivePillar = c60PillarBtn.dataset.c60Pillar || 'motor';
+    state.deckBlueprintCollapsed = false;
+    render();
+    return true;
+  }
+  if (e.target.closest('[data-c60-toggle-sb-form]')) {
+    state.c60ShowSbGuideForm = !state.c60ShowSbGuideForm;
+    render();
+    return true;
+  }
+  const saveSbGuideBtn = e.target.closest('#btn-c60-save-sb-guide');
+  if (saveSbGuideBtn) {
+    const dk = saveSbGuideBtn.dataset.deckKey || state.selectedDeck || '';
+    const matchup = (document.getElementById('c60-sb-matchup')?.value ?? state.c60SbMatchup ?? '').trim();
+    const inText = (document.getElementById('c60-sb-in')?.value ?? state.c60SbIn ?? '').trim();
+    const outText = (document.getElementById('c60-sb-out')?.value ?? state.c60SbOut ?? '').trim();
+    const notes = (document.getElementById('c60-sb-notes')?.value ?? state.c60SbNotes ?? '').trim();
+    if (!matchup) {
+      showToast(tr('Informe o nome do matchup / deck oponente.', 'Enter the opponent matchup / archetype name.'), 'error');
+      return true;
+    }
+    if (dk && saveDeckSideboardGuideEntry(dk, { matchup, inText, outText, notes })) {
+      state.c60ShowSbGuideForm = false;
+      state.c60SbMatchup = '';
+      state.c60SbIn = '';
+      state.c60SbOut = '';
+      state.c60SbNotes = '';
+      render();
+      showToast(tr(`Plano de Sideboard vs "${matchup}" salvo!`, `Sideboard plan vs "${matchup}" saved!`));
+    }
+    return true;
+  }
+  const delSbGuideBtn = e.target.closest('[data-c60-del-sb-guide]');
+  if (delSbGuideBtn) {
+    const dk = delSbGuideBtn.dataset.deckKey || state.selectedDeck || '';
+    const id = delSbGuideBtn.dataset.c60DelSbGuide || '';
+    if (dk && id && deleteDeckSideboardGuideEntry(dk, id)) {
+      render();
+      showToast(tr('Plano de Sideboard removido.', 'Sideboard plan removed.'));
+    }
+    return true;
+  }
+  const playsetBtn = e.target.closest('[data-dl-set-playset]');
+  if (playsetBtn) {
+    const dk = playsetBtn.dataset.deckKey || state.selectedDeck || '';
+    const cname = playsetBtn.dataset.dlSetPlayset || '';
+    const inputName = playsetBtn.dataset.inputName || cname;
+    const zone = playsetBtn.dataset.cardZone || 'main';
+    if (!dk || !cname) return true;
+    const baseRaw = getSavedDecklistText(dk);
+    const curEntries = parseDecklistText(baseRaw);
+    const curEntry = curEntries.find(x => normalizeCardLookupName(x.name).toLowerCase() === normalizeCardLookupName(inputName).toLowerCase()
+      && (zone === 'sideboard' ? x.isSideboard : (zone === 'wishlist' ? x.isWishlist : (!x.isSideboard && !x.isWishlist))));
+    const curQty = curEntry ? (Number(curEntry.qty) || 1) : 0;
+    const delta = 4 - curQty;
+    if (delta !== 0) {
+      const nextRaw = updateCardQtyInDecklist(baseRaw, inputName, zone, delta);
+      commitDecklistEdit(dk, nextRaw, render);
+      showToast(tr(`Playset 4× "${cname}" aplicado!`, `Playset 4× "${cname}" applied!`));
+    }
     return true;
   }
   const openSampleHandBtn = e.target.closest('[data-dl-open-sample-hand]');
@@ -3344,6 +3411,10 @@ export function handleDecksClick(e, { render, onDataChange, scrollToSection }) {
 export function handleDecksInput(e, { render }) {
   if (e.target.id === 'dcb-query-input') { state.deckBrowserQuery = e.target.value; return true; }
   if (e.target.id === 'dl-art-picker-query') { state.decklistArtPickerQuery = e.target.value; return true; }
+  if (e.target.id === 'c60-sb-matchup') { state.c60SbMatchup = e.target.value; return true; }
+  if (e.target.id === 'c60-sb-in') { state.c60SbIn = e.target.value; return true; }
+  if (e.target.id === 'c60-sb-out') { state.c60SbOut = e.target.value; return true; }
+  if (e.target.id === 'c60-sb-notes') { state.c60SbNotes = e.target.value; return true; }
   if (e.target.id === 'dl-new-pkg-name') { state.deckNewPkgName = e.target.value; return true; }
   if (e.target.id === 'dl-new-pkg-target') { state.deckNewPkgTarget = e.target.value; return true; }
   if (e.target.id === 'dl-new-pkg-query') { state.deckNewPkgQuery = e.target.value; return true; }
@@ -3546,6 +3617,12 @@ export function handleDecksChange(e, { render }) {
     const rawVal = String(e.target.value || '').trim();
     const nextVal = rawVal ? Number(rawVal) : null;
     if (dk) setDeckTargetBracket(dk, nextVal);
+    render();
+    return true;
+  }
+  if (e.target && e.target.id === 'c60-archetype-select') {
+    const dk = e.target.dataset.deckKey || state.selectedDeck || '';
+    if (dk) setDeckConstructedArchetype(dk, e.target.value || 'auto');
     render();
     return true;
   }

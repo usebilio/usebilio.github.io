@@ -18,6 +18,7 @@ import {
   ddRenderPrimerAndChangelogSection
 } from './deck-builder-tools.view.js';
 import { renderDeckGuideHintBanner } from './deck-guide-modal.view.js';
+import { ddRenderConstructed60BlueprintBar } from './deck-constructed-60.view.js';
 import { getCommanderPreviewCards, isCommanderPreviewLoading } from '../../../services/scryfall-collection.service.js';
 import {
   GC_CATEGORY_DEFS,
@@ -424,8 +425,14 @@ function renderVisualCardTile(c, { deckKey, catMap, customCats, legalityReport =
                     class="w-12 h-6 px-1 text-center text-xs font-black tabular-nums bg-[#FCF8F0] border border-[#4E3626] rounded" />
                   <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="1" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
                     class="w-6 h-6 rounded border border-[#4E3626] bg-[#F3ECE0] hover:bg-[#C8CF7A] text-xs font-black inline-flex items-center justify-center cursor-pointer">+</button>
-                  <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="5" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
-                    class="px-1.5 h-6 rounded border border-[#4E3626]/70 bg-[#F1D27A] text-[10px] font-black inline-flex items-center justify-center cursor-pointer">+5</button>
+                  ${!isCmdFormat ? `
+                    <button type="button" data-dl-set-playset="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+                      data-tip="${esc(tr('Definir 4 cópias (Playset)', 'Set 4 copies (Playset)'))}"
+                      class="px-1.5 h-6 rounded border border-[#4E3626] bg-[#C8CF7A] text-[#263117] text-[10px] font-black inline-flex items-center justify-center cursor-pointer">×4</button>
+                  ` : `
+                    <button type="button" data-dl-card-qty="${esc(c.name)}" data-input-name="${esc(c.inputName || c.name)}" data-qty-delta="5" data-card-zone="${esc(zoneKey)}" data-deck-key="${esc(deckKey)}"
+                      class="px-1.5 h-6 rounded border border-[#4E3626]/70 bg-[#F1D27A] text-[10px] font-black inline-flex items-center justify-center cursor-pointer">+5</button>
+                  `}
                 </div>
               </div>
             ` : ''}
@@ -799,7 +806,9 @@ export function ddRenderDecklistTab(deckKey) {
     return `
       <div class="space-y-4">
         ${renderDeckGuideHintBanner()}
-        ${isCmdFormat ? ddRenderTemplateBlueprintBar(deckKey, previewCmds, null, { commanders: previewCmds, formatKey, isEmptyDeck: true, cmdInfo, previewLoading }) : ''}
+        ${isCmdFormat
+          ? ddRenderTemplateBlueprintBar(deckKey, previewCmds, null, { commanders: previewCmds, formatKey, isEmptyDeck: true, cmdInfo, previewLoading })
+          : ddRenderConstructed60BlueprintBar(deckKey, [], null, { formatKey })}
         ${ddRenderDeckBuilderPanel(deckKey, previewCmds, null, { isCmdFormat, formatKey, commanders: previewCmds })}
         ${editorBox}
       </div>
@@ -984,6 +993,7 @@ export function ddRenderDecklistTab(deckKey) {
       ${!isLoading && !(cache && cache.error) ? renderNotFoundCardsBanner(deckKey, cache && cache.notFound) : ''}
 
       ${!isLoading && !(cache && cache.error) && templateBp ? ddRenderTemplateBlueprintBar(deckKey, cards, legalityReport, { commanders, formatKey }) : ''}
+      ${!isLoading && !(cache && cache.error) && !isCmdFormat ? ddRenderConstructed60BlueprintBar(deckKey, cards, legalityReport, { formatKey }) : ''}
 
       ${isLoading ? `
         <div class="nb-card p-8 text-center">

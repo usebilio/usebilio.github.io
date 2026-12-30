@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.36.0` (`usebilio/usebilio.github.io` · `104` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.37.0` (`usebilio/usebilio.github.io` · `106` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,15 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-30 — `v3.37.0`: Deckbuilder Competitivo 60 + 15 (Modern & Pauper) — Fase 1
+- **Motor de Análise Competitiva 60 + 15 (`constructed-60.analysis.js`):**
+  - Classificação por arquétipo de 60 cartas (**Aggro**, **Midrange**, **Control**, **Combo**, **Tempo / Ramp**), meta de terrenos por arquétipo, validação automática de **60+ Mainboard**, **≤ 15 Sideboard** e limite de **4 cópias** por carta.
+  - Matemática de **Frank Karsten para 60 cartas** (fontes coloridas necessárias por turno na curva) e **Índice de Consistência Competitiva (0–100)** com alertas práticos de construção.
+- **Bancada 60 + 15 + Guia de Sideboard In/Out (`deck-constructed-60.view.js`, `deck-detail-cards.view.js`, `deck-detail-analysis.view.js`, `decks.handlers.js`, `decklist-storage.service.js`, `store.js`):**
+  - Nova Bancada de 3 pilares para formatos 1v1 (Modern, Pauper, Standard, Pioneer, Legacy, Vintage, Premodern): **Curva & Motor**, **Base de Mana (Karsten)** e **Sideboard & Guia In/Out** (com cadastro persistente por matchup e atalhos Scryfall filtrados por formato `f:modern` / `f:pauper`).
+  - Botão rápido **`×4` (Playset)** nos cards da decklist em formatos de 4 cópias para ajustar quantidades em 1 clique.
+  - Novo **Raio-X Competitivo 1v1** na aba `Análise & Goldfish` junto ao Simulador de Mão Inicial.
 
 ### 2026-12-30 — `v3.36.0`: Hotfix Busca Exata de Comandantes (`flavor_name`) + Seletor de Arte no Contador de Vida
 - **Correção da busca de comandantes (`scryfall-autocomplete.service.js`, `scryfall-art.service.js`):**
