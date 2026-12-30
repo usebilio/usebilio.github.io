@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.35.0` (`usebilio/usebilio.github.io` · `104` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.36.0` (`usebilio/usebilio.github.io` · `104` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,13 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-30 — `v3.36.0`: Hotfix Busca Exata de Comandantes (`flavor_name`) + Seletor de Arte no Contador de Vida
+- **Correção da busca de comandantes (`scryfall-autocomplete.service.js`, `scryfall-art.service.js`):**
+  - Removido fallback `|| flList[0]` em buscas `is:flavorname` que fazia nomes canônicos como `Edgar Markov` caírem erroneamente em reskins com texto parecido no verso (ex.: `Dracula the Voyager // Casket of Native Earth`).
+  - Adicionada consulta exata (`/cards/named?exact=`) antes da consulta aproximada (`fuzzy`).
+- **Trocar arte direto no Contador de Vida (`life-counter.view.js`, `life-counter.handlers.js`, `life-counter.service.js`):**
+  - Adicionado botão **`Trocar arte`** no painel do jogador no Contador de Vida, exibindo todas as impressões oficiais do Scryfall (`art_crop` + coleção `#num` + paginação `Carregar mais artes`) para escolher a arte desejada do comandante na mesa.
 
 ### 2026-12-26 — `v3.35.0`: Seletor de Artes Pro (Filtros Scryfall por Coleção/Artista/Estilo + Paginação Completa)
 - **Busca & filtros nativos do Scryfall em "Escolher arte" (`scryfall-collection.service.js`, `deck-detail-modals.view.js`, `decks.handlers.js`, `store.js`):**

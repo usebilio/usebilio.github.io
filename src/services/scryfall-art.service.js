@@ -87,7 +87,7 @@ export async function fetchCommanderArtCrops(rawNames) {
           const picked = flList.find(sc => {
             const fl = (sc.flavor_name || (sc.card_faces && sc.card_faces[0] && sc.card_faces[0].flavor_name) || '').toLowerCase();
             return fl && (fl === name.toLowerCase() || fl.includes(name.toLowerCase()));
-          }) || flList[0];
+          }) || null;
           if (picked) {
             const meta = sfExtractArtMeta(picked);
             if (meta) {

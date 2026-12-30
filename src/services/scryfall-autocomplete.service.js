@@ -114,7 +114,8 @@ export async function fetchScryfallCardArt(rawCardName) {
     return { name: clean, artUrl: '', artist: '', offline: true };
   }
 
-  // 1) Check Universes Beyond / Secret Lair flavor_name printings first so custom titles & arts are respected!
+  // 1) Check Universes Beyond / Secret Lair flavor_name printings ONLY when flavor_name actually matches!
+  //    (Never fallback to flList[0], or canonical names like "Edgar Markov" would match "Dracula the Voyager"!)
   try {
     const safeQ = clean.replace(/"/g, '\\"');
     const flRes = await fetch(`${SF_API_BASE}/cards/search?unique=prints&q=${encodeURIComponent(`is:flavorname "${safeQ}"`)}`, {
@@ -130,7 +131,7 @@ export async function fetchScryfallCardArt(rawCardName) {
       }) || flList.find(c => {
         const fl = sfExtractFlavorName(c);
         return fl && fl.toLowerCase().includes(cacheKey);
-      }) || flList[0];
+      }) || null;
       if (picked) {
         const flavorTitle = sfExtractFlavorName(picked) || clean;
         const out = {
@@ -146,11 +147,16 @@ export async function fetchScryfallCardArt(rawCardName) {
     }
   } catch (_) {}
 
-  // 2) Standard fuzzy canonical lookup
+  // 2) Exact canonical lookup first (guarantees "Edgar Markov" never fuzzy-matches another card), then fuzzy fallback
   try {
-    const res = await fetch(`${SF_API_BASE}/cards/named?fuzzy=${encodeURIComponent(clean)}`, {
+    let res = await fetch(`${SF_API_BASE}/cards/named?exact=${encodeURIComponent(clean)}`, {
       headers: { Accept: 'application/json' }
     });
+    if (!res.ok) {
+      res = await fetch(`${SF_API_BASE}/cards/named?fuzzy=${encodeURIComponent(clean)}`, {
+        headers: { Accept: 'application/json' }
+      });
+    }
     if (!res.ok) return { name: clean, artUrl: '', artist: '', notFound: true };
     const card = await res.json();
     const artUrl = sfExtractArtCrop(card);

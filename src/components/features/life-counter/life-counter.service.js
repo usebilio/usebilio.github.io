@@ -170,6 +170,12 @@ export const lcUiState = {
   cmdSearchQuery: '',
   cmdSuggestions: [],
   cmdLoading: false,
+  cmdArtPickerOpen: false,
+  cmdArtPickerSlot: 'commander', // 'commander' | 'partner'
+  cmdArtPickerLoading: false,
+  cmdArtPickerPrints: [],
+  cmdArtPickerError: '',
+  cmdArtPickerNextPage: '',
   lastToolResult: null, // { type, labelPt, labelEn, value, playerIdx? }
   rouletteActive: false,
   rouletteSeat: -1,

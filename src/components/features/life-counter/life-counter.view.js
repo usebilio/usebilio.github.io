@@ -492,10 +492,16 @@ function lcRenderPlayerSheet(lc, slots = []) {
                   <span>${esc(tr('Comandante & Arte (Scryfall)', 'Commander & Art (Scryfall)'))}</span>
                 </span>
                 ${hasAnyCmd ? `
-                  <button type="button" data-lc-clear-cmd="${esc(player.id)}" data-lc-clear-slot="all"
-                    class="px-2 py-0.5 rounded text-xs font-extrabold border border-[#4E3626]/60 bg-[#FCF8F0] hover:bg-[#D7653A] hover:text-[#FCF8F0] cursor-pointer">
-                    ${esc(tr('Limpar', 'Clear'))}
-                  </button>
+                  <div class="inline-flex items-center gap-1.5">
+                    <button type="button" data-lc-open-art-picker="${esc(player.id)}" data-lc-art-slot="${esc(targetSlot)}"
+                      class="px-2 py-0.5 rounded text-xs font-extrabold border border-[#4E3626] ${lcUiState.cmdArtPickerOpen ? 'bg-[#4E3626] text-[#F1D27A]' : 'bg-[#F1D27A] text-[#4E3626] hover:brightness-95'} cursor-pointer">
+                      ${esc(lcUiState.cmdArtPickerOpen ? tr('Fechar artes', 'Close arts') : tr('Trocar arte', 'Change art'))}
+                    </button>
+                    <button type="button" data-lc-clear-cmd="${esc(player.id)}" data-lc-clear-slot="all"
+                      class="px-2 py-0.5 rounded text-xs font-extrabold border border-[#4E3626]/60 bg-[#FCF8F0] hover:bg-[#D7653A] hover:text-[#FCF8F0] cursor-pointer">
+                      ${esc(tr('Limpar', 'Clear'))}
+                    </button>
+                  </div>
                 ` : ''}
               </div>
 
@@ -511,6 +517,43 @@ function lcRenderPlayerSheet(lc, slots = []) {
                     ${player.partner ? `<div class="text-xs font-bold text-muted truncate">// ${esc(player.partner)}</div>` : ''}
                     <div class="text-[10px] font-bold text-muted">${esc(tr('Será preenchido automaticamente no Reportar Partida', 'Auto-fills Match Report when the game ends'))}</div>
                   </div>
+                </div>
+              ` : ''}
+
+              ${lcUiState.cmdArtPickerOpen && hasAnyCmd ? `
+                <div class="p-2.5 rounded-xl bg-[#FCF8F0] border-2 border-[#4E3626] space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-black uppercase tracking-wider">
+                      ${esc(tr(`Escolher arte — ${lcUiState.cmdArtPickerSlot === 'partner' && player.partner ? player.partner : player.commander}`, `Choose art — ${lcUiState.cmdArtPickerSlot === 'partner' && player.partner ? player.partner : player.commander}`))}
+                    </span>
+                    <button type="button" data-lc-close-art-picker="1" class="px-1.5 py-0.5 rounded text-xs font-black border border-[#4E3626]/50 cursor-pointer">✕</button>
+                  </div>
+                  ${lcUiState.cmdArtPickerLoading ? `
+                    <div class="py-4 text-center text-xs font-bold text-muted">${esc(tr('Carregando artes no Scryfall...', 'Loading printings from Scryfall...'))}</div>
+                  ` : (lcUiState.cmdArtPickerError ? `
+                    <div class="py-3 text-center text-xs font-bold text-[#D7653A]">${esc(lcUiState.cmdArtPickerError)}</div>
+                  ` : (Array.isArray(lcUiState.cmdArtPickerPrints) && lcUiState.cmdArtPickerPrints.length ? `
+                    <div class="grid grid-cols-3 gap-1.5 max-h-52 overflow-y-auto scroll-thin pr-0.5">
+                      ${lcUiState.cmdArtPickerPrints.map((pr, idx) => {
+                        const activeUrl = lcUiState.cmdArtPickerSlot === 'partner' ? player.partnerArt : player.commanderArt;
+                        const isCur = Boolean(activeUrl && (activeUrl === pr.artCrop || activeUrl === pr.imageNormal));
+                        return `
+                          <button type="button" data-lc-pick-cmd-art="${esc(player.id)}" data-lc-art-idx="${idx}"
+                            class="text-left p-1 rounded-lg border-2 cursor-pointer transition ${isCur ? 'border-[#D7653A] bg-[#F1D27A]/40' : 'border-[#4E3626]/30 hover:border-[#4E3626]'}">
+                            <div class="w-full h-14 rounded overflow-hidden border border-[#4E3626]/40 bg-cover bg-center" style="background-image:url('${esc(pr.artCrop || pr.imageSmall)}');"></div>
+                            <div class="text-[10px] font-black truncate mt-0.5">${esc(String(pr.set || '').toUpperCase())} #${esc(pr.collectorNumber || '')}</div>
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                    ${lcUiState.cmdArtPickerNextPage ? `
+                      <button type="button" data-lc-art-load-more="${esc(player.id)}" class="nb-btn nb-btn-yellow w-full py-1 text-[11px]">
+                        ${esc(tr('Carregar mais artes', 'Load more printings'))}
+                      </button>
+                    ` : ''}
+                  ` : `
+                    <div class="py-3 text-center text-xs font-bold text-muted">${esc(tr('Nenhuma outra arte encontrada.', 'No other printings found.'))}</div>
+                  `))}
                 </div>
               ` : ''}
 

@@ -4,6 +4,7 @@ import { showToast } from '../../ui/toast.js';
 import { esc } from '../../../lib/utils/formatters.js';
 import { getDeckCommanderInfo } from '../../../lib/decks/deck-style.service.js';
 import { searchScryfallAutocomplete, fetchScryfallCardArt } from '../../../services/scryfall-autocomplete.service.js';
+import { fetchCardPrintsFromScryfall } from '../../../services/scryfall-collection.service.js';
 import {
   lcUiState,
   getLifeCounterState,
@@ -641,8 +642,97 @@ export function handleLifeCounterClick(e, { render, onFinishLifeToReport, onExit
     clearPlayerCommander(clearCmdBtn.dataset.lcClearCmd, clearCmdBtn.dataset.lcClearSlot || 'all');
     lcUiState.cmdSuggestions = [];
     lcUiState.cmdSearchQuery = '';
+    lcUiState.cmdArtPickerOpen = false;
+    lcUiState.cmdArtPickerPrints = [];
     render();
     showToast(tr('Comandante removido da mesa.', 'Commander cleared from seat.'));
+    return true;
+  }
+
+  const openArtPickerBtn = e.target.closest('[data-lc-open-art-picker]');
+  if (openArtPickerBtn) {
+    const pid = openArtPickerBtn.dataset.lcOpenArtPicker;
+    const lc = getLifeCounterState();
+    const seat = lc.players.find(p => p.id === pid);
+    if (!seat) return true;
+    if (lcUiState.cmdArtPickerOpen) {
+      lcUiState.cmdArtPickerOpen = false;
+      render();
+      return true;
+    }
+    const slot = (openArtPickerBtn.dataset.lcArtSlot === 'partner' && seat.partner) ? 'partner' : 'commander';
+    const cardName = slot === 'partner' ? seat.partner : seat.commander;
+    if (!cardName) return true;
+    lcUiState.cmdArtPickerOpen = true;
+    lcUiState.cmdArtPickerSlot = slot;
+    lcUiState.cmdArtPickerLoading = true;
+    lcUiState.cmdArtPickerError = '';
+    lcUiState.cmdArtPickerPrints = [];
+    lcUiState.cmdArtPickerNextPage = '';
+    render();
+
+    (async () => {
+      try {
+        // Resolve oracle name if cardName is a flavor_name so all prints (including Secret Lair) appear
+        const artInfo = await fetchScryfallCardArt(cardName);
+        const queryName = (artInfo && artInfo.oracleName) ? artInfo.oracleName : cardName;
+        const res = await fetchCardPrintsFromScryfall(queryName);
+        if (!lcUiState.cmdArtPickerOpen || lcUiState.activePlayerSheetId !== pid) return;
+        lcUiState.cmdArtPickerPrints = Array.isArray(res.prints) ? res.prints : [];
+        lcUiState.cmdArtPickerNextPage = res.nextPageUrl || '';
+        lcUiState.cmdArtPickerLoading = false;
+        render();
+      } catch (_) {
+        if (!lcUiState.cmdArtPickerOpen || lcUiState.activePlayerSheetId !== pid) return;
+        lcUiState.cmdArtPickerLoading = false;
+        lcUiState.cmdArtPickerError = tr('Não foi possível carregar as artes agora.', 'Could not load printings right now.');
+        render();
+      }
+    })();
+    return true;
+  }
+
+  if (e.target.closest('[data-lc-close-art-picker]')) {
+    lcUiState.cmdArtPickerOpen = false;
+    render();
+    return true;
+  }
+
+  const pickCmdArtBtn = e.target.closest('[data-lc-pick-cmd-art]');
+  if (pickCmdArtBtn) {
+    const pid = pickCmdArtBtn.dataset.lcPickCmdArt;
+    const idx = parseInt(pickCmdArtBtn.dataset.lcArtIdx || '-1', 10);
+    const pr = (idx >= 0 && Array.isArray(lcUiState.cmdArtPickerPrints)) ? lcUiState.cmdArtPickerPrints[idx] : null;
+    if (pid && pr) {
+      const chosenArt = pr.artCrop || pr.imageNormal || pr.imageSmall || '';
+      if (lcUiState.cmdArtPickerSlot === 'partner') {
+        setPlayerCommander(pid, { partnerArt: chosenArt });
+      } else {
+        setPlayerCommander(pid, { commanderArt: chosenArt });
+      }
+      lcUiState.cmdArtPickerOpen = false;
+      render();
+      showToast(tr(`Arte aplicada (${String(pr.set || '').toUpperCase()} #${pr.collectorNumber || ''})!`, `Art applied (${String(pr.set || '').toUpperCase()} #${pr.collectorNumber || ''})!`));
+    }
+    return true;
+  }
+
+  const moreCmdArtBtn = e.target.closest('[data-lc-art-load-more]');
+  if (moreCmdArtBtn && lcUiState.cmdArtPickerNextPage) {
+    const pid = moreCmdArtBtn.dataset.lcArtLoadMore;
+    const nextUrl = lcUiState.cmdArtPickerNextPage;
+    lcUiState.cmdArtPickerNextPage = '';
+    fetchCardPrintsFromScryfall('', { nextPageUrl: nextUrl })
+      .then(res => {
+        if (!lcUiState.cmdArtPickerOpen || lcUiState.activePlayerSheetId !== pid) return;
+        const prev = Array.isArray(lcUiState.cmdArtPickerPrints) ? lcUiState.cmdArtPickerPrints : [];
+        const seen = new Set(prev.map(p => `${p.set}:${p.collectorNumber}`));
+        const extra = (res.prints || []).filter(p => !seen.has(`${p.set}:${p.collectorNumber}`));
+        lcUiState.cmdArtPickerPrints = prev.concat(extra);
+        lcUiState.cmdArtPickerNextPage = res.nextPageUrl || '';
+        render();
+      })
+      .catch(() => render());
     return true;
   }
 
