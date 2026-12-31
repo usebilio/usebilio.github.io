@@ -19,6 +19,7 @@ function rcIconSvg(name, size = 16) {
     reset: '<polyline points="4 4 4 10 10 10"/><path d="M20 12a8 8 0 1 1-2.3-5.7L14 10"/>',
     arrowLeft: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="11 6 5 12 11 18"/>',
     arrowRight: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/>',
+    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
     close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;">${paths[name] || paths.spark}</svg>`;
@@ -27,6 +28,7 @@ function rcIconSvg(name, size = 16) {
 function rcSlideCover(d) {
   const deltaSign = d.stats.delta >= 0 ? '+' : '';
   const deltaPp = (d.stats.delta * 100).toFixed(1);
+  const fmts = Array.isArray(d.formatsBreakdown) ? d.formatsBreakdown : [];
   return `
     <div class="rc-slide flex-1 flex flex-col justify-between gap-4 p-5 rounded-2xl border-2 border-[#4E3626] bg-[#F1D27A] text-[#4E3626] shadow-[4px_4px_0_#4E3626]">
       <div class="space-y-2">
@@ -53,11 +55,93 @@ function rcSlideCover(d) {
         </div>
       </div>
 
+      ${fmts.length > 0 ? `
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${fmts.slice(0, 5).map(f => `
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-[#FCF8F0] border border-[#4E3626] tabular-nums">
+              ${esc(f.name)} · ${f.total}${tr('j', 'g')}
+            </span>
+          `).join('')}
+          ${fmts.length > 5 ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-[#4E3626] text-[#F1D27A]">+${fmts.length - 5}</span>` : ''}
+        </div>
+      ` : ''}
+
       <div class="p-3 rounded-xl bg-[#FCF8F0]/90 border-2 border-[#4E3626] flex items-center justify-between gap-2 text-xs font-black">
-        <span>${d.uniqueDecks} ${esc(tr(d.uniqueDecks === 1 ? 'deck pilotado' : 'decks pilotados', d.uniqueDecks === 1 ? 'deck piloted' : 'decks piloted'))}</span>
+        <span>${d.formatsCount} ${esc(tr(d.formatsCount === 1 ? 'formato' : 'formatos', d.formatsCount === 1 ? 'format' : 'formats'))}</span>
+        <span>·</span>
+        <span>${d.uniqueDecks} ${esc(tr(d.uniqueDecks === 1 ? 'deck' : 'decks', d.uniqueDecks === 1 ? 'deck' : 'decks'))}</span>
         <span>·</span>
         <span>${d.rivals.totalRivals} ${esc(tr(d.rivals.totalRivals === 1 ? 'oponente' : 'oponentes', d.rivals.totalRivals === 1 ? 'opponent' : 'opponents'))}</span>
       </div>
+    </div>
+  `;
+}
+
+function rcSlideFormats(d) {
+  const fmts = Array.isArray(d.formatsBreakdown) ? d.formatsBreakdown : [];
+  const maxGames = Math.max(1, ...fmts.map(f => f.total));
+  return `
+    <div class="rc-slide flex-1 flex flex-col justify-between gap-3 p-5 rounded-2xl border-2 border-[#4E3626] bg-[#FCF8F0] text-[#4E3626] shadow-[4px_4px_0_#4E3626]">
+      <div class="space-y-1">
+        <span class="px-2.5 py-1 rounded-md text-xs font-black bg-[#4E3626] text-[#F1D27A] inline-flex items-center gap-1.5">
+          ${rcIconSvg('layers', 13)}
+          <span>${esc(tr('SEUS FORMATOS', 'YOUR FORMATS'))}</span>
+        </span>
+        <h2 class="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
+          ${esc(fmts.length > 1
+            ? tr(`Você jogou ${fmts.length} formatos!`, `You played ${fmts.length} formats!`)
+            : tr('Seu formato em destaque', 'Your featured format'))}
+        </h2>
+        <p class="text-xs font-bold text-muted">
+          ${esc(tr(
+            'Resumo completo de todos os formatos jogados neste período — tudo em um só lugar.',
+            'Full breakdown of every format played in this period — all in one place.'
+          ))}
+        </p>
+      </div>
+
+      <div class="space-y-2.5 max-h-[275px] overflow-y-auto pr-0.5">
+        ${fmts.map((f, idx) => {
+          const wPct = Math.max(8, Math.round((f.total / maxGames) * 100));
+          const deltaSign = f.delta >= 0 ? '+' : '';
+          const deltaPp = (f.delta * 100).toFixed(0);
+          const barBg = idx === 0 ? '#D7653A' : (idx === 1 ? '#E2A64B' : '#C8CF7A');
+          return `
+            <div class="p-3 rounded-xl bg-[#F3ECE0] border-2 border-[#4E3626] space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0 flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-[#4E3626] text-[#F1D27A] shrink-0">#${idx + 1}</span>
+                  <span class="text-sm font-black truncate">${esc(f.name)}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-[#C8CF7A] text-[#263117] border border-[#4E3626] text-xs font-black tabular-nums shrink-0">${fmtPct(f.wr, 0)} WR</span>
+              </div>
+
+              <div class="h-2.5 rounded-full bg-[#FCF8F0] border border-[#4E3626] overflow-hidden">
+                <div class="h-full rounded-full" style="width:${wPct}%;background:${barBg};"></div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-muted flex-wrap">
+                <span class="tabular-nums text-[#4E3626]">${f.total} ${esc(tr(f.total === 1 ? 'partida' : 'partidas', f.total === 1 ? 'match' : 'matches'))} (${f.pctOfTotal}%) · ${esc(fmtRecord(f.w, f.l, f.d))}</span>
+                <span class="tabular-nums">${deltaSign}${deltaPp}pp vs. ${fmtPct(f.expWr, 0)}</span>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 text-[11px] font-bold pt-0.5 border-t border-[#4E3626]/15">
+                <span class="truncate">${f.topDeck ? `${esc(tr('Deck #1:', 'Top Deck:'))} <strong>${esc(f.topDeck.displayName)}</strong> (${f.topDeck.games}${tr('j', 'g')} · ${fmtPct(f.topDeck.wr, 0)})` : '—'}</span>
+                <span class="shrink-0 text-muted tabular-nums">${f.uniqueDecks} ${esc(tr(f.uniqueDecks === 1 ? 'deck' : 'decks', f.uniqueDecks === 1 ? 'deck' : 'decks'))}</span>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      ${fmts.length === 1 ? `
+        <div class="p-2.5 rounded-xl bg-[#F1D27A]/60 border border-[#4E3626] text-[11px] font-bold text-[#4E3626]">
+          ${esc(tr(
+            'Dica: partidas registradas em Modern, Pauper, Draft ou outros formatos entram automaticamente aqui!',
+            'Tip: matches logged in Modern, Pauper, Draft, or other formats appear here automatically!'
+          ))}
+        </div>
+      ` : '<div class="h-0.5"></div>'}
     </div>
   `;
 }
@@ -198,7 +282,10 @@ function rcSlideMvpDeck(d) {
             <div class="h-32 w-full bg-cover bg-center border-b-2 border-[#4E3626]" style="background-image:url('${esc(art)}');background-position:center 22%;"></div>
           ` : ''}
           <div class="p-4 space-y-2">
-            <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Deck Mais Jogado', 'Most Played Deck'))}</div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-[11px] font-black uppercase tracking-wider text-muted">${esc(tr('Deck Mais Jogado', 'Most Played Deck'))}</div>
+              ${mvp.formatName ? `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-[#4E3626] text-[#F1D27A]">${esc(mvp.formatName)}</span>` : ''}
+            </div>
             <div class="text-xl sm:text-2xl font-black leading-tight">${esc(mvp.displayName)}</div>
             <div class="flex items-center gap-2 flex-wrap text-xs font-black">
               <span class="px-2 py-0.5 rounded bg-[#F1D27A] border border-[#4E3626] tabular-nums">${mvp.games} ${esc(tr('jogos', 'games'))}</span>
@@ -209,10 +296,10 @@ function rcSlideMvpDeck(d) {
         </div>
       ` : ''}
 
-      ${deadliest && mvp && deadliest.deck !== mvp.deck ? `
+      ${deadliest && mvp && (deadliest.deck !== mvp.deck || deadliest.formatKey !== mvp.formatKey) ? `
         <div class="relative z-10 p-3 rounded-xl bg-[#FCF8F0]/95 border-2 border-[#4E3626] flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Deck Mais Letal (Maior WR)', 'Deadliest Deck (Top WR)'))}</div>
+            <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Deck Mais Letal (Maior WR)', 'Deadliest Deck (Top WR)'))}${deadliest.formatName ? ` · ${esc(deadliest.formatName)}` : ''}</div>
             <div class="text-sm font-black truncate">${esc(deadliest.displayName)}</div>
           </div>
           <span class="px-2.5 py-1 rounded-lg bg-[#D7653A] text-[#FCF8F0] border border-[#4E3626] text-xs font-black shrink-0 tabular-nums">${fmtPct(deadliest.wr, 0)}</span>
@@ -350,6 +437,20 @@ function rcSlideSummaryPoster(d) {
         </div>
       </div>
 
+      ${Array.isArray(d.formatsBreakdown) && d.formatsBreakdown.length > 0 ? `
+        <div class="px-3 py-2 rounded-xl bg-[#FCF8F0] border border-[#4E3626] space-y-1.5 text-xs">
+          <div class="text-[10px] font-black uppercase tracking-wider text-muted">${esc(tr('Formatos Jogados', 'Formats Played'))}</div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${d.formatsBreakdown.slice(0, 4).map(f => `
+              <span class="px-2 py-0.5 rounded bg-[#F3ECE0] border border-[#4E3626] text-[11px] font-black tabular-nums">
+                ${esc(f.name)}: ${f.total}${tr('j', 'g')} · ${fmtPct(f.wr, 0)}
+              </span>
+            `).join('')}
+            ${d.formatsBreakdown.length > 4 ? `<span class="px-1.5 py-0.5 rounded bg-[#4E3626] text-[#F1D27A] text-[10px] font-black">+${d.formatsBreakdown.length - 4}</span>` : ''}
+          </div>
+        </div>
+      ` : ''}
+
       ${d.colorInfo.topCombo ? `
         <div class="px-3 py-2 rounded-xl bg-[#FCF8F0] border border-[#4E3626] flex items-center justify-between gap-2 text-xs">
           <span class="font-extrabold">${esc(tr('DNA de Mana:', 'Mana DNA:'))} <strong>${esc(d.colorInfo.topCombo.label)}</strong></span>
@@ -402,11 +503,12 @@ export function renderRecapModal() {
       </div>
     `;
   } else if (idx === 0) slideHtml = rcSlideCover(data);
-  else if (idx === 1) slideHtml = rcSlideColors(data);
-  else if (idx === 2) slideHtml = rcSlideGoldenMonth(data);
-  else if (idx === 3) slideHtml = rcSlideMvpDeck(data);
-  else if (idx === 4) slideHtml = rcSlideRivals(data);
-  else if (idx === 5) slideHtml = rcSlideArchetype(data);
+  else if (idx === 1) slideHtml = rcSlideFormats(data);
+  else if (idx === 2) slideHtml = rcSlideColors(data);
+  else if (idx === 3) slideHtml = rcSlideGoldenMonth(data);
+  else if (idx === 4) slideHtml = rcSlideMvpDeck(data);
+  else if (idx === 5) slideHtml = rcSlideRivals(data);
+  else if (idx === 6) slideHtml = rcSlideArchetype(data);
   else slideHtml = rcSlideSummaryPoster(data);
 
   const scopePills = [
@@ -419,7 +521,7 @@ export function renderRecapModal() {
     <div id="recap-backdrop" class="rc-backdrop fixed inset-0 z-[96] flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
       <div class="w-full max-w-md min-h-[560px] max-h-[94dvh] flex flex-col gap-3" role="dialog" aria-modal="true" aria-label="Bilio Recap">
         <!-- Stories Progress Bars -->
-        <div class="grid grid-cols-7 gap-1.5 px-0.5">
+        <div class="grid grid-cols-8 gap-1.5 px-0.5">
           ${Array.from({ length: RC_SLIDE_COUNT }, (_, i) => `
             <button type="button" data-rc-goto="${i}" aria-label="${esc(tr(`Ir para slide ${i + 1}`, `Go to slide ${i + 1}`))}"
               class="h-1.5 border-0 p-0 rounded-full cursor-pointer transition-all ${i <= idx ? 'bg-[#F1D27A]' : 'bg-[#FCF8F0]/30'}"></button>

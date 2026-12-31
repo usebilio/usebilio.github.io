@@ -357,7 +357,7 @@ export function renderOverview(filtered) {
           <p class="text-xs font-semibold text-muted">${tr('Clique na estrela ☆ para favoritar ou na pasta para abrir o Raio-X', 'Click the ☆ star to favorite or any folder to open its X-Ray')}</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
-          <button type="button" data-open-recap="" data-tip="${esc(tr('Abrir sua retrospectiva estilo Spotify do Magic (Anual e Geral) com card pronto para compartilhar!', 'Open your Spotify-style Magic Recap (Annual & All-Time) with a shareable Stories card!'))}"
+          <button type="button" data-open-recap="" data-tip="${esc(tr('Abrir sua retrospectiva unificada de todos os formatos jogados no Bilio (Anual e Geral) com card pronto para compartilhar!', 'Open your unified Recap across all formats played in Bilio (Annual & All-Time) with a shareable Stories card!'))}"
             class="nb-btn nb-btn-yellow px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.1 6.7 6.7 2.1-6.7 2.1L12 20.8l-2.1-6.7-6.7-2.1 6.7-2.1z"/></svg>
             <span>Bilio Recap</span>

@@ -106,6 +106,12 @@ export function renderEmptyState() {
               ${esc(tr('↑ Importar Backup (.json)', '↑ Import Backup (.json)'))}
             </button>
           ` : ''}
+          ${!isFreshUser ? `
+            <button type="button" data-open-recap="" class="nb-btn nb-btn-yellow px-4 py-2 text-xs inline-flex items-center gap-1.5">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.1 6.7 6.7 2.1-6.7 2.1L12 20.8l-2.1-6.7-6.7-2.1 6.7-2.1z"/></svg>
+              <span>${esc(tr('Bilio Recap (Todos os Formatos)', 'Bilio Recap (All Formats)'))}</span>
+            </button>
+          ` : ''}
           ${activeFmt.key !== 'commander' && cmdCount > 0 ? `
             <button type="button" data-set-format="commander" class="nb-btn px-4 py-2 text-xs">
               ${esc(tr(`Voltar para Commander (${cmdCount})`, `Back to Commander (${cmdCount})`))}

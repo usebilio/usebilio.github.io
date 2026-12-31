@@ -1,5 +1,6 @@
 import { state, getActiveFormat } from '../../../lib/state/store.js';
-import { getMatches } from '../../../lib/data/matches.repository.js';
+import { getAllMatches } from '../../../lib/data/matches.repository.js';
+import { getFormatDef } from '../../../lib/config/formats.config.js';
 import { tr, isEn, monthName, monthShort } from '../../../services/i18n.service.js';
 import { MANA_ORDER, MANA_DEFS, COLORLESS_DEF } from '../../../lib/constants/mana-identity.data.js';
 import {
@@ -10,7 +11,7 @@ import {
 } from '../../../lib/decks/deck-style.service.js';
 import { calcStats, calcTurnStats, groupDecks, groupPlayers, groupEnemyCmds } from '../../../lib/stats/stats.utils.js';
 
-export const RC_SLIDE_COUNT = 7;
+export const RC_SLIDE_COUNT = 8;
 
 export const rcUiState = {
   open: false,
@@ -22,7 +23,7 @@ export const rcUiState = {
 };
 
 export function getRecapAvailableYears() {
-  const matches = getMatches();
+  const matches = getAllMatches();
   const years = new Set();
   for (const m of matches) {
     const yr = String((m && m.year) || '').trim();
@@ -242,18 +243,97 @@ function rcComputeArchetype(stats, turnStats, uniqueDecks, colorInfo) {
   };
 }
 
+function rcGroupDecksWithFormat(matches) {
+  const byFmtDeck = new Map();
+  for (const m of matches) {
+    const fmtKey = String((m && m.format) || 'commander');
+    const deckKey = String((m && m.deck) || '').trim();
+    if (!deckKey) continue;
+    const composite = `${fmtKey}::${deckKey}`;
+    if (!byFmtDeck.has(composite)) {
+      byFmtDeck.set(composite, { formatKey: fmtKey, deck: deckKey, list: [] });
+    }
+    byFmtDeck.get(composite).list.push(m);
+  }
+  const out = [];
+  for (const item of byFmtDeck.values()) {
+    const grouped = groupDecks(item.list)[0];
+    if (!grouped) continue;
+    const def = getFormatDef(item.formatKey);
+    out.push({
+      ...grouped,
+      formatKey: item.formatKey,
+      formatName: isEn() ? def.en : def.pt,
+      formatShort: def.prefix || item.formatKey.toUpperCase()
+    });
+  }
+  return out;
+}
+
+function rcComputeFormatsBreakdown(matches) {
+  const byFmt = new Map();
+  for (const m of matches) {
+    const fmtKey = String((m && m.format) || 'commander');
+    if (!byFmt.has(fmtKey)) byFmt.set(fmtKey, []);
+    byFmt.get(fmtKey).push(m);
+  }
+  const grandTotal = Math.max(1, matches.length);
+  const items = [];
+  for (const [fmtKey, list] of byFmt.entries()) {
+    const def = getFormatDef(fmtKey);
+    const fStats = calcStats(list);
+    const fTurns = calcTurnStats(list);
+    const fDecks = groupDecks(list).sort((a, b) => (b.games - a.games) || (b.wr - a.wr));
+    const topDeck = fDecks[0]
+      ? {
+          ...fDecks[0],
+          displayName: deckDisplayName(fDecks[0].deck)
+        }
+      : null;
+    const fRivals = rcComputeRivals(list);
+    items.push({
+      key: fmtKey,
+      name: isEn() ? def.en : def.pt,
+      short: def.prefix || fmtKey.toUpperCase(),
+      badge: def.badge || fmtKey.toUpperCase(),
+      cmdFormat: Boolean(def.cmdFormat),
+      total: fStats.total,
+      w: fStats.w,
+      l: fStats.l,
+      d: fStats.d,
+      wr: fStats.wr,
+      expWr: fStats.expWr,
+      delta: fStats.delta,
+      bestWin: fStats.bestWin,
+      pctOfTotal: Math.round((fStats.total / grandTotal) * 100),
+      uniqueDecks: fDecks.length,
+      topDeck,
+      turnStats: fTurns,
+      nemesis: fRivals.nemesis
+    });
+  }
+  return items.sort((a, b) => (b.total - a.total) || (b.wr - a.wr));
+}
+
 export function buildRecapData(requestedScope = '') {
-  const allMatches = getMatches();
+  const allMatches = getAllMatches();
   const years = getRecapAvailableYears();
   const scope = resolveRecapScope(requestedScope || rcUiState.scope);
   const matches = scope === 'all'
     ? allMatches
     : allMatches.filter(m => String(m.year || '') === scope);
 
-  const fmt = getActiveFormat();
+  const activeFmt = getActiveFormat();
+  const formatsBreakdown = rcComputeFormatsBreakdown(matches);
+  const formatName = formatsBreakdown.length > 1
+    ? tr(`Todos os Formatos (${formatsBreakdown.length})`, `All Formats (${formatsBreakdown.length})`)
+    : (formatsBreakdown.length === 1
+        ? formatsBreakdown[0].name
+        : (isEn() ? activeFmt.en : activeFmt.pt));
+
   const stats = calcStats(matches);
   const turnStats = calcTurnStats(matches);
-  const decks = groupDecks(matches);
+  const decks = rcGroupDecksWithFormat(matches);
   const colorInfo = rcComputeColorBreakdown(matches);
   const months = rcComputeMonths(matches);
   const rivals = rcComputeRivals(matches);
@@ -275,7 +355,9 @@ export function buildRecapData(requestedScope = '') {
     scope,
     years,
     periodLabel: scope === 'all' ? tr('Geral', 'All-Time') : scope,
-    formatName: isEn() ? fmt.en : fmt.pt,
+    formatName,
+    formatsBreakdown,
+    formatsCount: formatsBreakdown.length,
     playerName: state.playerName || tr('Planeswalker', 'Planeswalker'),
     total: stats.total,
     stats,

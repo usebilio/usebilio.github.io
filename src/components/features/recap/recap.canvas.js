@@ -132,61 +132,103 @@ export async function generateRecapPosterBlob(data) {
   const innerW = W - pad * 2;
 
   // 3. Header Card (Bilio Logo + Title + Player Name)
-  rcDrawNbCard(ctx, pad, 66, innerW, 210, '#F1D27A', 30, 12);
-  rcDrawBilioMark(ctx, pad + 34, 108, 124);
+  rcDrawNbCard(ctx, pad, 62, innerW, 198, '#F1D27A', 30, 12);
+  rcDrawBilioMark(ctx, pad + 34, 100, 120);
 
   ctx.fillStyle = '#4E3626';
   ctx.font = `900 28px ${fontStack}`;
-  ctx.fillText(`BILIO RECAP · ${String(data.periodLabel).toUpperCase()}`, pad + 184, 140);
+  ctx.fillText(`BILIO RECAP · ${String(data.periodLabel).toUpperCase()}`, pad + 180, 132);
 
-  ctx.font = `900 58px ${fontStack}`;
-  ctx.fillText(rcTruncate(ctx, data.playerName, innerW - 220), pad + 184, 206);
+  ctx.font = `900 56px ${fontStack}`;
+  ctx.fillText(rcTruncate(ctx, data.playerName, innerW - 216), pad + 180, 194);
 
-  ctx.font = `700 26px ${fontStack}`;
+  ctx.font = `700 25px ${fontStack}`;
   ctx.fillStyle = '#5C4332';
-  ctx.fillText(rcTruncate(ctx, `${data.formatName} · ${data.archetype.title}`, innerW - 220), pad + 184, 248);
+  ctx.fillText(rcTruncate(ctx, `${data.formatName} · ${data.archetype.title}`, innerW - 216), pad + 180, 236);
 
   // 4. Row 1: Matches + Win Rate (2 big Neo-Brutalist KPI tiles)
   const gap = 28;
   const halfW = (innerW - gap) / 2;
-  const y1 = 316;
-  rcDrawNbCard(ctx, pad, y1, halfW, 245, '#FCF8F0', 26, 10);
-  rcDrawNbCard(ctx, pad + halfW + gap, y1, halfW, 245, '#C8CF7A', 26, 10);
+  const y1 = 292;
+  rcDrawNbCard(ctx, pad, y1, halfW, 224, '#FCF8F0', 26, 10);
+  rcDrawNbCard(ctx, pad + halfW + gap, y1, halfW, 224, '#C8CF7A', 26, 10);
 
   ctx.fillStyle = '#745A46';
-  ctx.font = `800 24px ${fontStack}`;
-  ctx.fillText(tr('PARTIDAS JOGADAS', 'MATCHES PLAYED'), pad + 34, y1 + 54);
+  ctx.font = `800 23px ${fontStack}`;
+  ctx.fillText(tr('PARTIDAS JOGADAS', 'MATCHES PLAYED'), pad + 34, y1 + 48);
   ctx.fillStyle = '#4E3626';
-  ctx.font = `900 104px ${fontStack}`;
-  ctx.fillText(String(data.total), pad + 34, y1 + 164);
-  ctx.font = `800 26px ${fontStack}`;
+  ctx.font = `900 96px ${fontStack}`;
+  ctx.fillText(String(data.total), pad + 34, y1 + 148);
+  ctx.font = `800 24px ${fontStack}`;
   ctx.fillStyle = '#5C4332';
-  ctx.fillText(`${fmtRecord(data.stats.w, data.stats.l, data.stats.d)} · ${data.uniqueDecks} decks`, pad + 34, y1 + 214);
+  ctx.fillText(`${fmtRecord(data.stats.w, data.stats.l, data.stats.d)} · ${data.uniqueDecks} decks`, pad + 34, y1 + 196);
 
   const rx = pad + halfW + gap;
   ctx.fillStyle = '#263117';
-  ctx.font = `800 24px ${fontStack}`;
-  ctx.fillText(tr('TAXA DE VITÓRIA', 'WIN RATE'), rx + 34, y1 + 54);
-  ctx.font = `900 96px ${fontStack}`;
-  ctx.fillText(fmtPct(data.stats.wr, 1), rx + 34, y1 + 160);
+  ctx.font = `800 23px ${fontStack}`;
+  ctx.fillText(tr('TAXA DE VITÓRIA', 'WIN RATE'), rx + 34, y1 + 48);
+  ctx.font = `900 90px ${fontStack}`;
+  ctx.fillText(fmtPct(data.stats.wr, 1), rx + 34, y1 + 146);
   const dSign = data.stats.delta >= 0 ? '+' : '';
-  ctx.font = `800 25px ${fontStack}`;
-  ctx.fillText(`${dSign}${(data.stats.delta * 100).toFixed(1)}pp vs. ${fmtPct(data.stats.expWr, 0)} (1/N)`, rx + 34, y1 + 214);
+  ctx.font = `800 24px ${fontStack}`;
+  ctx.fillText(`${dSign}${(data.stats.delta * 100).toFixed(1)}pp vs. ${fmtPct(data.stats.expWr, 0)} (1/N)`, rx + 34, y1 + 196);
+
+  // 4.5. Formats Played Strip (all formats in one glance)
+  const fmts = Array.isArray(data.formatsBreakdown) ? data.formatsBreakdown : [];
+  const yFmt = 548;
+  rcDrawNbCard(ctx, pad, yFmt, innerW, 138, '#FCF8F0', 24, 10);
+  ctx.fillStyle = '#745A46';
+  ctx.font = `800 22px ${fontStack}`;
+  ctx.fillText(
+    tr(`FORMATOS JOGADOS (${fmts.length})`, `FORMATS PLAYED (${fmts.length})`),
+    pad + 34,
+    yFmt + 44
+  );
+
+  const shownFmts = fmts.slice(0, 3);
+  if (shownFmts.length > 0) {
+    const slotGap = 18;
+    const slotW = (innerW - 68 - slotGap * (shownFmts.length - 1)) / shownFmts.length;
+    shownFmts.forEach((f, idx) => {
+      const fx = pad + 34 + idx * (slotW + slotGap);
+      const fy = yFmt + 60;
+      ctx.save();
+      ctx.fillStyle = idx === 0 ? '#F1D27A' : '#F3ECE0';
+      rcRoundRect(ctx, fx, fy, slotW, 58, 14);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#4E3626';
+      ctx.stroke();
+
+      ctx.fillStyle = '#4E3626';
+      ctx.font = `900 22px ${fontStack}`;
+      const label = `${f.name}: ${f.total}${tr('j', 'g')} · ${fmtPct(f.wr, 0)}`;
+      ctx.fillText(rcTruncate(ctx, label, slotW - 24), fx + 12, fy + 37);
+      ctx.restore();
+    });
+    if (fmts.length > 3) {
+      ctx.fillStyle = '#4E3626';
+      ctx.font = `800 21px ${fontStack}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(`+${fmts.length - 3} ${tr('outros', 'more')}`, pad + innerW - 34, yFmt + 44);
+      ctx.textAlign = 'left';
+    }
+  }
 
   // 5. Row 2: DNA de Mana (Colors)
-  const y2 = 598;
-  rcDrawNbCard(ctx, pad, y2, innerW, 250, '#FCF8F0', 26, 10);
+  const y2 = 718;
+  rcDrawNbCard(ctx, pad, y2, innerW, 224, '#FCF8F0', 26, 10);
   ctx.fillStyle = '#745A46';
-  ctx.font = `800 24px ${fontStack}`;
-  ctx.fillText(tr('SEU DNA DE MANA (CORES MAIS JOGADAS)', 'YOUR MANA DNA (MOST PLAYED COLORS)'), pad + 34, y2 + 52);
+  ctx.font = `800 23px ${fontStack}`;
+  ctx.fillText(tr('SEU DNA DE MANA (CORES MAIS JOGADAS)', 'YOUR MANA DNA (MOST PLAYED COLORS)'), pad + 34, y2 + 48);
 
   const topBars = data.colorInfo.bars.slice(0, 5);
   const colSlotW = (innerW - 68) / Math.max(1, topBars.length);
   topBars.forEach((b, idx) => {
     const cx = pad + 34 + idx * colSlotW + colSlotW / 2;
-    const cy = y2 + 128;
+    const cy = y2 + 116;
     ctx.beginPath();
-    ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
     ctx.fillStyle = b.bg;
     ctx.fill();
     ctx.lineWidth = 4;
@@ -194,117 +236,120 @@ export async function generateRecapPosterBlob(data) {
     ctx.stroke();
 
     ctx.fillStyle = b.fg;
-    ctx.font = `900 32px ${fontStack}`;
+    ctx.font = `900 30px ${fontStack}`;
     ctx.textAlign = 'center';
-    ctx.fillText(b.code, cx, cy + 11);
+    ctx.fillText(b.code, cx, cy + 10);
 
     ctx.fillStyle = '#4E3626';
-    ctx.font = `900 26px ${fontStack}`;
-    ctx.fillText(`${b.pct}%`, cx, cy + 82);
+    ctx.font = `900 24px ${fontStack}`;
+    ctx.fillText(`${b.pct}%`, cx, cy + 74);
   });
   ctx.textAlign = 'left';
 
   if (data.colorInfo.topCombo) {
     ctx.fillStyle = '#4E3626';
-    ctx.font = `800 24px ${fontStack}`;
+    ctx.font = `800 23px ${fontStack}`;
     ctx.textAlign = 'right';
-    ctx.fillText(rcTruncate(ctx, `${tr('Alma:', 'Soul:')} ${data.colorInfo.topCombo.label}`, 380), pad + innerW - 34, y2 + 52);
+    ctx.fillText(rcTruncate(ctx, `${tr('Alma:', 'Soul:')} ${data.colorInfo.topCombo.label}`, 380), pad + innerW - 34, y2 + 48);
     ctx.textAlign = 'left';
   }
 
   // 6. Row 3: Deck MVP + Mês de Ouro
-  const y3 = 886;
-  rcDrawNbCard(ctx, pad, y3, halfW, 270, '#E2A64B', 26, 10);
-  rcDrawNbCard(ctx, rx, y3, halfW, 270, '#FCF8F0', 26, 10);
+  const y3 = 974;
+  rcDrawNbCard(ctx, pad, y3, halfW, 248, '#E2A64B', 26, 10);
+  rcDrawNbCard(ctx, rx, y3, halfW, 248, '#FCF8F0', 26, 10);
 
   ctx.fillStyle = '#4E3626';
-  ctx.font = `800 23px ${fontStack}`;
-  ctx.fillText(tr('DECK MVP', 'MVP DECK'), pad + 32, y3 + 52);
+  ctx.font = `800 22px ${fontStack}`;
+  const mvpHeader = data.mvpDeck && data.mvpDeck.formatName
+    ? `${tr('DECK MVP', 'MVP DECK')} · ${String(data.mvpDeck.formatName).toUpperCase()}`
+    : tr('DECK MVP', 'MVP DECK');
+  ctx.fillText(rcTruncate(ctx, mvpHeader, halfW - 64), pad + 32, y3 + 48);
   if (data.mvpDeck) {
-    ctx.font = `900 40px ${fontStack}`;
-    ctx.fillText(rcTruncate(ctx, data.mvpDeck.displayName, halfW - 64), pad + 32, y3 + 124);
-    ctx.font = `900 44px ${fontStack}`;
-    ctx.fillText(fmtPct(data.mvpDeck.wr, 0), pad + 32, y3 + 190);
-    ctx.font = `800 24px ${fontStack}`;
-    ctx.fillText(`${data.mvpDeck.games} ${tr('jogos', 'games')} · ${fmtRecord(data.mvpDeck.w, data.mvpDeck.l, data.mvpDeck.d)}`, pad + 32, y3 + 236);
-  } else {
+    ctx.font = `900 38px ${fontStack}`;
+    ctx.fillText(rcTruncate(ctx, data.mvpDeck.displayName, halfW - 64), pad + 32, y3 + 114);
     ctx.font = `900 42px ${fontStack}`;
-    ctx.fillText('—', pad + 32, y3 + 145);
+    ctx.fillText(fmtPct(data.mvpDeck.wr, 0), pad + 32, y3 + 174);
+    ctx.font = `800 23px ${fontStack}`;
+    ctx.fillText(`${data.mvpDeck.games} ${tr('jogos', 'games')} · ${fmtRecord(data.mvpDeck.w, data.mvpDeck.l, data.mvpDeck.d)}`, pad + 32, y3 + 216);
+  } else {
+    ctx.font = `900 40px ${fontStack}`;
+    ctx.fillText('—', pad + 32, y3 + 135);
   }
 
   ctx.fillStyle = '#745A46';
-  ctx.font = `800 23px ${fontStack}`;
-  ctx.fillText(tr('MÊS DE OURO', 'GOLDEN MONTH'), rx + 32, y3 + 52);
+  ctx.font = `800 22px ${fontStack}`;
+  ctx.fillText(tr('MÊS DE OURO', 'GOLDEN MONTH'), rx + 32, y3 + 48);
   if (data.months.mostWinsMonth) {
     const gm = data.months.mostWinsMonth;
     ctx.fillStyle = '#4E3626';
-    ctx.font = `900 46px ${fontStack}`;
-    ctx.fillText(rcTruncate(ctx, gm.name, halfW - 64), rx + 32, y3 + 126);
-    ctx.fillStyle = '#4A5530';
     ctx.font = `900 44px ${fontStack}`;
-    ctx.fillText(`${gm.w} ${tr(gm.w === 1 ? 'vitória' : 'vitórias', gm.w === 1 ? 'win' : 'wins')}`, rx + 32, y3 + 190);
+    ctx.fillText(rcTruncate(ctx, gm.name, halfW - 64), rx + 32, y3 + 116);
+    ctx.fillStyle = '#4A5530';
+    ctx.font = `900 42px ${fontStack}`;
+    ctx.fillText(`${gm.w} ${tr(gm.w === 1 ? 'vitória' : 'vitórias', gm.w === 1 ? 'win' : 'wins')}`, rx + 32, y3 + 174);
     ctx.fillStyle = '#5C4332';
-    ctx.font = `800 24px ${fontStack}`;
-    ctx.fillText(`${fmtPct(gm.wr, 0)} WR · ${gm.total} ${tr('partidas', 'matches')}`, rx + 32, y3 + 236);
+    ctx.font = `800 23px ${fontStack}`;
+    ctx.fillText(`${fmtPct(gm.wr, 0)} WR · ${gm.total} ${tr('partidas', 'matches')}`, rx + 32, y3 + 216);
   } else {
     ctx.fillStyle = '#4E3626';
-    ctx.font = `900 42px ${fontStack}`;
-    ctx.fillText('—', rx + 32, y3 + 145);
+    ctx.font = `900 40px ${fontStack}`;
+    ctx.fillText('—', rx + 32, y3 + 135);
   }
 
   // 7. Row 4: Carrasco (Nemesis) & Freguês (Favorite Matchup)
-  const y4 = 1194;
-  rcDrawNbCard(ctx, pad, y4, halfW, 255, '#D7653A', 26, 10);
-  rcDrawNbCard(ctx, rx, y4, halfW, 255, '#FCF8F0', 26, 10);
+  const y4 = 1254;
+  rcDrawNbCard(ctx, pad, y4, halfW, 232, '#D7653A', 26, 10);
+  rcDrawNbCard(ctx, rx, y4, halfW, 232, '#FCF8F0', 26, 10);
 
   ctx.fillStyle = '#FCF8F0';
-  ctx.font = `800 23px ${fontStack}`;
-  ctx.fillText(tr('QUEM MAIS TE DEU TACA', 'YOUR BIGGEST NEMESIS'), pad + 32, y4 + 52);
+  ctx.font = `800 22px ${fontStack}`;
+  ctx.fillText(tr('QUEM MAIS TE DEU TACA', 'YOUR BIGGEST NEMESIS'), pad + 32, y4 + 48);
   if (data.rivals.nemesis) {
     const n = data.rivals.nemesis;
-    ctx.font = `900 46px ${fontStack}`;
-    ctx.fillText(rcTruncate(ctx, n.player, halfW - 64), pad + 32, y4 + 128);
-    ctx.font = `900 34px ${fontStack}`;
-    ctx.fillText(`${n.l} ${tr(n.l === 1 ? 'derrota' : 'derrotas', n.l === 1 ? 'loss' : 'losses')}`, pad + 32, y4 + 186);
-    ctx.font = `700 24px ${fontStack}`;
-    ctx.fillText(`${fmtPct(n.wr, 0)} WR ${tr('em', 'in')} ${n.games} ${tr('mesas', 'games')}`, pad + 32, y4 + 228);
+    ctx.font = `900 42px ${fontStack}`;
+    ctx.fillText(rcTruncate(ctx, n.player, halfW - 64), pad + 32, y4 + 116);
+    ctx.font = `900 32px ${fontStack}`;
+    ctx.fillText(`${n.l} ${tr(n.l === 1 ? 'derrota' : 'derrotas', n.l === 1 ? 'loss' : 'losses')}`, pad + 32, y4 + 168);
+    ctx.font = `700 23px ${fontStack}`;
+    ctx.fillText(`${fmtPct(n.wr, 0)} WR ${tr('em', 'in')} ${n.games} ${tr('mesas', 'games')}`, pad + 32, y4 + 206);
   } else {
-    ctx.font = `900 36px ${fontStack}`;
-    ctx.fillText(tr('Invicto contra todos!', 'Unbeaten!'), pad + 32, y4 + 140);
+    ctx.font = `900 34px ${fontStack}`;
+    ctx.fillText(tr('Invicto contra todos!', 'Unbeaten!'), pad + 32, y4 + 130);
   }
 
   ctx.fillStyle = '#745A46';
-  ctx.font = `800 23px ${fontStack}`;
-  ctx.fillText(tr('SEU MAIOR FREGUÊS', 'FAVORITE MATCHUP'), rx + 32, y4 + 52);
+  ctx.font = `800 22px ${fontStack}`;
+  ctx.fillText(tr('SEU MAIOR FREGUÊS', 'FAVORITE MATCHUP'), rx + 32, y4 + 48);
   if (data.rivals.favoriteTarget) {
     const f = data.rivals.favoriteTarget;
     ctx.fillStyle = '#4E3626';
-    ctx.font = `900 46px ${fontStack}`;
-    ctx.fillText(rcTruncate(ctx, f.player, halfW - 64), rx + 32, y4 + 128);
+    ctx.font = `900 42px ${fontStack}`;
+    ctx.fillText(rcTruncate(ctx, f.player, halfW - 64), rx + 32, y4 + 116);
     ctx.fillStyle = '#4A5530';
-    ctx.font = `900 34px ${fontStack}`;
-    ctx.fillText(`${fmtPct(f.wr, 0)} WR`, rx + 32, y4 + 186);
+    ctx.font = `900 32px ${fontStack}`;
+    ctx.fillText(`${fmtPct(f.wr, 0)} WR`, rx + 32, y4 + 168);
     ctx.fillStyle = '#5C4332';
-    ctx.font = `700 24px ${fontStack}`;
-    ctx.fillText(`${f.w}V–${f.l}D ${tr('em', 'in')} ${f.games} ${tr('mesas', 'games')}`, rx + 32, y4 + 228);
+    ctx.font = `700 23px ${fontStack}`;
+    ctx.fillText(`${f.w}V–${f.l}D ${tr('em', 'in')} ${f.games} ${tr('mesas', 'games')}`, rx + 32, y4 + 206);
   } else {
     ctx.fillStyle = '#4E3626';
-    ctx.font = `900 36px ${fontStack}`;
-    ctx.fillText('—', rx + 32, y4 + 140);
+    ctx.font = `900 34px ${fontStack}`;
+    ctx.fillText('—', rx + 32, y4 + 130);
   }
 
   // 8. Row 5: Archetype Highlight Banner
-  const y5 = 1488;
-  rcDrawNbCard(ctx, pad, y5, innerW, 205, '#4E3626', 28, 10);
+  const y5 = 1518;
+  rcDrawNbCard(ctx, pad, y5, innerW, 192, '#4E3626', 28, 10);
   ctx.fillStyle = '#F1D27A';
-  ctx.font = `800 23px ${fontStack}`;
-  ctx.fillText(tr('SEU ARQUÉTIPO NO BILIO', 'YOUR BILIO ARCHETYPE'), pad + 38, y5 + 56);
+  ctx.font = `800 22px ${fontStack}`;
+  ctx.fillText(tr('SEU ARQUÉTIPO NO BILIO', 'YOUR BILIO ARCHETYPE'), pad + 38, y5 + 52);
   ctx.fillStyle = '#FCF8F0';
-  ctx.font = `900 50px ${fontStack}`;
-  ctx.fillText(rcTruncate(ctx, data.archetype.title, innerW - 76), pad + 38, y5 + 120);
+  ctx.font = `900 48px ${fontStack}`;
+  ctx.fillText(rcTruncate(ctx, data.archetype.title, innerW - 76), pad + 38, y5 + 112);
   ctx.fillStyle = '#E2D4BC';
-  ctx.font = `700 24px ${fontStack}`;
-  ctx.fillText(rcTruncate(ctx, `${tr('Melhor sequência:', 'Best streak:')} ${data.stats.bestWin}V · ${tr('Pior:', 'Worst:')} ${data.stats.worstLoss}D`, innerW - 76), pad + 38, y5 + 170);
+  ctx.font = `700 23px ${fontStack}`;
+  ctx.fillText(rcTruncate(ctx, `${tr('Melhor sequência:', 'Best streak:')} ${data.stats.bestWin}V · ${tr('Pior:', 'Worst:')} ${data.stats.worstLoss}D`, innerW - 76), pad + 38, y5 + 160);
 
   // 9. Footer Brand Stamp
   ctx.fillStyle = '#4E3626';

@@ -4,7 +4,7 @@
 > Consulte antes de qualquer alteração e atualize ao finalizar cada nova versão.
 
 ## Versão Atual & Ponto de Restauração
-- **Versão Atual em Produção:** `v3.37.0` (`usebilio/usebilio.github.io` · `106` módulos JS, `0` erros em `scripts/validate-arch.py`)
+- **Versão Atual em Produção:** `v3.38.0` (`usebilio/usebilio.github.io` · `106` módulos JS, `0` erros em `scripts/validate-arch.py`)
 - **Âncora Estável Anterior (Restore `.rar`):** `v3.17.0` (Commit `174d7f3ffa`)
 - **Versão Base Original (Restore `.rar`):** `v3.5.2` (Commit `1ae492537e`)
 - **Arquitetura:** Zero-build modular ES Modules (Caminho 1)
@@ -13,6 +13,16 @@
 ---
 
 ## Registro de Sessões
+
+### 2026-12-31 — `v3.38.0`: Bilio Recap (Wrapped) Multi-Formato Unificado
+- **Contabilização global de todos os formatos (`recap.service.js`):**
+  - `getRecapAvailableYears()` e `buildRecapData()` agora agregam todas as partidas de todos os formatos jogados (`getAllMatches()`) no período selecionado (`Ano` ou `Geral`), separando decks de mesmo nome por formato e calculando o detalhamento completo de cada formato (`formatsBreakdown`).
+- **Novo Slide "Seus Formatos" (8 slides no total) (`recap.view.js`, `recap.canvas.js`):**
+  - Capa exibe resumo multi-formato com pílulas dos formatos jogados e contagem de formatos, decks e oponentes.
+  - Slide 2 dedicado (**Seus Formatos**) lista todos os formatos jogados com participação (`%`), partidas, placar (`V-D-E`), Win Rate, delta vs. `1/N`, quantidade de decks e o **Deck #1** de cada formato — sem precisar alternar perfis.
+  - Slides de Deck MVP, Poster Resumo e o PNG 1080×1920 para Stories agora exibem o formato dos decks e a faixa **Formatos Jogados**.
+- **Acesso universal (`empty-state.view.js`, `overview.view.js`):**
+  - Botão **Bilio Recap (Todos os Formatos)** disponível mesmo ao visualizar um formato sem partidas registradas.
 
 ### 2026-12-30 — `v3.37.0`: Deckbuilder Competitivo 60 + 15 (Modern & Pauper) — Fase 1
 - **Motor de Análise Competitiva 60 + 15 (`constructed-60.analysis.js`):**
